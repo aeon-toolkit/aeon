@@ -9,8 +9,8 @@ from sklearn.utils import check_random_state
 
 from aeon.transformations.collection import BaseCollectionTransformer, Normalizer
 from aeon.utils._parallel import (
-    _NUMBA_PARALLEL_LOCK,
     _NUMBA_RANDOM_LOCK,
+    _numba_parallel_lock,
     _numba_threads,
 )
 from aeon.utils.validation import check_n_jobs
@@ -167,11 +167,11 @@ class Rocket(BaseCollectionTransformer):
         # is already float32.
         X = np.asarray(X, dtype=np.float32)
 
-        # the lock serialises parallel launches across Python threads, so
-        # ensemble members transforming in joblib threads never enter numba's
-        # threading layer concurrently (concurrent entry aborts the workqueue
-        # layer)
-        with _NUMBA_PARALLEL_LOCK, _numba_threads(self._n_jobs):
+        # ensemble members transform in joblib threads. Their parallel
+        # launches overlapping aborts numba's workqueue threading layer, so
+        # they are serialised under that layer, but not under tbb or omp,
+        # where the transform would otherwise dominate ensemble fit time
+        with _numba_parallel_lock(), _numba_threads(self._n_jobs):
             X_ = _apply_kernels(X, self.kernels)
         return X_
 

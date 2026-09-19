@@ -4,6 +4,7 @@ __maintainer__ = []
 __all__ = [
     "_run_jobs",
     "_numba_threads",
+    "_numba_parallel_lock",
     "_NUMBA_PARALLEL_LOCK",
     "_NUMBA_RANDOM_LOCK",
 ]
@@ -12,12 +13,12 @@ import threading
 from contextlib import contextmanager
 
 from joblib import Parallel
-from numba import config, get_num_threads, set_num_threads
+from numba import config, get_num_threads, set_num_threads, threading_layer
 
 # numba's workqueue threading layer terminates the process when two Python
 # threads enter parallel=True regions concurrently. Estimators that call numba
-# parallel functions from joblib threads can hold this lock around the launch
-# to prevent that, at the cost of running those launches one at a time.
+# parallel functions from joblib threads hold this lock around the launch, via
+# _numba_parallel_lock, to prevent that. Launches then run one at a time.
 _NUMBA_PARALLEL_LOCK = threading.Lock()
 
 # np.random in compiled numba code uses a thread-local generator, but with
@@ -35,7 +36,7 @@ def _numba_threads(n_jobs):
     numba's thread count is per Python thread, so this is safe to use from
     joblib threads. ``n_jobs`` is capped at numba's thread pool size, above
     which ``set_num_threads`` raises. It does not stop parallel launches from
-    different threads overlapping, see ``_NUMBA_PARALLEL_LOCK``.
+    different threads overlapping, see ``_numba_parallel_lock``.
 
     Parameters
     ----------
@@ -49,6 +50,25 @@ def _numba_threads(n_jobs):
         yield
     finally:
         set_num_threads(prev_threads)
+
+
+@contextmanager
+def _numba_parallel_lock():
+    """Hold ``_NUMBA_PARALLEL_LOCK`` if numba's threading layer needs it.
+
+    Only the workqueue layer aborts on parallel launches from different Python
+    threads overlapping. tbb and omp allow it, and holding the lock under them
+    would make ensemble members that transform in joblib threads run one at a
+    time for no benefit.
+    """
+    # numba picks the layer when it starts its thread pool, which
+    # get_num_threads does if needed. threading_layer raises before that.
+    get_num_threads()
+    if threading_layer() == "workqueue":
+        with _NUMBA_PARALLEL_LOCK:
+            yield
+    else:
+        yield
 
 
 def _run_jobs(tasks, n_jobs, backend=None, prefer=None):

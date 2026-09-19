@@ -1,9 +1,15 @@
 """Tests for internal parallel helpers."""
 
+import pytest
 from joblib import delayed
 from numba import config, get_num_threads
 
-from aeon.utils._parallel import _numba_threads, _run_jobs
+from aeon.utils._parallel import (
+    _NUMBA_PARALLEL_LOCK,
+    _numba_parallel_lock,
+    _numba_threads,
+    _run_jobs,
+)
 
 
 def _add(left, right):
@@ -30,3 +36,14 @@ def test_numba_threads_caps_and_restores():
         assert get_num_threads() == config.NUMBA_NUM_THREADS
 
     assert get_num_threads() == prev_threads
+
+
+@pytest.mark.parametrize("layer", ["workqueue", "omp", "tbb"])
+def test_numba_parallel_lock_only_under_workqueue(monkeypatch, layer):
+    """Only the workqueue layer, which aborts on overlapping launches, locks."""
+    monkeypatch.setattr("aeon.utils._parallel.threading_layer", lambda: layer)
+
+    with _numba_parallel_lock():
+        assert _NUMBA_PARALLEL_LOCK.locked() == (layer == "workqueue")
+
+    assert not _NUMBA_PARALLEL_LOCK.locked()
