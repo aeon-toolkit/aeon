@@ -10,7 +10,11 @@ from numba import njit, prange, vectorize
 from sklearn.utils import check_random_state
 
 from aeon.transformations.collection import BaseCollectionTransformer
-from aeon.utils._parallel import _NUMBA_RANDOM_LOCK, _numba_threads
+from aeon.utils._parallel import (
+    _NUMBA_RANDOM_LOCK,
+    _numba_parallel_lock,
+    _numba_threads,
+)
 from aeon.utils.validation import check_n_jobs
 
 
@@ -150,9 +154,9 @@ class MiniRocket(BaseCollectionTransformer):
         # asarray avoids a copy if X is already float32
         X = np.asarray(X, dtype=np.float32)
         _, n_channels, n_timepoints = X.shape
-        # unlike Rocket, no _NUMBA_PARALLEL_LOCK: serialising launches makes
-        # Arsenal members transform one at a time, 2-3x slower with n_jobs=4
-        with _numba_threads(self._n_jobs):
+        # Arsenal members transform in joblib threads, and overlapping
+        # parallel launches abort numba's workqueue layer, see Rocket
+        with _numba_parallel_lock(), _numba_threads(self._n_jobs):
             if n_channels == 1:
                 X = X.squeeze(1)
                 X_ = _static_transform_uni(X, self.parameters, MiniRocket._indices)

@@ -10,7 +10,11 @@ from numba import njit, prange
 from sklearn.utils import check_random_state
 
 from aeon.transformations.collection import BaseCollectionTransformer
-from aeon.utils._parallel import _NUMBA_RANDOM_LOCK, _numba_threads
+from aeon.utils._parallel import (
+    _NUMBA_RANDOM_LOCK,
+    _numba_parallel_lock,
+    _numba_threads,
+)
 from aeon.utils.validation import check_n_jobs
 
 
@@ -185,9 +189,9 @@ class MultiRocket(BaseCollectionTransformer):
             X1 = np.diff(X, 1)
             transform_kernels = _transform_uni
 
-        # unlike Rocket, no _NUMBA_PARALLEL_LOCK: serialising launches makes
-        # Arsenal members transform one at a time, 2-3x slower with n_jobs=4
-        with _numba_threads(self._n_jobs):
+        # Arsenal members transform in joblib threads, and overlapping
+        # parallel launches abort numba's workqueue layer, see Rocket
+        with _numba_parallel_lock(), _numba_threads(self._n_jobs):
             X = transform_kernels(
                 X,
                 X1,
