@@ -90,8 +90,8 @@ be patient, as Core Developers are volunteers and may be busy with other tasks o
 outside the package. It could take a while to get a review during
 slow periods, so please do not rush to @ developers or repeatedly ask for a review.
 Consider opening the PR as a draft until it is ready for review and passing tests.
-Draft PRs are not reviewed. Drafts with no activity from their author for 7 days are
-labelled `inactive` and closed 7 days later.
+Draft PRs are not reviewed. Drafts with no activity from their author for 7 days get
+a warning comment and are closed 7 days later.
 7. Respond to reviews if applicable. If you disagree with a change, discuss with the reviewer.
 Push code as required. Please avoid force-pushing code unless necessary, as this can make
 reviewing more difficult and interacts poorly with some CI elements.
@@ -111,9 +111,9 @@ way to contribute to `aeon`.
 ## Why was my pull request closed?
 
 Pull requests and issues are closed, often automatically, for the reasons below. Where
-there is a delay, a warning label (`unreviewed AI` or `inactive`) is added first, and
-the item is closed 7 days later unless the problem is fixed, which removes the label.
-Maintainers can also remove the label to stop the closure.
+there is a delay, you are warned first with a comment or the `unreviewed AI` label, and
+the item is closed 7 days later unless the problem is fixed. Maintainers can also
+remove the label to stop the closure.
 
 Once you have fixed the problem, you can reopen your PR. If the reopen button is
 missing, which happens when the branch was force-pushed after the PR was closed, open
@@ -149,9 +149,9 @@ which carry the automated AI disclosure are closed immediately.
 
 ### Inactive pull request
 
-The draft PR had no activity from its author for 7 days, so it was labelled `inactive`
-and closed 7 days later. Pushing a commit or commenting removes the label. Reopen the
-PR when you resume work.
+The draft PR had no activity from its author for 7 days, so it got a warning comment
+and was closed 7 days later. Pushing a commit or commenting after the warning keeps it
+open. Reopen the PR when you resume work.
 
 ### Other reasons
 

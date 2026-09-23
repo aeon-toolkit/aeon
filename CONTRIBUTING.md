@@ -19,7 +19,7 @@ section of the guide explains each case.
   issue. If the work will take longer, ask a maintainer to assign you.
 - **Every pull request must link an issue assigned to you**, e.g. `Fixes #1234`.
 - **You can have up to three open pull requests** at a time, not counting drafts.
-  Drafts with no activity from their author for 7 days are labelled `inactive` and
+  Drafts with no activity from their author for 7 days get a warning comment and are
   closed 7 days later.
 - **Fill in the pull request template**, including the AI disclosure, and start the
   title with a tag such as `[ENH]` or `[BUG]`.
