@@ -23,6 +23,9 @@ section of the guide explains each case.
   closed 7 days later.
 - **Fill in the pull request template**, including the AI disclosure, and start the
   title with a tag such as `[ENH]` or `[BUG]`.
+- **Address the automated review** before a maintainer reviews your pull request. Fix
+  or reply to each of CodeRabbit's comments yourself; it can be wrong, so you do not
+  have to accept every suggestion.
 - **You are responsible for everything you submit**, including AI-assisted work. Read
   our [AI usage policy](AI_POLICY.md). Pull requests and issues carrying the automated
   AI disclosure from [AGENTS.md](AGENTS.md) are labelled `unreviewed AI` and closed

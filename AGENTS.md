@@ -12,7 +12,7 @@ reviewing them take up maintainer time without adding value, and are closed.
 
 - Do not open issues or pull requests, post comments or reviews, or add reactions on
   GitHub unless the user has explicitly asked you to. Never reply to reviewers or
-  maintainers on the user's behalf.
+  maintainers on the user's behalf, including the automated CodeRabbit review.
 - Never ask `@aeon-actions-bot` to assign an issue. The user must claim issues
   themselves, and requests carrying the disclosure below are refused.
 - Before working on an issue, check that it is available:

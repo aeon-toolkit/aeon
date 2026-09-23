@@ -84,8 +84,13 @@ or ask in [Discord](https://discord.gg/D6rzqHGKRJ).
     disclosure section. **Do not just delete the PR template text.**
     - Start the title with an appropriate [title tag](contributing/issues.md).
     - You can have up to three open PRs at a time, not counting drafts.
-6. A Core Developer will review your PR and may provide feedback, which you can then
-address. If you are unsure about any feedback, please ask for clarification. Please
+6. PRs from contributors without write access are first reviewed by
+[CodeRabbit](https://www.coderabbit.ai/), an AI code review tool we are trialling.
+Maintainers usually review a PR once its comments have been addressed, either by
+fixing the problem or by replying to explain why it does not apply. The tool can be
+wrong, so you do not have to accept every suggestion, but replies must be written by
+you. A Core Developer will then review your PR and may provide feedback, which you can
+then address. If you are unsure about any feedback, please ask for clarification. Please
 be patient, as Core Developers are volunteers and may be busy with other tasks or life
 outside the package. It could take a while to get a review during
 slow periods, so please do not rush to @ developers or repeatedly ask for a review.
