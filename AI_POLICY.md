@@ -40,7 +40,7 @@ This automated disclosure is different from disclosing that you used AI tools, w
 is expected and not penalised. For contributors without write access to the
 repository, content that carries the automated disclosure is handled as follows:
 
-- Pull requests and issues are closed after 7 days.
+- Pull requests and issues are labelled `unreviewed AI` and closed after 7 days.
 - Pull requests linked to a `good first issue` are closed immediately.
 - Comments are hidden as off-topic.
 - Requests to the `@aeon-actions-bot` assignment bot are refused.

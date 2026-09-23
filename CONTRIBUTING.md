@@ -19,13 +19,14 @@ section of the guide explains each case.
   issue. If the work will take longer, ask a maintainer to assign you.
 - **Every pull request must link an issue assigned to you**, e.g. `Fixes #1234`.
 - **You can have up to three open pull requests** at a time, not counting drafts.
-  Draft pull requests with no activity from their author for 7 days are closed.
+  Drafts with no activity from their author for 7 days are labelled `inactive` and
+  closed 7 days later.
 - **Fill in the pull request template**, including the AI disclosure, and start the
   title with a tag such as `[ENH]` or `[BUG]`.
 - **You are responsible for everything you submit**, including AI-assisted work. Read
   our [AI usage policy](AI_POLICY.md). Pull requests and issues carrying the automated
-  AI disclosure from [AGENTS.md](AGENTS.md) are closed after 7 days, or immediately
-  for pull requests linked to a good first issue.
+  AI disclosure from [AGENTS.md](AGENTS.md) are labelled `unreviewed AI` and closed
+  after 7 days, or closed immediately for pull requests linked to a good first issue.
 
 ## Quick links
 

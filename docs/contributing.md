@@ -90,8 +90,8 @@ be patient, as Core Developers are volunteers and may be busy with other tasks o
 outside the package. It could take a while to get a review during
 slow periods, so please do not rush to @ developers or repeatedly ask for a review.
 Consider opening the PR as a draft until it is ready for review and passing tests.
-Draft PRs are not reviewed, and drafts with no activity from their author for 7 days
-are closed.
+Draft PRs are not reviewed. Drafts with no activity from their author for 7 days are
+labelled `inactive` and closed 7 days later.
 7. Respond to reviews if applicable. If you disagree with a change, discuss with the reviewer.
 Push code as required. Please avoid force-pushing code unless necessary, as this can make
 reviewing more difficult and interacts poorly with some CI elements.
@@ -110,38 +110,48 @@ way to contribute to `aeon`.
 
 ## Why was my pull request closed?
 
-Pull requests and issues are closed, often automatically, for the reasons below. Only
-maintainers can reopen something that was closed by someone else, so once you have
-fixed the problem, open a new pull request from the same branch or a new issue.
+Pull requests and issues are closed, often automatically, for the reasons below. Where
+there is a delay, a warning label (`unreviewed AI` or `inactive`) is added first, and
+the item is closed 7 days later unless the problem is fixed, which removes the label.
+Maintainers can also remove the label to stop the closure.
+
+Once you have fixed the problem, you can reopen your PR. If the reopen button is
+missing, which happens when the branch was force-pushed after the PR was closed, open
+a new PR from the same branch. Issues cannot be reopened by their author after
+someone else has closed them, so comment on the issue or talk to us on
+[Discord](https://discord.gg/D6rzqHGKRJ) instead.
 
 ### No issue assigned to you
 
 The PR does not link an issue assigned to you. Claim the issue as described in step 4,
-then open a new PR. If there is no issue for your change, open one first. Issues
+then reopen the PR. If there is no issue for your change, open one first. Issues
 labelled `needs discussion` cannot be claimed until a maintainer removes the label.
 
 ### Issue already claimed
 
 The PR links an issue which is assigned to someone else. Only one contributor works on
-an issue at a time. You can ask on the issue whether it is still being worked on, and
-claims are released after 7 days if no PR has been opened.
+an issue at a time. You can ask on the issue or on Discord whether it is still being
+worked on. Claims are released after 7 days if no PR has been opened, after which you
+can claim the issue and reopen your PR.
 
 ### Unreviewed AI output
 
 The PR or issue carried the automated AI disclosure from our
-[AGENTS.md](https://github.com/aeon-toolkit/aeon/blob/main/AGENTS.md) for 7 days.
-Review the content yourself, replace the automated disclosure with your own and open
-a new PR or issue. See the [AI usage policy](contributing/ai_policy.md).
+[AGENTS.md](https://github.com/aeon-toolkit/aeon/blob/main/AGENTS.md), so it was
+labelled `unreviewed AI` and closed 7 days later. To keep it open, review the content
+yourself and replace the automated disclosure with your own. See the
+[AI usage policy](contributing/ai_policy.md).
 
 ### Good first issue with unreviewed AI output
 
 Good first issues are for people learning the `aeon` codebase. PRs linked to them
 which carry the automated AI disclosure are closed immediately.
 
-### Inactive draft pull request
+### Inactive pull request
 
-The draft PR had no activity from its author for 7 days. Open a new PR from the same
-branch when you resume work.
+The draft PR had no activity from its author for 7 days, so it was labelled `inactive`
+and closed 7 days later. Pushing a commit or commenting removes the label. Reopen the
+PR when you resume work.
 
 ### Other reasons
 
