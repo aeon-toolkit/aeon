@@ -5,17 +5,23 @@ kinds of contributions, not just code. Improvements to docs, bug reports, and ta
 on communications or code of conduct responsibilities are all examples of valuable
 contributions beyond code which help make `aeon` a great package.
 
-Please consider whether you will be able to tackle and issue or pull request (PR) before
+`aeon` is maintained by volunteers with limited time. The rules on this page keep
+reviewing manageable, and contributions which do not follow them are closed, in most
+cases automatically. The rules on claiming issues, linking pull requests and the
+automated AI disclosure apply to contributors without write access to the repository.
+
+## Before you start
+
+Please consider whether you will be able to tackle an issue or pull request (PR) before
 assigning yourself to it. If the issue requires editing Python code, you should have
 some experience with Python and be able to run tests. If the issue tackles the
 specifics of a machine learning algorithm, some relevant knowledge of machine learning
 will be required. While we want to encourage new contributors, a base level
 of knowledge is required to make a meaningful contribution to certain issues.
-ChatGPT is not a replacement for this knowledge.
+AI tools are not a replacement for this knowledge.
 
-Pull requests from unknown contributors which do not attempt to resolve the issue being
-addressed, completely disregard the PR template, or consist of low quality AI
-generated output may be closed without review.
+AI tools are welcome, but you are responsible for everything you submit. Read our
+[AI usage policy](contributing/ai_policy.md) before using them to contribute.
 
 When implementing new algorithms, developers may require some benchmarking
 against alternative implementations or published results. This is likely to
@@ -30,49 +36,63 @@ please mention this in your PR. At the very least credit must be given where
 applicable. If the package has a different license, using the code as is may not be
 acceptable. Using others code without credit will likely result in your PR being closed.
 
-In the following we will give a brief overview of how to contribute to `aeon`. Making
-contributions to open-source projects takes a bit of proactivity and can be daunting at
-first, but members of the community are here to help and answer questions. If you get
-stuck, please don’t hesitate to talk with us or raise an issue.
+## Contributing step by step
+
+Making contributions to open-source projects takes a bit of proactivity and can be
+daunting at first, but members of the community are here to help and answer questions.
+If you get stuck, please don’t hesitate to talk with us or raise an issue.
 
 Recommended steps for first time contributors, or to get started with regular
 contributions:
 
 1. Say hello in the `introductions` or `contributors` channel on [Discord](https://discord.gg/D6rzqHGKRJ)
 and mention which places you are interested in contributing to.
-2. Get setup for development, see the [developer install instructions](developer_guide/dev_installation.md)
+2. Get set up for development, see the [developer install instructions](developer_guide/dev_installation.md)
 for creating a fork of `aeon`.
 3. Pick an `enhancement`, `documentation` or `maintenance` issue from the [issue list](https://github.com/aeon-toolkit/aeon/issues)
 to complete i.e. improving an algorithm, docstring or test. The [good first issue](https://github.com/aeon-toolkit/aeon/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22)
-list may be a good place to start.
-4. Post on the issue which you want to work on, so that others know you are working on
-it. **First ensure that the issue is not already being worked on. Look if there are any
-linked PRs and search the issue number in the pull requests list.**
-To assign yourself an **Issue/Pull Request**, please post a comment in the issue
-including '@aeon-actions-bot', the username of people to assign and the word `assign`
-(Please note that anyone @'ed in the comment will be assigned to the issue):
+list may be a good place to start. Issues labelled `needs discussion` are not open for
+contributions until a maintainer removes the label.
+4. Claim the issue you want to work on, so that others know you are working on it.
+**First ensure that the issue is not already being worked on. Check its assignees,
+look for linked PRs and search the issue number in the pull requests list.** Then
+post a comment on the issue:
 
-    For example:
-    ```python
-    @aeon-actions-bot assign @MatthewMiddlehurst
     ```
-    Please ensure you understand and have a plan for resolving the issue before
-assigning yourself. Feel free to ask for clarification if you are unsure. If it is a
-larger issue with multiple components, indicate which part you are working on. A Core
-Developer may suggest a different issue if the one you chose is complex or somebody is
-already working on it.
+    @aeon-actions-bot assign me
+    ```
+
+    - You can hold up to three issues at a time. Posting the same comment again
+    unassigns you.
+    - Do not claim an issue someone else holds. If it is a larger issue with multiple
+    components, ask a maintainer to assign you and indicate which part you are working
+    on.
+    - If you have not opened a PR linked to the issue within 7 days of claiming it, you
+    will be unassigned so that others can pick it up. If the work will take longer,
+    ask a maintainer to assign you instead.
+    - Please ensure you understand and have a plan for resolving the issue before
+    claiming it. Feel free to ask for clarification if you are unsure. A Core
+    Developer may suggest a different issue if the one you chose is complex or
+    somebody is already working on it.
 5. Create a [pull request (PR)](https://github.com/aeon-toolkit/aeon/compare)
 with your changes from your fork. For help, see the [GitHub documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request-from-a-fork)
-or ask in [Discord](https://discord.gg/D6rzqHGKRJ). Follow the PR template, template comments and checklist. Please make
-sure to include an appropriate [title tag](contributing/issues.md). **Do not just delete the PR template
-text.**
+or ask in [Discord](https://discord.gg/D6rzqHGKRJ).
+    - Link the issue in the PR description with a keyword, i.e. `Fixes #1234`. PRs from
+    contributors without write access which do not link an issue assigned to their
+    author are closed.
+    - Follow the PR template, template comments and checklist, including the AI
+    disclosure section. **Do not just delete the PR template text.**
+    - Start the title with an appropriate [title tag](contributing/issues.md).
+    - You can have up to three open PRs at a time, not counting drafts.
 6. A Core Developer will review your PR and may provide feedback, which you can then
 address. If you are unsure about any feedback, please ask for clarification. Please
 be patient, as Core Developers are volunteers and may be busy with other tasks or life
 outside the package. It could take a while to get a review during
 slow periods, so please do not rush to @ developers or repeatedly ask for a review.
 Consider opening the PR as a draft until it is ready for review and passing tests.
-7. Respond to reviews if applicable. If you disagree with a change, discuss with the reviewer
+Draft PRs are not reviewed, and drafts with no activity from their author for 7 days
+are closed.
+7. Respond to reviews if applicable. If you disagree with a change, discuss with the reviewer.
 Push code as required. Please avoid force-pushing code unless necessary, as this can make
 reviewing more difficult and interacts poorly with some CI elements.
 8. Once your PR is approved, it will be merged into the `aeon` repository. Thanks for
@@ -80,13 +100,60 @@ making a contribution! Make sure you are included in the [list of contributors](
 
 Further guidance for contributing to `aeon` via GitHub can be found on the
 [developer guide](developer_guide.md). It is not necessary to read everything here prior to
-contributing, but if your issue to related to a specific topic i.e. documentation or
+contributing, but if your issue is related to a specific topic i.e. documentation or
 testing you may find it useful.
 
 If your intended method of contribution does not fit into the above steps, please
 reach out to us on [Discord](https://discord.gg/D6rzqHGKRJ)
 for discussion. While GitHub contributions are the most common, it is not the only
 way to contribute to `aeon`.
+
+## Why was my pull request closed?
+
+Pull requests and issues are closed, often automatically, for the reasons below. Only
+maintainers can reopen something that was closed by someone else, so once you have
+fixed the problem, open a new pull request from the same branch or a new issue.
+
+### No issue assigned to you
+
+The PR does not link an issue assigned to you. Claim the issue as described in step 4,
+then open a new PR. If there is no issue for your change, open one first. Issues
+labelled `needs discussion` cannot be claimed until a maintainer removes the label.
+
+### Issue already claimed
+
+The PR links an issue which is assigned to someone else. Only one contributor works on
+an issue at a time. You can ask on the issue whether it is still being worked on, and
+claims are released after 7 days if no PR has been opened.
+
+### Unreviewed AI output
+
+The PR or issue carried the automated AI disclosure from our
+[AGENTS.md](https://github.com/aeon-toolkit/aeon/blob/main/AGENTS.md) for 7 days.
+Review the content yourself, replace the automated disclosure with your own and open
+a new PR or issue. See the [AI usage policy](contributing/ai_policy.md).
+
+### Good first issue with unreviewed AI output
+
+Good first issues are for people learning the `aeon` codebase. PRs linked to them
+which carry the automated AI disclosure are closed immediately.
+
+### Inactive draft pull request
+
+The draft PR had no activity from its author for 7 days. Open a new PR from the same
+branch when you resume work.
+
+### Other reasons
+
+Maintainers may also close PRs which duplicate another open PR, disregard the PR
+template, do not attempt to resolve the linked issue or break the
+[AI usage policy](contributing/ai_policy.md).
+
+### Hidden comments
+
+Comments carrying the automated AI disclosure are hidden as off-topic, and requests to
+`@aeon-actions-bot` carrying it are refused. Comments and claims must be made by a
+person.
 
 ## Acknowledging Contributions
 
@@ -115,7 +182,7 @@ industry professionals.
 
 For further information on contributing to `aeon`, please see the following pages.
 
-::::{grid} 1 2 3 3
+::::{grid} 1 2 2 2
 :gutter: 3
 
 :::{grid-item-card}
@@ -150,12 +217,33 @@ Guidance for issues and reporting bugs in `aeon`.
 
 +++
 
-```{button-ref} contributing/reporting_bugs
+```{button-ref} contributing/issues
 :color: primary
 :click-parent:
 :expand:
 
 Opening Issues
+```
+
+:::
+
+:::{grid-item-card}
+:text-align: center
+
+AI Usage Policy
+
+^^^
+
+How AI tools can and cannot be used to contribute to `aeon`.
+
++++
+
+```{button-ref} contributing/ai_policy
+:color: primary
+:click-parent:
+:expand:
+
+AI Usage Policy
 ```
 
 :::
@@ -186,4 +274,5 @@ Mentoring and Projects
 :hidden:
 
 contributing/issues.md
+contributing/ai_policy.md
 ```

@@ -25,3 +25,6 @@ of the data.
 - When appropriate, please include a [reproducible](https://stackoverflow.com/help/mcve)
 code snippet or link to a [gist](https://gist.github.com). If an exception is raised,
 please provide the traceback.
+- Write the issue yourself, and say so if AI tools helped you. Issues carrying the
+automated AI disclosure from our [AGENTS.md](https://github.com/aeon-toolkit/aeon/blob/main/AGENTS.md)
+are closed after 7 days, see the [AI usage policy](ai_policy.md).

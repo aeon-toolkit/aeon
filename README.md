@@ -257,6 +257,7 @@ before opening a pull request or taking ownership of an issue.
 Useful links:
 
 - [Code of conduct](https://github.com/aeon-toolkit/aeon/blob/main/CODE_OF_CONDUCT.md)
+- [AI usage policy](https://github.com/aeon-toolkit/aeon/blob/main/AI_POLICY.md)
 - [Governance](https://github.com/aeon-toolkit/aeon/blob/main/GOVERNANCE.md)
 - [Project website](https://www.aeon-toolkit.org/)
 
