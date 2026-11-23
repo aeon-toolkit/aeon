@@ -187,3 +187,74 @@ def test_invalid_weights_string_raises():
     """An unrecognised ``weights`` string is still rejected."""
     with pytest.raises(ValueError, match="Unrecognised kNN weights"):
         KNeighborsTimeSeriesClassifier(weights="not_a_weighting")
+
+
+def _unequal_length_data(n_cases, seed):
+    rng = np.random.RandomState(seed)
+    X = [rng.normal(i % 2, 1, (1, rng.randint(10, 20))) for i in range(n_cases)]
+    y = np.array([i % 2 for i in range(n_cases)])
+    return X, y
+
+
+@pytest.mark.parametrize("unequal", [False, True])
+@pytest.mark.parametrize(
+    "weights", ["uniform", "distance", lambda d: 1 / (1 + d)], ids=str
+)
+@pytest.mark.parametrize("force_chunks", [False, True])
+def test_knn_n_jobs_equivalence(unequal, weights, force_chunks, monkeypatch):
+    """Predictions with n_jobs=2 match n_jobs=1, with and without query chunking."""
+    from aeon.classification.distance_based import _time_series_neighbors as knn_mod
+
+    if unequal:
+        X_train, y_train = _unequal_length_data(12, 0)
+        X_test, _ = _unequal_length_data(9, 1)
+    else:
+        X_train, y_train = load_unit_test(split="train")
+        X_test, _ = load_unit_test(split="test")
+        X_test = X_test[:9]
+
+    if force_chunks:
+        # Room for 3 rows of the distance matrix per pairwise_distance call
+        monkeypatch.setattr(knn_mod, "_CHUNK_MEMORY_BYTES", 3 * len(X_train) * 8)
+        assert knn_mod._get_chunk_size(len(X_test), len(X_train), 2) == 3
+
+    results = []
+    for n_jobs in (1, 2):
+        knn = KNeighborsTimeSeriesClassifier(
+            distance="dtw", n_neighbors=3, weights=weights, n_jobs=n_jobs
+        )
+        knn.fit(X_train, y_train)
+        results.append((knn.predict(X_test), knn.predict_proba(X_test)))
+
+    np.testing.assert_array_equal(results[0][0], results[1][0])
+    np.testing.assert_array_equal(results[0][1], results[1][1])
+
+
+def test_knn_chunked_matches_single_query():
+    """Chunked prediction matches querying one case at a time."""
+    X_train, y_train = load_unit_test(split="train")
+    X_test, _ = load_unit_test(split="test")
+    knn = KNeighborsTimeSeriesClassifier(
+        distance="dtw", n_neighbors=3, weights="distance", n_jobs=2
+    )
+    knn.fit(X_train, y_train)
+    proba = knn.predict_proba(X_test)
+    single = np.vstack(
+        [knn.predict_proba(X_test[i : i + 1]) for i in range(len(X_test))]
+    )
+    np.testing.assert_array_equal(proba, single)
+
+
+def test_get_chunk_size():
+    """Chunk size is bounded by memory, at least n_jobs and at most n_queries."""
+    from aeon.classification.distance_based._time_series_neighbors import (
+        _CHUNK_MEMORY_BYTES,
+        _get_chunk_size,
+    )
+
+    rows_in_budget = _CHUNK_MEMORY_BYTES // (1000 * 8)
+    assert _get_chunk_size(10**9, 1000, 1) == rows_in_budget
+    assert _get_chunk_size(5, 1000, 1) == 5
+    assert _get_chunk_size(10**9, 10**12, 4) == 4
+    assert _get_chunk_size(3, 10**12, 4) == 3
+    assert _get_chunk_size(0, 10, 1) == 1

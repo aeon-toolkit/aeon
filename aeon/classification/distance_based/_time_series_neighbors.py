@@ -19,6 +19,23 @@ from aeon.utils.validation import check_n_jobs
 
 WEIGHTS_SUPPORTED = ["uniform", "distance"]
 
+# Upper bound on the size of a temporary distance matrix built during prediction.
+_CHUNK_MEMORY_BYTES = 256 * 1024 * 1024
+
+
+def _get_chunk_size(n_queries: int, n_reference: int, n_jobs: int) -> int:
+    """Return how many query series to process per ``pairwise_distance`` call.
+
+    The chunk is as large as possible while the ``(chunk, n_reference)`` float64
+    distance matrix stays within ``_CHUNK_MEMORY_BYTES``, but never smaller than
+    ``n_jobs`` so every thread gets at least one query row. The result is in
+    ``[1, n_queries]``.
+    """
+    if n_queries <= 0:
+        return 1
+    by_memory = max(1, _CHUNK_MEMORY_BYTES // max(1, n_reference * 8))
+    return max(1, min(n_queries, max(n_jobs, by_memory)))
+
 
 class KNeighborsTimeSeriesClassifier(BaseClassifier):
     """
@@ -149,26 +166,35 @@ class KNeighborsTimeSeriesClassifier(BaseClassifier):
             The class probabilities of the input samples. Classes are ordered
             by lexicographic order.
         """
-        preds = np.zeros((len(X), len(self.classes_)))
-        for i in range(len(X)):
-            neigh_dist, neigh_ind = self.kneighbors(X[i : i + 1])
-            neigh_dist = neigh_dist[0]
-            neigh_ind = neigh_ind[0]
+        # n_jobs may have been changed since fit
+        self._n_jobs = check_n_jobs(self.n_jobs)
 
-            if callable(self.weights):
-                weights = self.weights(neigh_dist)
-            elif self.weights == "distance":
-                weights = 1 / (neigh_dist + np.finfo(float).eps)
-            elif self.weights == "uniform":
-                weights = np.repeat(1.0, len(neigh_ind))
-            else:
-                raise Exception(f"Invalid kNN weights: {self.weights}")
+        # Query in chunks rather than one case at a time, so pairwise_distance can
+        # spread the rows of each chunk across threads.
+        n_cases = len(X)
+        chunk_size = _get_chunk_size(n_cases, len(self.X_), self._n_jobs)
 
-            for id, w in zip(neigh_ind, weights):
-                predicted_class = self.y_[id]
-                preds[i, predicted_class] += w
+        preds = np.zeros((n_cases, len(self.classes_)))
+        for start in range(0, n_cases, chunk_size):
+            end = min(start + chunk_size, n_cases)
+            chunk_dist, chunk_ind = self.kneighbors(X[start:end])
 
-            preds[i] = preds[i] / np.sum(preds[i])
+            for row, (neigh_dist, neigh_ind) in enumerate(zip(chunk_dist, chunk_ind)):
+                i = start + row
+                if callable(self.weights):
+                    weights = self.weights(neigh_dist)
+                elif self.weights == "distance":
+                    weights = 1 / (neigh_dist + np.finfo(float).eps)
+                elif self.weights == "uniform":
+                    weights = np.repeat(1.0, len(neigh_ind))
+                else:
+                    raise Exception(f"Invalid kNN weights: {self.weights}")
+
+                for id, w in zip(neigh_ind, weights):
+                    predicted_class = self.y_[id]
+                    preds[i, predicted_class] += w
+
+                preds[i] = preds[i] / np.sum(preds[i])
 
         return preds
 
@@ -291,7 +317,7 @@ class KNeighborsTimeSeriesClassifier(BaseClassifier):
             X,
             None if query_is_train else self.X_,
             method=self.distance,
-            n_jobs=self.n_jobs,
+            n_jobs=self._n_jobs,
             **self._distance_params,
         )
 
