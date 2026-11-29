@@ -4,8 +4,6 @@ __all__ = ["z_normalization"]
 
 import numpy as np
 
-from aeon.utils.numba.general import AEON_NUMBA_STD_THRESHOLD
-
 
 def z_normalization(X, axis=1):
     """Z-Normalize collection of time series.
@@ -22,7 +20,16 @@ def z_normalization(X, axis=1):
     -------
     Normalized version of X.
     """
-    stds = np.std(X, axis=axis, keepdims=True)
-    # near-constant series have a std that is zero up to floating point error
-    stds = np.where(stds <= AEON_NUMBA_STD_THRESHOLD, 1.0, stds)
-    return (X - X.mean(axis=axis, keepdims=True)) / stds
+    X = np.asarray(X)
+    # compute statistics in float64 so float32 input does not pick up rounding error
+    X64 = X.astype(np.float64, copy=False)
+    mean = X64.mean(axis=axis, keepdims=True)
+    stds = X64.std(axis=axis, keepdims=True)
+    # detect constant series exactly instead of relying on a tolerance
+    constant = X.max(axis=axis, keepdims=True) == X.min(axis=axis, keepdims=True)
+    stds = np.where(constant, 1.0, stds)
+    mean = np.where(constant, X64, mean)
+    out = (X64 - mean) / stds
+    if np.issubdtype(X.dtype, np.floating):
+        out = out.astype(X.dtype, copy=False)
+    return out
