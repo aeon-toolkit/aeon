@@ -57,5 +57,3 @@ def test_shift_scale_invariant_distance_float32():
         x.astype(np.float32), y.astype(np.float32)
     )
     assert shifted32.dtype == np.float32
-
-
