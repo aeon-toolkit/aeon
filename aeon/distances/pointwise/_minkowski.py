@@ -150,8 +150,11 @@ def minkowski_pairwise_distance(
         The order of the norm of the difference
         (default is 2.0, which represents the Euclidean distance).
     w : np.ndarray, default=None
-        An array of weights, applied to each pairwise calculation.
-        The weights should match the shape of the time series in X and y.
+        An array of weights with the shape of a *single* series. The same
+        weights are applied to every pairwise comparison. Per-case weight
+        matrices are not supported. For multivariate series the shape must
+        be ``(n_channels, n_timepoints)``; for univariate series
+        ``(n_timepoints,)`` or ``(1, n_timepoints)``.
     n_jobs : int, default=1
         The number of jobs to run in parallel. If -1, then the number of jobs is set
         to the number of CPU cores. If 1, then the function is executed in a single
@@ -168,7 +171,8 @@ def minkowski_pairwise_distance(
     ValueError
         If X (and y if provided) are not 1D, 2D or 3D arrays.
         If p is less than 1.
-        If w is provided and its shape does not match the instances in X and y.
+        If w is provided and its shape does not match every series in X (and y).
+        If w contains negative values.
 
     Examples
     --------
@@ -208,29 +212,43 @@ def minkowski_pairwise_distance(
            [ 5.19615242,  0.        ,  8.        ],
            [12.12435565,  8.        ,  0.        ]])
     """
+    if p < 1:
+        raise ValueError("p should be greater or equal to 1")
+
     multivariate_conversion = _is_numpy_list_multivariate(X, y)
     _X, _ = _convert_collection_to_numba_list(X, "X", multivariate_conversion)
 
-    # Validate weights once against a single series shape (as documented).
-    # Pass the same series-shaped w through to every pairwise call.
+    # Validate weights against every series in X (and y). Weights must be
+    # series-shaped and are shared across all pairs; per-case weights are
+    # not supported. Checking up front avoids opaque SystemError / silent
+    # truncation inside the parallel numba kernels.
     if w is not None:
         if len(_X) == 0:
             raise ValueError(
                 "X must contain at least one series when weights are given"
             )
-        sample = _X[0]
-        if w.shape != sample.shape:
-            raise ValueError(
-                f"Weights w must have the same shape as a single series in X "
-                f"(got w.shape={w.shape}, series shape={sample.shape})"
-            )
         if np.any(w < 0):
             raise ValueError("Input weights should be all non-negative")
+        for i, series in enumerate(_X):
+            if w.shape != series.shape:
+                raise ValueError(
+                    f"Weights w must have the same shape as every series in X "
+                    f"(got w.shape={w.shape}, series {i} shape={series.shape})"
+                )
 
     if y is None:
         return _minkowski_pairwise_distance(_X, p, w)
 
     _y, _ = _convert_collection_to_numba_list(y, "y", multivariate_conversion)
+
+    if w is not None:
+        for i, series in enumerate(_y):
+            if w.shape != series.shape:
+                raise ValueError(
+                    f"Weights w must have the same shape as every series in y "
+                    f"(got w.shape={w.shape}, series {i} shape={series.shape})"
+                )
+
     return _minkowski_from_multiple_to_multiple_distance(_X, _y, p, w)
 
 
