@@ -277,7 +277,7 @@ class BaseAeonEstimator(BaseEstimator, ABC):
         ------
         ValueError
             if ``raise_error`` is ``True`` and ``tag_name`` is not in
-            ``self.get_tags().keys()``
+            ``cls.get_class_tags().keys()``
 
         Examples
         --------
@@ -336,7 +336,7 @@ class BaseAeonEstimator(BaseEstimator, ABC):
         Raises
         ------
         ValueError
-            if raise_error is ``True`` and ``tag_name`` is not in
+            if ``raise_error`` is ``True`` and ``tag_name`` is not in
             ``self.get_tags().keys()``
 
         Examples
