@@ -1501,7 +1501,7 @@ def _binning_dft_all(
                 squared_deviation_sum += deviation * deviation
 
             std = math.sqrt(squared_deviation_sum / window_size)
-            if std == 0.0:
+            if std <= AEON_NUMBA_STD_THRESHOLD:
                 std = 1.0
             factor = inverse_sqrt_win_size / std
 

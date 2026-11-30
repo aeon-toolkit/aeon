@@ -723,7 +723,7 @@ class SFA(BaseCollectionTransformer):
                 dft[1::2] = dft[1::2] * -1  # lower bounding
 
             std = np.std(series)
-            if std == 0:
+            if std <= AEON_NUMBA_STD_THRESHOLD:
                 std = 1
             dft *= inverse_sqrt_win_size / std
 
