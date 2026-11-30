@@ -321,10 +321,7 @@ jobs:
       - name: Show dependencies
         run: python -m pip list
 
-      - name: Run estimator multithreading checks
-        run: python -m pytest aeon/testing/tests/ --enablethreading true -k "check_estimator_multithreading"
-
-      - name: Run multithreading tests
+      - name: Run tests
         run: python -m pytest aeon/ --enablethreading true -m multithreading
 
       - name: Save new cache

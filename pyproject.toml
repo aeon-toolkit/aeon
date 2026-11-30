@@ -202,7 +202,7 @@ addopts = [
     "--rerun-except=Skipping test",
 ]
 markers = [
-    "multithreading: tests using n_jobs, run in CI with --enablethreading true -m multithreading",
+    "multithreading: tests using n_jobs, skipped unless --enablethreading true",
 ]
 filterwarnings = [
     "ignore::UserWarning",

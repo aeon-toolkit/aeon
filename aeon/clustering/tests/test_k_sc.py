@@ -6,7 +6,6 @@ import pytest
 from aeon.clustering import KSpectralCentroid
 from aeon.datasets import load_gunpoint
 from aeon.testing.data_generation import make_example_3d_numpy
-from aeon.testing.testing_config import MULTITHREAD_TESTING
 
 
 def test_k_spectral_centroid_univariate():
@@ -94,7 +93,6 @@ def test_k_spectral_centroid_with_different_n_clusters():
 
 
 @pytest.mark.multithreading
-@pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
 @pytest.mark.parametrize("n_jobs", [2, -1])
 def test_ksc_threaded(n_jobs):
     """Test mean averaging threaded functionality."""

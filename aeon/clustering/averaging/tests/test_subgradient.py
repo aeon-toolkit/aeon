@@ -19,7 +19,6 @@ from aeon.testing.expected_results.expected_average_results import (
     expected_subgradient_ba_multivariate,
     expected_subgradient_ba_univariate,
 )
-from aeon.testing.testing_config import MULTITHREAD_TESTING
 from aeon.testing.utils._distance_parameters import (
     TEST_DISTANCES_WITH_FULL_ALIGNMENT_PATH,
 )
@@ -268,7 +267,6 @@ def test_subgradient_ba_incorrect_input():
 
 
 @pytest.mark.multithreading
-@pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
 @pytest.mark.parametrize("distance", TEST_DISTANCES_WITH_FULL_ALIGNMENT_PATH)
 @pytest.mark.parametrize("n_jobs", [2, -1])
 def test_subgradient_threaded(distance, n_jobs):

@@ -227,9 +227,9 @@ There are:
 - `--enablethreading` - Skip setting various threading options to 1 prior to tests if true
 - `--prtesting` - Set the PR_TESTING flag
 
-Tests which use `n_jobs` should be decorated with both `@pytest.mark.multithreading`
-and `@pytest.mark.skipif(not MULTITHREAD_TESTING, ...)`. The multithreading CI job
-selects these using `pytest aeon/ --enablethreading true -m multithreading`.
+Tests which use `n_jobs` should be decorated with `@pytest.mark.multithreading`.
+These are skipped unless `--enablethreading` is set, and can be run using
+`pytest aeon/ --enablethreading true -m multithreading`.
 
 ## Tracking test coverage
 
