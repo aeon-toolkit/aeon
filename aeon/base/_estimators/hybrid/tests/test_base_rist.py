@@ -135,3 +135,28 @@ def test_rist_n_interval_and_n_shapelet_lambda():
 
     assert isinstance(preds, np.ndarray)
     assert preds.shape[0] == 10
+
+
+@pytest.mark.skipif(
+    not _check_soft_dependencies(["statsmodels"], severity="none"),
+    reason="skip test if required soft dependency not available",
+)
+@pytest.mark.parametrize("rist", [RISTClassifier, RISTRegressor])
+def test_rist_float32_overflow(rist):
+    """Test RIST with features that are finite in float64 but overflow float32.
+
+    The extra trees estimator casts its input to float32. Large but finite series
+    values give features such as the Catch22 mean of cubed differences that
+    overflow this cast, which raised a ValueError in fit and predict.
+    """
+    X, y = make_example_3d_numpy(n_cases=10, n_timepoints=30, random_state=0)
+    X_large = X * 1e13
+
+    # overflow in fit
+    est = rist(n_intervals=5, n_shapelets=5, series_transformers=None, random_state=0)
+    est.fit(X_large, y)
+    assert est.predict(X_large).shape == (10,)
+
+    # overflow in predict only
+    est.fit(X, y)
+    assert est.predict(X_large).shape == (10,)

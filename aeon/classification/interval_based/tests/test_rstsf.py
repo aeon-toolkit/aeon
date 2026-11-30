@@ -28,3 +28,26 @@ def test_rstsf_string_class_labels():
     predictions = clf.predict(X)
     assert len(predictions) == len(y)
     assert set(predictions).issubset(set(y))
+
+
+@pytest.mark.skipif(
+    not _check_soft_dependencies("statsmodels", severity="none"),
+    reason="skip test if required soft dependency statsmodels not available",
+)
+def test_rstsf_float32_overflow():
+    """Test RSTSF with features that are finite in float64 but overflow float32.
+
+    The extra trees classifier casts its input to float32, which raised a
+    ValueError in fit and predict for interval features above the float32 maximum.
+    """
+    X, y = EQUAL_LENGTH_UNIVARIATE_CLASSIFICATION["numpy3D"]["train"]
+    X_large = X * 1e39
+
+    # overflow in fit
+    clf = RSTSF(n_estimators=10, n_intervals=2, random_state=0)
+    clf.fit(X_large, y)
+    assert len(clf.predict(X_large)) == len(y)
+
+    # overflow in predict only
+    clf.fit(X, y)
+    assert len(clf.predict(X_large)) == len(y)

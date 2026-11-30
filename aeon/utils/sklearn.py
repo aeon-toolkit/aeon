@@ -12,6 +12,7 @@ __all__ = [
 
 from inspect import isclass
 
+import numpy as np
 from sklearn.base import (
     BaseEstimator,
     ClassifierMixin,
@@ -206,3 +207,30 @@ def _resolve_balanced_class_weight(class_weight, y):
     if isinstance(class_weight, str) and class_weight == "balanced":
         return None, {"sample_weight": compute_sample_weight("balanced", y)}
     return class_weight, {}
+
+
+def _zero_float32_overflow(X):
+    """Zero the values that overflow when cast to float32.
+
+    scikit-learn trees cast their input to float32 and raise ``ValueError`` on
+    any value that becomes infinite, including finite float64 values above the
+    float32 maximum. Zeroing these matches how pipelines such as RIST already
+    replace infinite features. NaN values are left as they are, since the trees
+    can handle missing values. Values that cast to a finite float32 are not
+    changed, so the input to the tree only differs where it would have raised.
+
+    Parameters
+    ----------
+    X : np.ndarray
+        Feature array, modified in place.
+
+    Returns
+    -------
+    X : np.ndarray
+        The same array, with values that overflow float32 set to zero.
+    """
+    with np.errstate(over="ignore"):
+        overflow = np.isinf(X.astype(np.float32))
+    if overflow.any():
+        X[overflow] = 0.0
+    return X

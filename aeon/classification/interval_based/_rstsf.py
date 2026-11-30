@@ -15,6 +15,7 @@ from aeon.transformations.collection import (
 )
 from aeon.transformations.collection.interval_based import SupervisedIntervals
 from aeon.utils.numba.general import first_order_differences_3d
+from aeon.utils.sklearn import _zero_float32_overflow
 from aeon.utils.validation import check_n_jobs
 
 
@@ -133,6 +134,8 @@ class RSTSF(BaseClassifier):
             self.transformers_.append(si)
             transform_data_lengths.append(features.shape[1])
 
+        _zero_float32_overflow(Xt)
+
         self.clf_ = ExtraTreesClassifier(
             n_estimators=self.n_estimators,
             criterion="entropy",
@@ -180,7 +183,7 @@ class RSTSF(BaseClassifier):
             si = self.transformers_[i]
             Xt = np.hstack((Xt, si.transform(t)))
 
-        return Xt
+        return _zero_float32_overflow(Xt)
 
     @classmethod
     def _get_test_params(cls, parameter_set="default"):
