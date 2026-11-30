@@ -8,6 +8,10 @@ name: CI resource diagnostics
 # as to an artifact, so they are kept even if the runner dies.
 
 on:
+  pull_request:
+    paths:
+      - ".github/diagnostics/**"
+      - ".github/workflows/ci_diagnostics.yml"
   push:
     branches:
       - "diag/**"
