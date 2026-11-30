@@ -15,8 +15,8 @@ Inherited inspection methods:
 
 State:
     fitted model/strategy   - by convention, any attributes ending in "_"
-    fitted state flag       - is_fitted (property)
-    fitted state inspection - check_is_fitted()
+    fitted state flag       - is_fitted (attribute)
+    fitted state inspection - _check_is_fitted()
 
 The reason for this class between BaseClassifier and deep_learning classifiers is
 because we can generalise tags, _predict and _predict_proba
@@ -48,7 +48,10 @@ class BaseDeepClassifier(BaseClassifier):
     batch_size : int, default=40
         Training batch size for the model.
     random_state : int, RandomState instance or None, default=None
-        If int, random_state is the seed used by the random number generator.
+        If `int`, random_state is the seed used by the random number generator;
+        If `RandomState` instance, random_state is the random number generator;
+        If `None`, the random number generator is the `RandomState` instance used
+        by `np.random`.
     last_file_name : str, default="last_model"
         The name of the file of the last model, used
         only if save_last_model_to_file is used.
@@ -62,7 +65,7 @@ class BaseDeepClassifier(BaseClassifier):
     n_classes_ : int
         Number of unique classes seen in training data.
     history : tensorflow.keras.callbacks.History or None
-        The training history object returned by ``fit``.
+        The training history object returned by ``fit``, set by subclasses.
     """
 
     _tags = {

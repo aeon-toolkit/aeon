@@ -14,8 +14,8 @@ Inherited inspection methods:
 
 State:
     fitted model/strategy   - by convention, any attributes ending in "_"
-    fitted state flag       - is_fitted (property)
-    fitted state inspection - check_is_fitted()
+    fitted state flag       - is_fitted (attribute)
+    fitted state inspection - _check_is_fitted()
 
 The reason for this class between BaseRegressor and deep_learning regressors is
 because we can generalise tags and _predict
@@ -58,7 +58,7 @@ class BaseDeepRegressor(BaseRegressor):
     model_ : tensorflow.keras.models.Model or None
         The compiled and fitted Keras model.
     history : tensorflow.keras.callbacks.History or None
-        The training history object returned by ``fit``.
+        The training history object returned by ``fit``, set by subclasses.
     """
 
     _tags = {

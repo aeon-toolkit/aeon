@@ -14,8 +14,8 @@ Inherited inspection methods:
 
 State:
     fitted model/strategy   - by convention, any attributes ending in "_"
-    fitted state flag       - is_fitted (property)
-    fitted state inspection - check_is_fitted()
+    fitted state flag       - is_fitted (attribute)
+    fitted state inspection - _check_is_fitted()
 """
 
 __maintainer__ = []
@@ -34,15 +34,14 @@ from aeon.utils.decorators.method_timer import method_timer
 class BaseClusterer(ClusterMixin, BaseCollectionEstimator):
     """Abstract base class for time series clusterers.
 
-    Parameters
-    ----------
-    n_clusters : int, default=None
-        Number of clusters for model.
-
     Attributes
     ----------
     labels_ : np.ndarray
         Cluster labels for each point in the dataset seen in ``fit``.
+
+    Notes
+    -----
+    Subclasses typically define an ``n_clusters`` parameter.
     """
 
     _tags = {
