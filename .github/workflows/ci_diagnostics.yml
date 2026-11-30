@@ -12,9 +12,8 @@ on:
     paths:
       - ".github/diagnostics/**"
       - ".github/workflows/ci_diagnostics.yml"
+  # this workflow only exists on the diagnostics branch, so any push runs it
   push:
-    branches:
-      - "diag/**"
   workflow_dispatch:
 
 jobs:
