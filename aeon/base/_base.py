@@ -500,13 +500,14 @@ class BaseAeonEstimator(BaseEstimator, ABC):
 
     def __sklearn_tags__(self):
         """Return sklearn style tags for the estimator."""
-        aeon_tags = self.get_tags()
         sklearn_tags = super().__sklearn_tags__()
-        sklearn_tags.non_deterministic = aeon_tags.get("non_deterministic", False)
+        sklearn_tags.non_deterministic = self.get_tag(
+            "non_deterministic", raise_error=False, tag_value_default=False
+        )
         sklearn_tags.target_tags.one_d_labels = True
         sklearn_tags.input_tags.three_d_array = True
-        sklearn_tags.input_tags.allow_nan = aeon_tags.get(
-            "capability:missing_values", False
+        sklearn_tags.input_tags.allow_nan = self.get_tag(
+            "capability:missing_values", raise_error=False, tag_value_default=False
         )
         return sklearn_tags
 
