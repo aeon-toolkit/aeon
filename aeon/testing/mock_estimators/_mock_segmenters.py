@@ -64,6 +64,9 @@ class MockSegmenterRequiresY(MockSegmenter):
 class MockSegmenterWithScores(SegmenterScoresMixin, MockSegmenter):
     """Mock segmenter implementing predict_scores for testing."""
 
+    def _fit(self, X, y=None):
+        return self
+
     def _predict(self, X):
         """Generate breakpoints."""
         return np.array([1])
