@@ -58,9 +58,12 @@ class BoxCoxTransformer(SeriesInverseTransformerMixin, BaseSeriesTransformer):
     bounds : tuple
         Lower and upper bounds used to restrict the feasible range
         when solving for the value of lambda.
-    method : {"pearsonr", "mle", "all", "guerrero"}, default="mle"
+    method : {"pearsonr", "mle", "guerrero"}, default="mle"
         The optimization approach used to determine the lambda value used
-        in the Box-Cox transformation.
+        in the Box-Cox transformation. Note that ``"all"`` (as accepted by
+        scipy's ``boxcox_normmax``, returning both the Pearson and MLE
+        estimates) is not supported, since a Box-Cox transformation
+        requires a single lambda.
     sp : int
         Seasonal periodicity of the data in integer form. Only used if
         method="guerrero" is chosen. Must be an integer >= 2.
@@ -71,8 +74,8 @@ class BoxCoxTransformer(SeriesInverseTransformerMixin, BaseSeriesTransformer):
         Lower and upper bounds used to restrict the feasible range when
         solving for lambda.
     method : str
-        Optimization approach used to solve for lambda. One of "personr",
-        "mle", "all", "guerrero".
+        Optimization approach used to solve for lambda. One of "pearsonr",
+        "mle", "guerrero".
     sp : int
         Seasonal periodicity of the data in integer form.
     lambda_ : float
@@ -233,13 +236,13 @@ def _boxcox_normmax(
 
         return optimizer(_eval_mle, args=(x,))
 
-    def _all(x):
-        maxlog = np.zeros(2, dtype=float)
-        maxlog[0] = _pearsonr(x)
-        maxlog[1] = _mle(x)
-        return maxlog
-
-    methods = {"pearsonr": _pearsonr, "mle": _mle, "all": _all}
+    methods = {"pearsonr": _pearsonr, "mle": _mle}
+    if method == "all":
+        raise ValueError(
+            "Method 'all' is not supported: it returns both the Pearson and "
+            "MLE lambda estimates, but a Box-Cox transformation requires a "
+            "single lambda. Use method='mle' or method='pearsonr' instead."
+        )
     if method not in methods.keys():
         raise ValueError(f"Method {method} not recognized.")
 

@@ -72,17 +72,17 @@ def test_boxcox_inverse_transform_roundtrip():
     )
 
 
-def test_boxcox_all_method():
-    """``method='all'`` returns the Pearson and MLE estimates in that order."""
+def test_boxcox_all_method_raises():
+    """``method='all'`` is rejected at fit time with an informative error.
+
+    scipy's ``boxcox_normmax(method="all")`` returns both the Pearson and MLE
+    estimates, but a transformation requires a single lambda, so it cannot
+    drive ``transform``/``inverse_transform`` (see issue #4055).
+    """
     y = load_airline()
-    expected = np.array(
-        [
-            BoxCoxTransformer(method="pearsonr").fit(y).lambda_,
-            BoxCoxTransformer(method="mle").fit(y).lambda_,
-        ]
-    )
-    actual = BoxCoxTransformer(method="all").fit(y).lambda_
-    np.testing.assert_allclose(actual, expected)
+    t = BoxCoxTransformer(method="all")
+    with pytest.raises(ValueError, match="single lambda"):
+        t.fit(y)
 
 
 def test_boxcox_invalid_method_raises():
