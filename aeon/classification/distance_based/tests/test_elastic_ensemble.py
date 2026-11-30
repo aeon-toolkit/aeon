@@ -140,7 +140,7 @@ def test_proportion_train_in_param_finding_invalid(proportion):
 def test_proportion_train_in_param_finding_matches_stratified_split():
     """Test sampling is unchanged when StratifiedShuffleSplit already suffices.
 
-    The random state is passed on to RandomizedSearchCV, so both the sampled
+    The random state is then used to sample parameter options, so both the sampled
     indices and the random state afterwards must match a plain split.
     """
     X = np.random.random(size=(40, 1, 10))
