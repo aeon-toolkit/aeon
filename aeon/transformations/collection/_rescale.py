@@ -59,7 +59,6 @@ class Normalizer(BaseCollectionTransformer):
             std_val = np.std(X, axis=-1, keepdims=True)
             std_val = np.where(std_val == 0, 1, std_val)  # Prevent division by zero
             X_standardized = (X - mean_val) / std_val
-            # np.mean is not exact, so a constant series can have a tiny std > 0
             X_standardized[X.max(axis=-1) == X.min(axis=-1)] = 0
             return X_standardized
 
