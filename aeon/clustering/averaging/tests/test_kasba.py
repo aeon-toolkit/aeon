@@ -263,6 +263,7 @@ def test_kasba_ba_incorrect_input():
         kasba_average(X, init_barycenter=make_example_1d_numpy(9))
 
 
+@pytest.mark.multithreading
 @pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
 @pytest.mark.parametrize("distance", TEST_DISTANCES_WITH_FULL_ALIGNMENT_PATH)
 @pytest.mark.parametrize("n_jobs", [2, -1])

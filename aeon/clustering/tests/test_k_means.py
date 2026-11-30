@@ -575,6 +575,7 @@ def test_invalid_params():
         ).fit(uni_data)
 
 
+@pytest.mark.multithreading
 @pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
 @pytest.mark.parametrize("distance", TEST_DISTANCES_WITH_FULL_ALIGNMENT_PATH)
 @pytest.mark.parametrize("averaging_method", ["subgradient", "petitjean", "kasba"])
@@ -601,6 +602,7 @@ def test_k_means_ba_threaded(distance, averaging_method, n_jobs):
     )
 
 
+@pytest.mark.multithreading
 @pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
 @pytest.mark.parametrize("distance", TEST_DISTANCE_WITH_PARAMS)
 @pytest.mark.parametrize("n_jobs", [2, -1])

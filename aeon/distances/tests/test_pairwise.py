@@ -565,6 +565,7 @@ def test_pairwise_distance_non_negative(dist, seed):
     assert Xt2.min() >= 0, f"Distance {dist['name']} is negative"
 
 
+@pytest.mark.multithreading
 @pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
 @pytest.mark.parametrize("dist", DISTANCES)
 @pytest.mark.parametrize("n_jobs", [2, -1])

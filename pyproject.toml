@@ -201,6 +201,9 @@ addopts = [
     "--rerun-except=Exception:",
     "--rerun-except=Skipping test",
 ]
+markers = [
+    "multithreading: tests using n_jobs, run in CI with --enablethreading true -m multithreading",
+]
 filterwarnings = [
     "ignore::UserWarning",
     "ignore:numpy.dtype size changed",

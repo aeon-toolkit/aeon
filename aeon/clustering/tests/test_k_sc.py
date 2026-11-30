@@ -93,6 +93,7 @@ def test_k_spectral_centroid_with_different_n_clusters():
     assert isinstance(clusterer.n_iter_, int)
 
 
+@pytest.mark.multithreading
 @pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
 @pytest.mark.parametrize("n_jobs", [2, -1])
 def test_ksc_threaded(n_jobs):

@@ -196,8 +196,11 @@ jobs:
       - name: Show dependencies
         run: python -m pip list
 
-      - name: Run tests
+      - name: Run estimator multithreading checks
         run: python -m pytest aeon/testing/tests/ --enablethreading true -k "check_estimator_multithreading"
+
+      - name: Run multithreading tests
+        run: python -m pytest aeon/ --enablethreading true -m multithreading
 
   codecov:
     # run the code coverage job if a PR has the 'codecov actions' label

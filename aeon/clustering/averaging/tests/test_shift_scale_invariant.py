@@ -66,6 +66,7 @@ def test_shift_invariant_average_with_max_shift():
     assert not np.array_equal(avg, original)
 
 
+@pytest.mark.multithreading
 @pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
 @pytest.mark.parametrize("n_jobs", [2, -1])
 def test_shift_scale_threaded(n_jobs):
