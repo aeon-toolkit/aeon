@@ -187,16 +187,3 @@ def test_invalid_weights_string_raises():
     """An unrecognised ``weights`` string is still rejected."""
     with pytest.raises(ValueError, match="Unrecognised kNN weights"):
         KNeighborsTimeSeriesClassifier(weights="not_a_weighting")
-
-
-def test_knn_n_jobs():
-    """Predictions with n_jobs=2 match n_jobs=1."""
-    X_train, y_train = load_unit_test(split="train")
-    X_test, _ = load_unit_test(split="test")
-    knn1 = KNeighborsTimeSeriesClassifier(n_neighbors=3, weights="distance")
-    knn2 = KNeighborsTimeSeriesClassifier(n_neighbors=3, weights="distance", n_jobs=2)
-    knn1.fit(X_train, y_train)
-    knn2.fit(X_train, y_train)
-    np.testing.assert_array_equal(
-        knn1.predict_proba(X_test), knn2.predict_proba(X_test)
-    )

@@ -5,6 +5,7 @@ import pytest
 
 from aeon.classification.distance_based import ElasticEnsemble
 from aeon.datasets import load_unit_test
+from aeon.testing.testing_config import MULTITHREAD_TESTING
 
 DISTANCE = [
     "dtw",
@@ -149,6 +150,7 @@ def test_elastic_ensemble_unequal_length():
     assert len(preds_sub) == len(y)
 
 
+@pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
 @pytest.mark.parametrize(
     "params",
     [
@@ -157,7 +159,11 @@ def test_elastic_ensemble_unequal_length():
     ],
 )
 def test_elastic_ensemble_n_jobs(params):
-    """Fitted parameters, weights and predictions with n_jobs=2 match n_jobs=1."""
+    """Test the parameter search and ensemble weights are the same with n_jobs=2.
+
+    The general multithreading check uses the default test parameters, which search
+    a single option and use a majority vote, so it does not cover these.
+    """
     X_train, y_train = load_unit_test(split="train")
     X_test, _ = load_unit_test(split="test")
     ee1, ee2 = (
