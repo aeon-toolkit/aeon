@@ -1,0 +1,115 @@
+name: CI resource diagnostics
+
+# Diagnostic copy of the PR pytest job for ubuntu-24.04 / Python 3.11, which has
+# been ending with "The hosted runner lost communication with the server".
+# Runs the same steps and test selection as pr_pytest.yml with 4 (logical) and 2
+# xdist workers, and records memory, swap, disk, process/thread counts, CPU and
+# pressure while the tests run. Monitor lines are written to the job log as well
+# as to an artifact, so they are kept even if the runner dies.
+
+on:
+  push:
+    branches:
+      - "diag/**"
+  workflow_dispatch:
+
+jobs:
+  pytest-diagnostics:
+    runs-on: ubuntu-24.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        workers: [ "logical", "2" ]
+
+    env:
+      PYTHONFAULTHANDLER: "1"
+      MONITOR_LOG: ${{ github.workspace }}/monitor-${{ matrix.workers }}.log
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Clear disk space
+        uses: jlumbroso/free-disk-space@v2.0.0
+        with:
+          dotnet: false
+          large-packages: false
+          swap-storage: false
+
+      - name: Set swap space
+        run: |
+          sudo swapoff /swapfile 2>/dev/null || true
+          sudo rm -f /swapfile
+          sudo fallocate -l 12G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+          swapon --show
+
+      - name: Restore numba cache
+        uses: ./.github/actions/numba_cache
+        with:
+          cache_name: "pytest"
+          runner_os: ${{ runner.os }}
+          python_version: "3.11"
+
+      - name: Install aeon and dependencies
+        uses: ./.github/actions/cpu_all_extras
+        with:
+          python_version: "3.11"
+          additional_extras: "dev"
+
+      - name: Show dependencies
+        run: |
+          python -m pip list
+          python -m pip freeze > pip-freeze-${{ matrix.workers }}.txt
+
+      - name: Record system state before tests
+        run: |
+          echo "nproc=$(nproc)"
+          python -c "import os; print('cpu_count', os.cpu_count())"
+          free -m
+          swapon --show
+          df -h
+          ulimit -a
+          cat /proc/sys/kernel/threads-max /proc/sys/vm/swappiness /proc/sys/vm/overcommit_memory
+          ls /dev/zram* 2>/dev/null && cat /sys/block/zram0/disksize 2>/dev/null || true
+
+      - name: Run tests with resource monitoring
+        run: |
+          chmod +x .github/diagnostics/monitor.sh
+          .github/diagnostics/monitor.sh 15 "$MONITOR_LOG" &
+          monitor_pid=$!
+          set +e
+          python -X faulthandler -m pytest -n ${{ matrix.workers }} --prtesting True \
+            -v --durations=100 -o faulthandler_timeout=900
+          status=$?
+          kill "$monitor_pid"
+          exit "$status"
+
+      - name: Kernel messages (OOM, segfaults)
+        if: always()
+        run: sudo dmesg -T | grep -iE "oom|out of memory|killed process|segfault|traps:" || echo "none found"
+
+      - name: System state after tests
+        if: always()
+        run: |
+          free -m
+          df -h
+          ls -la "${{ github.workspace }}" | head -n 50
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: diagnostics-${{ matrix.workers }}
+          path: |
+            monitor-*.log
+            pip-freeze-*.txt
