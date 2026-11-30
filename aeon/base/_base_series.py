@@ -39,6 +39,7 @@ import pandas as pd
 
 from aeon.base._base import BaseAeonEstimator
 from aeon.utils.data_types import VALID_SERIES_INNER_TYPES
+from aeon.utils.validation import AEON_LOW_VARIANCE_THRESHOLD
 from aeon.utils.validation.series import check_series_variance
 
 
@@ -220,7 +221,8 @@ class BaseSeriesEstimator(BaseAeonEstimator):
         if not check_series_variance(X, axis=axis, raise_error=False):
             warnings.warn(
                 f"Data seen by instance of {type(self).__name__} has one or more "
-                "channels with very little variation (std <= 1e-07). "
+                "channels with very little variation "
+                f"(std <= {AEON_LOW_VARIANCE_THRESHOLD}). "
                 "Some aeon methods may treat these series as effectively constant. "
                 "If this is unintended, rescale (e.g., multiply by a constant) or "
                 "normalise your data.",
