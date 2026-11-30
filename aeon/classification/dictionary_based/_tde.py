@@ -19,6 +19,7 @@ from numba.typed import Dict
 from sklearn.utils import check_random_state
 
 from aeon.classification.base import BaseClassifier
+from aeon.utils.numba.general import AEON_NUMBA_STD_THRESHOLD
 from aeon.utils.validation import check_n_jobs
 
 # largest number of cases for which the LOOCV nearest neighbour search
@@ -1378,7 +1379,7 @@ def _incremental_stds(series, end, window_size):
     r_window_length = 1.0 / window_size
     mean = series_sum * r_window_length
     buf = math.sqrt(square_sum * r_window_length - mean * mean)
-    stds[0] = buf if buf > 1e-8 else 1.0
+    stds[0] = buf if buf > AEON_NUMBA_STD_THRESHOLD else 1.0
 
     for w in range(1, end):
         series_sum += series[w + window_size - 1] - series[w - 1]
@@ -1388,7 +1389,7 @@ def _incremental_stds(series, end, window_size):
             - series[w - 1] * series[w - 1]
         )
         buf = math.sqrt(square_sum * r_window_length - mean * mean)
-        stds[w] = buf if buf > 1e-8 else 1.0
+        stds[w] = buf if buf > AEON_NUMBA_STD_THRESHOLD else 1.0
 
     return stds
 

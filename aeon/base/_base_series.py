@@ -31,6 +31,7 @@ Inherited Methods:
 __maintainer__ = ["TonyBagnall", "MatthewMiddlehurst"]
 __all__ = ["BaseSeriesEstimator"]
 
+import warnings
 from abc import abstractmethod
 
 import numpy as np
@@ -216,7 +217,16 @@ class BaseSeriesEstimator(BaseAeonEstimator):
                 f"Univariate data not supported by {self.__class__.__name__}"
             )
 
-        check_series_variance(X, axis=axis)
+        if not check_series_variance(X, axis=axis, raise_error=False):
+            warnings.warn(
+                f"Data seen by instance of {type(self).__name__} has one or more "
+                "channels with very little variation (std <= 1e-07). "
+                "Some aeon methods may treat these series as effectively constant. "
+                "If this is unintended, rescale (e.g., multiply by a constant) or "
+                "normalise your data.",
+                UserWarning,
+                stacklevel=2,
+            )
 
         return metadata
 
