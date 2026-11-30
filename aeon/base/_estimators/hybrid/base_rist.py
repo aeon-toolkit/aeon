@@ -77,11 +77,6 @@ class BaseRIST(ABC):
     n_jobs : int, default=1
         The number of jobs to run in parallel for both `fit` and `predict`.
         ``-1`` means using all processors.
-    replace_nan : "nan", int, float or None, default=0
-        The value to replace NaN and infinite values with before fitting and
-        predicting with the estimator. Values too large for float32 count as infinite,
-        as scikit-learn trees cast to float32. "nan" replaces only infinite values,
-        with NaN. If None, no values are replaced.
 
     Attributes
     ----------
@@ -108,7 +103,6 @@ class BaseRIST(ABC):
         estimator=None,
         n_jobs=1,
         random_state=None,
-        replace_nan=0,
     ):
         self.n_intervals = n_intervals
         self.n_shapelets = n_shapelets
@@ -116,7 +110,6 @@ class BaseRIST(ABC):
         self.estimator = estimator
         self.random_state = random_state
         self.n_jobs = n_jobs
-        self.replace_nan = replace_nan
 
         super().__init__()
 
@@ -229,7 +222,7 @@ class BaseRIST(ABC):
 
             Xt = np.hstack((Xt, t))
 
-        _replace_float32_nonfinite(Xt, self.replace_nan)
+        _replace_float32_nonfinite(Xt, 0.0)
 
         self.estimator_.fit(Xt, y)
 
@@ -263,5 +256,5 @@ class BaseRIST(ABC):
             t = self.transformers_[i * 2 + 1].transform(s)
             Xt = np.hstack((Xt, t))
 
-        _replace_float32_nonfinite(Xt, self.replace_nan)
+        _replace_float32_nonfinite(Xt, 0.0)
         return Xt

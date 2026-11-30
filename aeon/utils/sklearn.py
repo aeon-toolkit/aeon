@@ -209,7 +209,7 @@ def _resolve_balanced_class_weight(class_weight, y):
     return class_weight, {}
 
 
-def _replace_float32_nonfinite(X, replace_nan):
+def _replace_float32_nonfinite(X, value):
     """Replace values in X that are not finite after a cast to float32, in place.
 
     scikit-learn trees cast their input to float32, so finite float64 values above
@@ -219,13 +219,10 @@ def _replace_float32_nonfinite(X, replace_nan):
     ----------
     X : np.ndarray
         Float feature array.
-    replace_nan : "nan", int, float or None
-        A number replaces NaN and infinite values with that number. "nan" replaces
-        infinite values with NaN. None replaces nothing.
+    value : float
+        The value to replace NaN and infinite values with.
     """
-    if replace_nan is None:
-        return X
     with np.errstate(over="ignore"):
         nonfinite = ~np.isfinite(X.astype(np.float32))
-    X[nonfinite] = np.nan if replace_nan == "nan" else replace_nan
+    X[nonfinite] = value
     return X

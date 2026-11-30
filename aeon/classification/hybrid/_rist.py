@@ -56,11 +56,6 @@ class RISTClassifier(BaseRIST, BaseClassifier):
     n_jobs : int, default=1
         The number of jobs to run in parallel for both `fit` and `predict`.
         ``-1`` means using all processors.
-    replace_nan : "nan", int, float or None, default=0
-        The value to replace NaN and infinite values with before fitting and
-        predicting with the estimator. Values too large for float32 count as infinite,
-        as scikit-learn trees cast to float32. "nan" replaces only infinite values,
-        with NaN. If None, no values are replaced.
 
     Attributes
     ----------
@@ -114,7 +109,6 @@ class RISTClassifier(BaseRIST, BaseClassifier):
         estimator=None,
         n_jobs=1,
         random_state=None,
-        replace_nan=0,
     ):
         super().__init__(
             n_intervals=n_intervals,
@@ -123,7 +117,6 @@ class RISTClassifier(BaseRIST, BaseClassifier):
             estimator=estimator,
             random_state=random_state,
             n_jobs=n_jobs,
-            replace_nan=replace_nan,
         )
 
     _tags = {

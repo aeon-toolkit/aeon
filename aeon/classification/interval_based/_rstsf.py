@@ -48,11 +48,6 @@ class RSTSF(BaseClassifier):
     n_jobs : int, default=1
         The number of jobs to run in parallel for both `fit` and `predict` functions.
         `-1` means using all processors.
-    replace_nan : "nan", int, float or None, default="nan"
-        The value to replace NaN and infinite values with before fitting and
-        predicting with the extra trees. Values too large for float32 count as infinite,
-        as scikit-learn trees cast to float32. "nan" replaces only infinite values,
-        with NaN. If None, no values are replaced.
 
     Attributes
     ----------
@@ -100,14 +95,12 @@ class RSTSF(BaseClassifier):
         min_interval_length=3,
         random_state=None,
         n_jobs=1,
-        replace_nan="nan",
     ):
         self.n_estimators = n_estimators
         self.n_intervals = n_intervals
         self.min_interval_length = min_interval_length
         self.random_state = random_state
         self.n_jobs = n_jobs
-        self.replace_nan = replace_nan
 
         super().__init__()
 
@@ -141,7 +134,7 @@ class RSTSF(BaseClassifier):
             self.transformers_.append(si)
             transform_data_lengths.append(features.shape[1])
 
-        _replace_float32_nonfinite(Xt, self.replace_nan)
+        _replace_float32_nonfinite(Xt, np.nan)
 
         self.clf_ = ExtraTreesClassifier(
             n_estimators=self.n_estimators,
@@ -190,7 +183,7 @@ class RSTSF(BaseClassifier):
             si = self.transformers_[i]
             Xt = np.hstack((Xt, si.transform(t)))
 
-        return _replace_float32_nonfinite(Xt, self.replace_nan)
+        return _replace_float32_nonfinite(Xt, np.nan)
 
     @classmethod
     def _get_test_params(cls, parameter_set="default"):
