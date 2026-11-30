@@ -3,10 +3,7 @@
 import numpy as np
 import pytest
 
-from aeon.classification.distance_based import (
-    ElasticEnsemble,
-    KNeighborsTimeSeriesClassifier,
-)
+from aeon.classification.distance_based import ElasticEnsemble
 from aeon.datasets import load_unit_test
 
 DISTANCE = [
@@ -152,107 +149,25 @@ def test_elastic_ensemble_unequal_length():
     assert len(preds_sub) == len(y)
 
 
-def _unequal_length_data(n_cases, seed):
-    rng = np.random.RandomState(seed)
-    X = [rng.normal(i % 2, 1, (1, rng.randint(10, 20))) for i in range(n_cases)]
-    y = np.array([i % 2 for i in range(n_cases)])
-    return X, y
-
-
 @pytest.mark.parametrize(
-    "params, unequal",
+    "params",
     [
-        # parameter search on the full train set, reused for ensemble weights
-        (
-            {
-                "distance_measures": ["dtw", "ddtw", "msm", "euclidean"],
-                "proportion_of_param_options": 1.0,
-                "proportion_train_in_param_finding": 1.0,
-            },
-            False,
-        ),
-        # FastEE-style subsampled parameter search
-        (
-            {
-                "distance_measures": ["dtw", "ddtw", "wdtw", "euclidean"],
-                "proportion_of_param_options": 0.5,
-                "proportion_train_in_param_finding": 0.4,
-            },
-            False,
-        ),
-        (
-            {
-                "distance_measures": ["dtw", "ddtw", "erp"],
-                "proportion_of_param_options": 0.2,
-            },
-            True,
-        ),
+        {"proportion_of_param_options": 1.0},
+        {"proportion_of_param_options": 0.5, "proportion_train_in_param_finding": 0.4},
     ],
 )
-def test_elastic_ensemble_n_jobs_equivalence(params, unequal):
-    """Fit and predict results with n_jobs=2 match n_jobs=1."""
-    if unequal:
-        X_train, y_train = _unequal_length_data(12, 0)
-        X_test, _ = _unequal_length_data(8, 1)
-    else:
-        X_train, y_train = load_unit_test(split="train")
-        X_test, _ = load_unit_test(split="test")
-
-    fitted = [
-        ElasticEnsemble(n_jobs=n_jobs, random_state=0, **params).fit(X_train, y_train)
+def test_elastic_ensemble_n_jobs(params):
+    """Fitted parameters, weights and predictions with n_jobs=2 match n_jobs=1."""
+    X_train, y_train = load_unit_test(split="train")
+    X_test, _ = load_unit_test(split="test")
+    ee1, ee2 = (
+        ElasticEnsemble(
+            distance_measures=["dtw", "ddtw", "euclidean"], n_jobs=n_jobs, **params
+        ).fit(X_train, y_train)
         for n_jobs in (1, 2)
-    ]
-    ee1, ee2 = fitted
-
+    )
+    assert ee1.get_metric_params() == ee2.get_metric_params()
     np.testing.assert_array_equal(
         ee1.train_accs_by_classifier_, ee2.train_accs_by_classifier_
     )
-    assert ee1.get_metric_params() == ee2.get_metric_params()
-    np.testing.assert_array_equal(ee1.predict(X_test), ee2.predict(X_test))
     np.testing.assert_array_equal(ee1.predict_proba(X_test), ee2.predict_proba(X_test))
-    assert all(est.n_jobs == 2 for est in ee2.estimators_)
-
-    # n_jobs changed after fit is passed on to the constituent classifiers
-    ee1.n_jobs = 2
-    np.testing.assert_array_equal(ee1.predict_proba(X_test), ee2.predict_proba(X_test))
-    assert all(est.n_jobs == 2 for est in ee1.estimators_)
-
-
-@pytest.mark.parametrize("unequal", [False, True])
-@pytest.mark.parametrize("chunked", [False, True])
-def test_loo_1nn_correct_matches_knn_loo(unequal, chunked, monkeypatch):
-    """Leave-one-out 1-NN helper matches refitting the kNN classifier per case."""
-    from aeon.classification.distance_based import _elastic_ensemble as ee_mod
-    from aeon.classification.distance_based import _time_series_neighbors as knn_mod
-
-    if unequal:
-        X, y = _unequal_length_data(12, 0)
-    else:
-        X, y = load_unit_test(split="train")
-
-    if chunked:
-        monkeypatch.setattr(ee_mod, "_LOO_FULL_MATRIX_BYTES", 0)
-        monkeypatch.setattr(knn_mod, "_CHUNK_MEMORY_BYTES", 3 * len(X) * 8)
-
-    distance_params = {"window": 0.1}
-    expected = 0
-    for i in range(len(X)):
-        train_idx = [j for j in range(len(X)) if j != i]
-        X_train = [X[j] for j in train_idx] if unequal else X[train_idx]
-        knn = KNeighborsTimeSeriesClassifier(
-            distance="dtw", distance_params=distance_params
-        )
-        knn.fit(X_train, y[train_idx])
-        expected += int(knn.predict(X[i : i + 1])[0] == y[i])
-
-    for n_jobs in (1, 2):
-        assert ee_mod._loo_1nn_correct(X, y, "dtw", distance_params, n_jobs) == expected
-
-
-def test_elastic_ensemble_single_class_cv():
-    """A class with one case leaves a single class in a CV fold and raises."""
-    X = np.random.RandomState(0).random_sample((10, 1, 10))
-    y = np.array([0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
-    ee = ElasticEnsemble(distance_measures=["dtw"], proportion_of_param_options=0.05)
-    with pytest.raises(ValueError, match="only one class being present in CV"):
-        ee.fit(X, y)
