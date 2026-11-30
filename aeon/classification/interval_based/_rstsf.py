@@ -15,7 +15,7 @@ from aeon.transformations.collection import (
 )
 from aeon.transformations.collection.interval_based import SupervisedIntervals
 from aeon.utils.numba.general import first_order_differences_3d
-from aeon.utils.sklearn import _float32_overflow_to_nan
+from aeon.utils.sklearn import _check_replace_nan, _replace_float32_nonfinite
 from aeon.utils.validation import check_n_jobs
 
 
@@ -48,6 +48,12 @@ class RSTSF(BaseClassifier):
     n_jobs : int, default=1
         The number of jobs to run in parallel for both `fit` and `predict` functions.
         `-1` means using all processors.
+    replace_nan : "nan", int, float or None, default="nan"
+        The value to replace NaN, infinite values and values too large for float32
+        with before fitting and predicting with the extra trees. Values too large for
+        float32 overflow in scikit-learn trees, so they are treated as infinite.
+        "nan" replaces infinite and too large values with NaN, which the extra trees
+        treat as missing values. If None, no values are replaced.
 
     Attributes
     ----------
@@ -95,18 +101,21 @@ class RSTSF(BaseClassifier):
         min_interval_length=3,
         random_state=None,
         n_jobs=1,
+        replace_nan="nan",
     ):
         self.n_estimators = n_estimators
         self.n_intervals = n_intervals
         self.min_interval_length = min_interval_length
         self.random_state = random_state
         self.n_jobs = n_jobs
+        self.replace_nan = replace_nan
 
         super().__init__()
 
     def _fit(self, X, y):
         self.n_cases_, self.n_channels_, self.n_timepoints_ = X.shape
         self._n_jobs = check_n_jobs(self.n_jobs)
+        _check_replace_nan(self.replace_nan)
 
         lags = int(12 * (X.shape[2] / 100.0) ** 0.25)
 
@@ -134,7 +143,7 @@ class RSTSF(BaseClassifier):
             self.transformers_.append(si)
             transform_data_lengths.append(features.shape[1])
 
-        _float32_overflow_to_nan(Xt)
+        _replace_float32_nonfinite(Xt, self.replace_nan)
 
         self.clf_ = ExtraTreesClassifier(
             n_estimators=self.n_estimators,
@@ -183,7 +192,7 @@ class RSTSF(BaseClassifier):
             si = self.transformers_[i]
             Xt = np.hstack((Xt, si.transform(t)))
 
-        return _float32_overflow_to_nan(Xt)
+        return _replace_float32_nonfinite(Xt, self.replace_nan)
 
     @classmethod
     def _get_test_params(cls, parameter_set="default"):

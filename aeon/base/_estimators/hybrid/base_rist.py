@@ -30,7 +30,7 @@ from aeon.utils.numba.stats import (
     row_slope,
     row_std,
 )
-from aeon.utils.sklearn import _float32_overflow_to_nan
+from aeon.utils.sklearn import _check_replace_nan, _replace_float32_nonfinite
 from aeon.utils.validation import check_n_jobs
 
 
@@ -77,6 +77,12 @@ class BaseRIST(ABC):
     n_jobs : int, default=1
         The number of jobs to run in parallel for both `fit` and `predict`.
         ``-1`` means using all processors.
+    replace_nan : "nan", int, float or None, default=0
+        The value to replace NaN, infinite values and values too large for float32
+        with before fitting and predicting with the estimator. Values too large for
+        float32 overflow in scikit-learn trees, so they are treated as infinite.
+        "nan" replaces infinite and too large values with NaN, which the default
+        extra trees treat as missing values. If None, no values are replaced.
 
     Attributes
     ----------
@@ -103,6 +109,7 @@ class BaseRIST(ABC):
         estimator=None,
         n_jobs=1,
         random_state=None,
+        replace_nan=0,
     ):
         self.n_intervals = n_intervals
         self.n_shapelets = n_shapelets
@@ -110,12 +117,14 @@ class BaseRIST(ABC):
         self.estimator = estimator
         self.random_state = random_state
         self.n_jobs = n_jobs
+        self.replace_nan = replace_nan
 
         super().__init__()
 
     def _fit(self, X, y) -> object:
         self.n_cases_, self.n_channels_, self.n_timepoints_ = X.shape
         self._n_jobs = check_n_jobs(self.n_jobs)
+        _check_replace_nan(self.replace_nan)
 
         rng = check_random_state(self.random_state)
 
@@ -222,8 +231,7 @@ class BaseRIST(ABC):
 
             Xt = np.hstack((Xt, t))
 
-        Xt = np.nan_to_num(Xt, nan=0.0, posinf=0.0, neginf=0.0)
-        _float32_overflow_to_nan(Xt)
+        _replace_float32_nonfinite(Xt, self.replace_nan)
 
         self.estimator_.fit(Xt, y)
 
@@ -257,6 +265,5 @@ class BaseRIST(ABC):
             t = self.transformers_[i * 2 + 1].transform(s)
             Xt = np.hstack((Xt, t))
 
-        Xt = np.nan_to_num(Xt, nan=0.0, posinf=0.0, neginf=0.0)
-        _float32_overflow_to_nan(Xt)
+        _replace_float32_nonfinite(Xt, self.replace_nan)
         return Xt

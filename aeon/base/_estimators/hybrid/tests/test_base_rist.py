@@ -142,19 +142,25 @@ def test_rist_n_interval_and_n_shapelet_lambda():
     reason="skip test if required soft dependency not available",
 )
 @pytest.mark.parametrize("rist", [RISTClassifier, RISTRegressor])
-def test_rist_float32_overflow(rist):
+@pytest.mark.parametrize("replace_nan", [0, "nan"])
+def test_rist_float32_overflow(rist, replace_nan):
     """Test RIST with features that are finite in float64 but overflow float32.
 
     The extra trees estimator casts its input to float32. Large but finite series
     values give features such as the Catch22 mean of cubed differences that
-    overflow this cast, which raised a ValueError in fit and predict. These
-    features are now set to NaN, which the extra trees treat as missing values.
+    overflow this cast, which raised a ValueError in fit and predict.
     """
     X, y = make_example_3d_numpy(n_cases=10, n_timepoints=30, random_state=0)
     X_large = X * 1e13
 
     # overflow in fit
-    est = rist(n_intervals=5, n_shapelets=5, series_transformers=None, random_state=0)
+    est = rist(
+        n_intervals=5,
+        n_shapelets=5,
+        series_transformers=None,
+        replace_nan=replace_nan,
+        random_state=0,
+    )
     est.fit(X_large, y)
     assert est.predict(X_large).shape == (10,)
 
@@ -167,20 +173,21 @@ def test_rist_float32_overflow(rist):
     not _check_soft_dependencies(["statsmodels"], severity="none"),
     reason="skip test if required soft dependency not available",
 )
-def test_rist_float32_overflow_estimator_without_nan_support():
-    """Test that float32 overflow is not hidden from estimators without NaN support.
+def test_rist_replace_nan_errors():
+    """Test that float32 overflow is not hidden when it is not replaced by a number.
 
-    The overflowing features are set to NaN rather than a valid looking value, so
-    an estimator that cannot handle missing values raises an error.
+    Without replacement the extra trees raise on values too large for float32, and
+    an estimator without missing value support raises on NaN.
     """
     X, y = make_example_3d_numpy(n_cases=10, n_timepoints=30, random_state=0)
+    params = {"n_intervals": 5, "n_shapelets": 5, "series_transformers": None}
 
-    rist = RISTClassifier(
-        n_intervals=5,
-        n_shapelets=5,
-        series_transformers=None,
-        estimator=RidgeClassifierCV(),
-        random_state=0,
-    )
+    with pytest.raises(ValueError, match="too large for dtype"):
+        RISTClassifier(replace_nan=None, **params).fit(X * 1e13, y)
+
+    rist = RISTClassifier(estimator=RidgeClassifierCV(), replace_nan="nan", **params)
     with pytest.raises(ValueError, match="NaN"):
         rist.fit(X * 1e13, y)
+
+    with pytest.raises(ValueError, match="replace_nan must be"):
+        RISTClassifier(replace_nan="zero", **params).fit(X, y)

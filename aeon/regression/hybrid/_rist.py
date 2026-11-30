@@ -51,6 +51,12 @@ class RISTRegressor(BaseRIST, BaseRegressor):
     n_jobs : int, default=1
         The number of jobs to run in parallel for both `fit` and `predict`.
         ``-1`` means using all processors.
+    replace_nan : "nan", int, float or None, default=0
+        The value to replace NaN, infinite values and values too large for float32
+        with before fitting and predicting with the estimator. Values too large for
+        float32 overflow in scikit-learn trees, so they are treated as infinite.
+        "nan" replaces infinite and too large values with NaN, which the default
+        extra trees treat as missing values. If None, no values are replaced.
 
     Attributes
     ----------
@@ -101,6 +107,7 @@ class RISTRegressor(BaseRIST, BaseRegressor):
         estimator=None,
         n_jobs=1,
         random_state=None,
+        replace_nan=0,
     ):
         super().__init__(
             n_intervals=n_intervals,
@@ -109,6 +116,7 @@ class RISTRegressor(BaseRIST, BaseRegressor):
             estimator=estimator,
             random_state=random_state,
             n_jobs=n_jobs,
+            replace_nan=replace_nan,
         )
 
     _tags = {

@@ -209,29 +209,63 @@ def _resolve_balanced_class_weight(class_weight, y):
     return class_weight, {}
 
 
-def _float32_overflow_to_nan(X):
-    """Set the values that overflow when cast to float32 to NaN.
+def _check_replace_nan(replace_nan):
+    """Check a ``replace_nan`` value for ``_replace_float32_nonfinite``.
+
+    Parameters
+    ----------
+    replace_nan : "nan", int, float or None
+        The value to check.
+
+    Raises
+    ------
+    ValueError
+        If ``replace_nan`` is not "nan", a number or None.
+    """
+    if not (
+        replace_nan is None
+        or (isinstance(replace_nan, str) and replace_nan.lower() == "nan")
+        or (
+            isinstance(replace_nan, (int, float, np.integer, np.floating))
+            and not isinstance(replace_nan, bool)
+        )
+    ):
+        raise ValueError(
+            f'replace_nan must be "nan", an int or float, or None. Found: {replace_nan}'
+        )
+
+
+def _replace_float32_nonfinite(X, replace_nan):
+    """Replace the values of X that are not finite as float32.
 
     scikit-learn trees cast their input to float32 and raise ``ValueError`` on
     any value that becomes infinite, including finite float64 values above the
-    float32 maximum. Setting these to NaN marks them as missing values, which the
-    extra trees support, instead of replacing them with a valid looking number.
-    Estimators that do not support missing values will still raise an error.
-    Values that cast to a finite float32 are not changed, so the input to the
-    estimator only differs where a tree would have raised.
+    float32 maximum. This treats such values in the same way as infinite values.
 
     Parameters
     ----------
     X : np.ndarray
         Float feature array, modified in place.
+    replace_nan : "nan", int, float or None
+        A number replaces NaN, infinite values and values that overflow float32
+        with that number. "nan" replaces infinite and overflowing values with NaN,
+        which scikit-learn trees treat as missing values. None leaves X unchanged.
 
     Returns
     -------
     X : np.ndarray
-        The same array, with values that overflow float32 set to NaN.
+        The same array, with the values replaced.
     """
+    if replace_nan is None:
+        return X
+
     with np.errstate(over="ignore"):
-        overflow = np.isinf(X.astype(np.float32))
-    if overflow.any():
-        X[overflow] = np.nan
+        nonfinite = ~np.isfinite(X.astype(np.float32))
+    if not nonfinite.any():
+        return X
+
+    if isinstance(replace_nan, str):
+        X[nonfinite] = np.nan
+    else:
+        X[nonfinite] = replace_nan
     return X
