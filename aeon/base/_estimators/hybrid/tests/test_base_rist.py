@@ -147,7 +147,8 @@ def test_rist_float32_overflow(rist):
 
     The extra trees estimator casts its input to float32. Large but finite series
     values give features such as the Catch22 mean of cubed differences that
-    overflow this cast, which raised a ValueError in fit and predict.
+    overflow this cast, which raised a ValueError in fit and predict. These
+    features are now set to NaN, which the extra trees treat as missing values.
     """
     X, y = make_example_3d_numpy(n_cases=10, n_timepoints=30, random_state=0)
     X_large = X * 1e13
@@ -160,3 +161,26 @@ def test_rist_float32_overflow(rist):
     # overflow in predict only
     est.fit(X, y)
     assert est.predict(X_large).shape == (10,)
+
+
+@pytest.mark.skipif(
+    not _check_soft_dependencies(["statsmodels"], severity="none"),
+    reason="skip test if required soft dependency not available",
+)
+def test_rist_float32_overflow_estimator_without_nan_support():
+    """Test that float32 overflow is not hidden from estimators without NaN support.
+
+    The overflowing features are set to NaN rather than a valid looking value, so
+    an estimator that cannot handle missing values raises an error.
+    """
+    X, y = make_example_3d_numpy(n_cases=10, n_timepoints=30, random_state=0)
+
+    rist = RISTClassifier(
+        n_intervals=5,
+        n_shapelets=5,
+        series_transformers=None,
+        estimator=RidgeClassifierCV(),
+        random_state=0,
+    )
+    with pytest.raises(ValueError, match="NaN"):
+        rist.fit(X * 1e13, y)

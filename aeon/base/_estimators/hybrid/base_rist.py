@@ -30,7 +30,7 @@ from aeon.utils.numba.stats import (
     row_slope,
     row_std,
 )
-from aeon.utils.sklearn import _zero_float32_overflow
+from aeon.utils.sklearn import _float32_overflow_to_nan
 from aeon.utils.validation import check_n_jobs
 
 
@@ -223,7 +223,7 @@ class BaseRIST(ABC):
             Xt = np.hstack((Xt, t))
 
         Xt = np.nan_to_num(Xt, nan=0.0, posinf=0.0, neginf=0.0)
-        _zero_float32_overflow(Xt)
+        _float32_overflow_to_nan(Xt)
 
         self.estimator_.fit(Xt, y)
 
@@ -258,5 +258,5 @@ class BaseRIST(ABC):
             Xt = np.hstack((Xt, t))
 
         Xt = np.nan_to_num(Xt, nan=0.0, posinf=0.0, neginf=0.0)
-        _zero_float32_overflow(Xt)
+        _float32_overflow_to_nan(Xt)
         return Xt

@@ -39,6 +39,7 @@ def test_rstsf_float32_overflow():
 
     The extra trees classifier casts its input to float32, which raised a
     ValueError in fit and predict for interval features above the float32 maximum.
+    These features are now set to NaN, which the extra trees treat as missing values.
     """
     X, y = EQUAL_LENGTH_UNIVARIATE_CLASSIFICATION["numpy3D"]["train"]
     X_large = X * 1e39
