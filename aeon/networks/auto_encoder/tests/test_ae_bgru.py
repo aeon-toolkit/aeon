@@ -7,7 +7,6 @@ import pytest
 from aeon.networks import AEBiGRUNetwork
 from aeon.utils.validation._dependencies import _check_soft_dependencies
 
-# Keep model weights small; sequence length is not under test.
 _INPUT_SHAPE = (50, 5)
 
 

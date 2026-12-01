@@ -5,7 +5,6 @@ import pytest
 from aeon.networks import AEFCNNetwork
 from aeon.utils.validation._dependencies import _check_soft_dependencies
 
-# Keep dense bottleneck weights small; sequence length is not under test.
 _INPUT_SHAPE = (50, 5)
 
 
