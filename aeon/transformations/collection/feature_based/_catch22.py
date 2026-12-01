@@ -546,16 +546,19 @@ class Catch22(BaseCollectionTransformer):
         # Scale each series, and then each centred series, by a power of two, as
         # the per-series path does: exact, and it keeps the FFT's products from
         # under- or overflowing on series of extreme scale.
+        # The one copy of the input is scaled and centred in place, and freed before
+        # the inverse FFT.
         flat = X.reshape(n_cases * n_channels, m)
         flat = flat * _pow2_scales(np.abs(flat).max(axis=1))[:, np.newaxis]
-        centred = flat - _row_means(flat)[:, np.newaxis]
-        centred *= _pow2_scales(np.abs(centred).max(axis=1))[:, np.newaxis]
+        flat -= _row_means(flat)[:, np.newaxis]
+        flat *= _pow2_scales(np.abs(flat).max(axis=1))[:, np.newaxis]
         # Real-FFT formulation: the power spectrum is real, and the forward FFT
         # of a real even sequence is 2*nfft times its inverse FFT, a scale the
         # lag-0 normalisation cancels - so irfft(|rfft|**2) matches the
         # per-series forward-FFT formulation while keeping every temporary real
         # (half the FFT work and half the memory traffic of complex FFTs).
-        F = np.fft.rfft(centred, n=2 * nfft, axis=1)
+        F = np.fft.rfft(flat, n=2 * nfft, axis=1)
+        del flat
         ac = np.fft.irfft(F.real * F.real + F.imag * F.imag, n=2 * nfft, axis=1)
         # Normalise by lag 0, guarding zero-variance series (all-zero output,
         # matching _autocorrelations_with_tw).
