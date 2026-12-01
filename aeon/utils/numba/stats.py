@@ -62,7 +62,7 @@ def mean(X: np.ndarray) -> float:
     >>> X = np.array([1, 2, 2, 3, 3, 3, 4, 4, 4, 4])
     >>> m = mean(X)
     """
-    s = 0
+    s = np.float64(0)
     for i in range(X.shape[0]):
         s += X[i]
     return s / X.shape[0]
