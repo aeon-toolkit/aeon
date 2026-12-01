@@ -13,7 +13,6 @@ from aeon.datasets import (
     load_rehab_pile_regression_datasets,
 )
 from aeon.datasets._data_loaders import CONNECTION_ERRORS
-from aeon.datasets.rehabpile_loader import _load_rehabpile_npy
 from aeon.testing.testing_config import PR_TESTING
 
 
@@ -162,12 +161,28 @@ def test_load_rehab_pile_dataset_wrong_name_and_split(mocker):
         load_rehab_pile_dataset(name="A_valid_clf_dataset", split="validation")
 
 
-def test_load_rehabpile_npy_object_array(tmp_path):
-    """Test object arrays only load when they hold numpy types."""
-    path = tmp_path / "y.npy"
-    np.save(path, np.array([0, 1], dtype=object))
-    np.testing.assert_array_equal(_load_rehabpile_npy(path), [0, 1])
+def test_load_rehab_pile_dataset_object_labels(mocker, tmp_path):
+    """Test object array labels load only when they hold numpy types."""
+    mocker.patch(
+        "aeon.datasets.rehabpile_loader.load_rehab_pile_classification_datasets",
+        return_value=["A_clf_B"],
+    )
+    mocker.patch(
+        "aeon.datasets.rehabpile_loader.load_rehab_pile_regression_datasets",
+        return_value=[],
+    )
+    mocker.patch(
+        "aeon.datasets.rehabpile_loader.REHABPILE_FOLDS",
+        {"classification": {"A_clf_B": 1}},
+    )
+    fold_path = tmp_path / "classification" / "A_clf_B" / "0"
+    fold_path.mkdir(parents=True)
+    np.save(fold_path / "x_train_fold0.npy", np.zeros((2, 1, 3)))
 
-    np.save(path, np.array([0, print], dtype=object))
+    np.save(fold_path / "y_train_fold0.npy", np.array([0, 1], dtype=object))
+    _, y = load_rehab_pile_dataset("A_clf_B", extract_path=tmp_path)
+    np.testing.assert_array_equal(y, [0, 1])
+
+    np.save(fold_path / "y_train_fold0.npy", np.array([0, print], dtype=object))
     with pytest.raises(pickle.UnpicklingError, match="builtins.print"):
-        _load_rehabpile_npy(path)
+        load_rehab_pile_dataset("A_clf_B", extract_path=tmp_path)
