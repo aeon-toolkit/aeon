@@ -127,7 +127,7 @@ univariate_expected_results = {
     ],
     "RISTRegressor": [
         0.0426,
-        0.0,
+        0.0323,
         0.0476,
         0.0215,
         0.0214,

@@ -176,6 +176,9 @@ def _reference_series():
         ar,
         logistic,
         rng.standard_normal(50),
+        # odd length, where periodicity's spline puts its middle break at
+        # floor(n / 2) - 1
+        np.sin(2 * np.pi * np.arange(111) / 30) + 0.5 * rng.standard_normal(111),
     ]
     return [(s - s.mean()) / s.std(ddof=1) for s in series]
 
@@ -185,9 +188,9 @@ def test_catch22_matches_catch22_v1_reference():
 
     The reference values are from pycatch22 1.0.2 (catch22 v1.1.0 C code, the
     same values as v1.0), whose features are all computed on z-normalised series.
-    The last series is too short for the fluctuation analysis features, which are
-    masked. The series are z-normalised as catch22 does, so they are not normalised
-    again for the outlier features.
+    The series of length 50 is too short for the fluctuation analysis features,
+    which are masked. The series are z-normalised as catch22 does, so they are not
+    normalised again for the outlier features.
     """
     series = _reference_series()
     Xt = Catch22(outlier_norm=False).fit_transform([s.reshape(1, -1) for s in series])
@@ -507,6 +510,30 @@ catch22_v1_reference = np.array(
             1.0,
             1.5707963267948966,
             1.2166009749901077,
+        ],
+        [
+            -0.5216589364040113,
+            -0.2718241157763638,
+            4.195639788709489,
+            2.0,
+            0.2120798529253896,
+            -0.09153688230612941,
+            0.9636363636363636,
+            13.0,
+            0.034710743801652885,
+            3.0,
+            0.17279607152150772,
+            2.0,
+            0.08899854497456336,
+            -0.04504504504504503,
+            0.0,
+            0.684477361811742,
+            3.0,
+            1.9924365569617448,
+            0.6216216216216216,
+            0.5,
+            0.2454369260617026,
+            0.7427950984237168,
         ],
     ]
 )

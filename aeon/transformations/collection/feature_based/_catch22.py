@@ -1059,9 +1059,9 @@ class Catch22(BaseCollectionTransformer):
     @njit(fastmath=_FASTMATH, cache=True)
     def _PD_PeriodicityWang_th0_01(X):
         # Periodicity measure of (Wang et al. 2007).
-        # fewer than 3 lags of the autocorrelation have no peak (and the spline
-        # needs distinct breaks)
-        if len(X) < 3:
+        # a peak needs 3 lags of the autocorrelation, so at least 7 values (and the
+        # spline needs distinct breaks)
+        if len(X) < 7:
             return 0
         y_spline = _spline_fit(X)
 
@@ -1755,7 +1755,8 @@ def _fluct_anal_prop_r1(X, lag, dfa):
 
 @njit(fastmath=_FASTMATH, cache=True)
 def _spline_fit(X):
-    breaks = np.array([0, len(X) / 2 - 1, len(X) - 1])
+    # the middle break is floor(n / 2) - 1, as in catch22
+    breaks = np.array([0, len(X) // 2 - 1, len(X) - 1])
     h0 = np.array([breaks[1] - breaks[0], breaks[2] - breaks[1]])
     h_copy = np.array([h0[0], h0[1], h0[0], h0[1]])
     hl = np.array([h_copy[3], h_copy[2], h_copy[1]])
