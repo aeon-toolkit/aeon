@@ -7,6 +7,9 @@ import pytest
 from aeon.networks import DCNNNetwork
 from aeon.utils.validation._dependencies import _check_soft_dependencies
 
+# Keep model weights small; sequence length is not under test.
+_INPUT_SHAPE = (50, 5)
+
 
 @pytest.mark.skipif(
     not _check_soft_dependencies(["tensorflow"], severity="none"),
@@ -29,7 +32,7 @@ def test_dcnnnetwork_init(latent_space_dim, n_layers):
         activation=random.choice(["relu", "tanh"]),
         n_filters=[random.choice([50, 25, 100]) for _ in range(n_layers)],
     )
-    model = dcnnnet.build_network((1000, 5))
+    model = dcnnnet.build_network(_INPUT_SHAPE)
     assert model is not None
 
 

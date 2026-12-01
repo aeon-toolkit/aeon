@@ -3,9 +3,9 @@ name: CI resource diagnostics
 # Diagnostic copy of the PR pytest job for ubuntu-24.04 / Python 3.11, which has
 # been ending with "The hosted runner lost communication with the server".
 # Runs the same steps and test selection as pr_pytest.yml with 4 (logical) and 2
-# xdist workers, and records memory, swap, disk, process/thread counts, CPU and
-# pressure while the tests run. Monitor lines are written to the job log as well
-# as to an artifact, so they are kept even if the runner dies.
+# xdist workers, plus 4-worker cases with glibc arenas limited to 2 or oneDNN
+# disabled. All cases use the same random seed. Monitor lines are written to
+# the job log as well as to an artifact, so they are kept if the runner dies.
 
 on:
   pull_request:
@@ -23,11 +23,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        workers: [ "logical", "2" ]
+        include:
+          - name: "4-default"
+            workers: "logical"
+            malloc_arena_max: "default"
+            onednn_opts: "default"
+          - name: "2-default"
+            workers: "2"
+            malloc_arena_max: "default"
+            onednn_opts: "default"
+          - name: "4-arenas-2"
+            workers: "logical"
+            malloc_arena_max: "2"
+            onednn_opts: "default"
+          - name: "4-no-onednn"
+            workers: "logical"
+            malloc_arena_max: "default"
+            onednn_opts: "0"
 
     env:
       PYTHONFAULTHANDLER: "1"
-      MONITOR_LOG: ${{ github.workspace }}/monitor-${{ matrix.workers }}.log
+      # Reuse the seed from the first 4-worker diagnostic run. xdist scheduling
+      # can still vary, so this controls collection order, not worker assignment.
+      PYTEST_RANDOMLY_SEED: "3065772513"
+      MONITOR_LOG: ${{ github.workspace }}/monitor-${{ matrix.name }}.log
 
     steps:
       - name: Checkout
@@ -72,12 +91,17 @@ jobs:
       - name: Show dependencies
         run: |
           python -m pip list
-          python -m pip freeze > pip-freeze-${{ matrix.workers }}.txt
+          python -m pip freeze > pip-freeze-${{ matrix.name }}.txt
 
       - name: Record system state before tests
         run: |
           echo "nproc=$(nproc)"
+          echo "pytest_randomly_seed=$PYTEST_RANDOMLY_SEED"
+          echo "malloc_arena_max=${{ matrix.malloc_arena_max }}"
+          echo "onednn_opts=${{ matrix.onednn_opts }}"
           python -c "import os; print('cpu_count', os.cpu_count())"
+          lscpu
+          ldd --version
           free -m
           swapon --show
           df -h
@@ -90,8 +114,15 @@ jobs:
           chmod +x .github/diagnostics/monitor.sh
           .github/diagnostics/monitor.sh 15 "$MONITOR_LOG" &
           monitor_pid=$!
+          if [ "${{ matrix.malloc_arena_max }}" != "default" ]; then
+            export MALLOC_ARENA_MAX="${{ matrix.malloc_arena_max }}"
+          fi
+          if [ "${{ matrix.onednn_opts }}" != "default" ]; then
+            export TF_ENABLE_ONEDNN_OPTS="${{ matrix.onednn_opts }}"
+          fi
           set +e
           python -X faulthandler -m pytest -n ${{ matrix.workers }} --prtesting True \
+            --randomly-seed="$PYTEST_RANDOMLY_SEED" \
             -v --durations=100 -o faulthandler_timeout=900
           status=$?
           kill "$monitor_pid"
@@ -112,7 +143,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: diagnostics-${{ matrix.workers }}
+          name: diagnostics-${{ matrix.name }}
           path: |
             monitor-*.log
             pip-freeze-*.txt
