@@ -171,54 +171,29 @@ def load_rehab_pile_regression_datasets() -> list[str]:
     return _rehabpile_regression_datasets
 
 
-class _NumpyOnlyUnpickler(pickle.Unpickler):
-    """Unpickler which only resolves the globals used by numpy object arrays."""
-
-    _allowed_globals = {
-        ("numpy", "ndarray"): np.ndarray,
-        ("numpy", "dtype"): np.dtype,
-        ("numpy._core.multiarray", "_reconstruct"): _reconstruct,
-        ("numpy.core.multiarray", "_reconstruct"): _reconstruct,
-    }
+class _NumpyUnpickler(pickle.Unpickler):
+    """Unpickler which only loads the numpy types used by object arrays."""
 
     def find_class(self, module, name):
-        try:
-            return self._allowed_globals[(module, name)]
-        except KeyError:
-            raise pickle.UnpicklingError(
-                f"Refusing to load '{module}.{name}' from a RehabPile file."
-            ) from None
+        if module == "numpy" and name in ("ndarray", "dtype"):
+            return getattr(np, name)
+        if name == "_reconstruct" and module.endswith("core.multiarray"):
+            return _reconstruct
+        raise pickle.UnpicklingError(f"Refusing to load {module}.{name}.")
 
 
 def _load_rehabpile_npy(path):
-    """Load a RehabPile .npy file without unpickling arbitrary objects.
+    """Load a .npy file, only unpickling object arrays that hold numpy types.
 
-    Some RehabPile label files are object arrays of Python ints, which np.load can
-    only read with allow_pickle=True. That would run any code stored in a tampered
-    file, so object arrays are read with an unpickler restricted to numpy arrays
-    and converted to a regular array.
+    Some RehabPile label files are object arrays, which np.load only reads with
+    allow_pickle=True, running any code stored in a tampered file.
     """
     with open(path, "rb") as f:
-        version = np.lib.format.read_magic(f)
-        if version == (1, 0):
-            _, _, dtype = np.lib.format.read_array_header_1_0(f)
-        elif version == (2, 0):
-            _, _, dtype = np.lib.format.read_array_header_2_0(f)
-        else:
-            dtype = None
-
-        if dtype is None or not dtype.hasobject:
-            f.seek(0)
-            return np.load(f, allow_pickle=False)
-
-        arr = _NumpyOnlyUnpickler(f).load()
-
-    if not isinstance(arr, np.ndarray):
-        raise ValueError(f"{path} does not contain a numpy array.")
-    arr = np.array(arr.tolist())
-    if arr.dtype.hasobject:
-        raise ValueError(f"{path} does not contain numeric or string data.")
-    return arr
+        np.lib.format.read_magic(f)
+        _, _, dtype = np.lib.format.read_array_header_1_0(f)
+        if dtype.hasobject:
+            return np.array(_NumpyUnpickler(f).load().tolist())
+    return np.load(path)
 
 
 def load_rehab_pile_dataset(
