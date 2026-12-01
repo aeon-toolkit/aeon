@@ -30,7 +30,7 @@ from aeon.utils.conversion import (
     resolve_equal_length_inner_type,
     resolve_unequal_length_inner_type,
 )
-from aeon.utils.validation import AEON_LOW_VARIANCE_THRESHOLD
+from aeon.utils.numba.general import AEON_LOW_VARIANCE_THRESHOLD
 from aeon.utils.validation.collection import (
     check_collection_variance,
     get_n_cases,

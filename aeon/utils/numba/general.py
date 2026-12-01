@@ -34,7 +34,12 @@ from numpy.random._generator import Generator
 
 import aeon.utils.numba.stats as stats
 
+# Std at or below which numba utilities treat a series as constant.
 AEON_NUMBA_STD_THRESHOLD = 1e-8
+# Std at or below which check_series_variance and check_collection_variance flag
+# non-constant data. Deliberately 10x above AEON_NUMBA_STD_THRESHOLD, so data is
+# flagged before it reaches the range treated as constant.
+AEON_LOW_VARIANCE_THRESHOLD = 1e-7
 
 
 @njit(fastmath=True, cache=True)

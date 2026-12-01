@@ -11,12 +11,6 @@ import numpy as np
 
 _LAPACK_OVERFLOW_TEXT = "integer overflow in LAPACK"
 
-# Default std below which check_series_variance and check_collection_variance flag
-# non-constant data. Deliberately 10x above aeon.utils.numba.general's
-# AEON_NUMBA_STD_THRESHOLD (1e-8), where numba utilities treat a series as constant,
-# so data is flagged before it reaches that range.
-AEON_LOW_VARIANCE_THRESHOLD = 1e-7
-
 
 def check_n_jobs(n_jobs: int) -> int:
     """Check `n_jobs` parameter according to the scikit-learn convention.

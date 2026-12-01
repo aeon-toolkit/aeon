@@ -39,7 +39,7 @@ import pandas as pd
 
 from aeon.base._base import BaseAeonEstimator
 from aeon.utils.data_types import VALID_SERIES_INNER_TYPES
-from aeon.utils.validation import AEON_LOW_VARIANCE_THRESHOLD
+from aeon.utils.numba.general import AEON_LOW_VARIANCE_THRESHOLD
 from aeon.utils.validation.series import check_series_variance
 
 
