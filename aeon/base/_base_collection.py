@@ -15,8 +15,8 @@ Inherited inspection methods:
 
 State:
     fitted model/strategy   - by convention, any attributes ending in "_"
-    fitted state flag       - is_fitted (property)
-    fitted state inspection - check_is_fitted()
+    fitted state flag       - is_fitted (attribute)
+    fitted state inspection - _check_is_fitted()
 """
 
 import warnings
@@ -54,6 +54,13 @@ class BaseCollectionEstimator(BaseAeonEstimator):
 
     It also stores the common default tags used by all the subclasses and meta data
     describing the characteristics of time series passed to ``fit``.
+
+    Attributes
+    ----------
+    metadata_ : dict
+        Metadata about the time series collection seen in ``fit``, describing
+        characteristics such as ``n_cases``, ``n_channels``, ``n_timepoints``,
+        ``multivariate``, ``unequal_length``, and ``missing_values``.
     """
 
     _tags = {
