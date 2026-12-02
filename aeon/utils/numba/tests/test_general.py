@@ -212,6 +212,18 @@ def test_float_output_dtype_follows_input_precision(dtype):
             assert output.dtype == expected_dtype, function_name
 
 
+@pytest.mark.parametrize("n_timepoints", [0, 1, 2])
+def test_slope_derivative_too_short(n_timepoints):
+    """Test the slope derivatives reject series with fewer than 3 points."""
+    X = np.zeros((2, n_timepoints))
+    with pytest.raises(ValueError, match="at least 3 points"):
+        slope_derivative(X[0])
+    with pytest.raises(ValueError, match="at least 3 points"):
+        slope_derivative_2d(X)
+    with pytest.raises(ValueError, match="at least 3 points"):
+        slope_derivative_3d(X[np.newaxis])
+
+
 @pytest.mark.parametrize("dtype", DATATYPES)
 def test_combinations_1d(dtype):
     """Test combinations of elements from two 1D arrays."""
