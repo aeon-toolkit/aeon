@@ -1,5 +1,7 @@
 """Tests for numba functions."""
 
+from itertools import combinations
+
 import numpy as np
 import pytest
 from numpy.testing import assert_array_almost_equal, assert_array_equal
@@ -7,6 +9,7 @@ from numpy.testing import assert_array_almost_equal, assert_array_equal
 from aeon.testing.data_generation import make_example_2d_numpy_series
 from aeon.utils.numba.general import (
     combinations_1d,
+    generate_combinations,
     get_all_subsequences,
     get_subsequence,
     get_subsequence_with_mean_std,
@@ -364,3 +367,14 @@ def test_is_prime():
             assert is_prime(n)
         else:
             assert not is_prime(n)
+
+
+@pytest.mark.parametrize("n", [0, 1, 2, 5])
+def test_generate_combinations(n):
+    """Test generate_combinations matches itertools, including k greater than n."""
+    for k in range(n + 3):
+        expected = np.array(list(combinations(range(n), k)), dtype=np.intp)
+        result = generate_combinations(n, k)
+        assert result.shape == (len(expected), k)
+        if len(expected):
+            assert_array_equal(result, expected)

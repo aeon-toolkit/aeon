@@ -779,6 +779,8 @@ def slope_derivative_3d(X: np.ndarray) -> np.ndarray:
 
 @njit(fastmath=True, cache=True)
 def _comb(n, k):
+    if k < 0 or k > n:
+        return 0
     if k > n - k:  # Take advantage of symmetry
         k = n - k
     c = 1
