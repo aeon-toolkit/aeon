@@ -16,6 +16,15 @@
   "skipCi": true,
   "contributors": [
     {
+      "login": "aryany3101",
+      "name": "Aryan Yadav",
+      "avatar_url": "https://github.com/aryany3101.png",
+      "profile": "https://github.com/aryany3101",
+      "contributions": [
+        "doc"
+      ]
+    },
+    {
       "login": "fkiraly",
       "name": "Franz Kiraly",
       "avatar_url": "https://avatars1.githubusercontent.com/u/7985502?v=4",
