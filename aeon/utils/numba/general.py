@@ -721,6 +721,8 @@ def slope_derivative_2d(X: np.ndarray) -> np.ndarray:
     >>> X = np.array([[1, 2, 2, 3, 3, 3, 4, 4, 4, 4], [5, 6, 6, 7, 7, 7, 8, 8, 8, 8]])
     >>> X_der = slope_derivative_2d(X)
     """
+    if X.shape[1] < 3:
+        raise ValueError("Time series must have at least 3 points.")
     arr = np.zeros(
         (X.shape[0], X.shape[1] - 2), dtype=_as_normalised_float(X[:0]).dtype
     )
@@ -773,6 +775,8 @@ def slope_derivative_3d(X: np.ndarray) -> np.ndarray:
     ... ])
     >>> X_der = slope_derivative_3d(X)
     """
+    if X.shape[2] < 3:
+        raise ValueError("Time series must have at least 3 points.")
     arr = np.zeros(
         (X.shape[0], X.shape[1], X.shape[2] - 2),
         dtype=_as_normalised_float(X[:0]).dtype,
