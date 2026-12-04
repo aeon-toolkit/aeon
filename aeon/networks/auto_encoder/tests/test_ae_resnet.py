@@ -5,6 +5,8 @@ import pytest
 from aeon.networks import AEResNetNetwork
 from aeon.utils.validation._dependencies import _check_soft_dependencies
 
+_INPUT_SHAPE = (50, 5)
+
 
 @pytest.mark.skipif(
     not _check_soft_dependencies(["tensorflow"], severity="none"),
@@ -28,7 +30,7 @@ def test_ae_res_unit_activation(
         activation=activation,
         n_filters=n_filters,
     )
-    encoder, decoder = aeres.build_network((1000, 5))
+    encoder, decoder = aeres.build_network(_INPUT_SHAPE)
     assert encoder is not None
     assert decoder is not None
 
@@ -54,7 +56,7 @@ def test_use_bias(use_bias, n_conv_per_residual_block):
         use_bias=use_bias,
         n_conv_per_residual_block=n_conv_per_residual_block,
     )
-    encoder, decoder = aeres.build_network((1000, 5))
+    encoder, decoder = aeres.build_network(_INPUT_SHAPE)
     assert encoder is not None
     assert decoder is not None
 
@@ -80,7 +82,7 @@ def test_n_filters(n_filters, n_residual_blocks):
         n_filters=n_filters,
         n_residual_blocks=n_residual_blocks,
     )
-    encoder, decoder = aeres.build_network((1000, 5))
+    encoder, decoder = aeres.build_network(_INPUT_SHAPE)
     assert encoder is not None
     assert decoder is not None
 
@@ -106,7 +108,7 @@ def test_kernel_size(kernel_size, n_conv_per_residual_block):
         kernel_size=kernel_size,
         n_conv_per_residual_block=n_conv_per_residual_block,
     )
-    encoder, decoder = aeres.build_network((1000, 5))
+    encoder, decoder = aeres.build_network(_INPUT_SHAPE)
     assert encoder is not None
     assert decoder is not None
 
@@ -131,7 +133,7 @@ def test_strides(strides, n_conv_per_residual_block):
         strides=strides,
         n_conv_per_residual_block=n_conv_per_residual_block,
     )
-    encoder, decoder = aeres.build_network((1000, 5))
+    encoder, decoder = aeres.build_network(_INPUT_SHAPE)
     assert encoder is not None
     assert decoder is not None
 
@@ -156,7 +158,7 @@ def test_dilation_rate(dilation_rate, n_conv_per_residual_block):
         dilation_rate=dilation_rate,
         n_conv_per_residual_block=n_conv_per_residual_block,
     )
-    encoder, decoder = aeres.build_network((1000, 5))
+    encoder, decoder = aeres.build_network(_INPUT_SHAPE)
     assert encoder is not None
     assert decoder is not None
 
@@ -182,6 +184,6 @@ def test_padding(padding, n_conv_per_residual_block):
         padding=padding,
         n_conv_per_residual_block=n_conv_per_residual_block,
     )
-    encoder, decoder = aeres.build_network((1000, 5))
+    encoder, decoder = aeres.build_network(_INPUT_SHAPE)
     assert encoder is not None
     assert decoder is not None

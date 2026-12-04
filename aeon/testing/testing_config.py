@@ -25,7 +25,6 @@ NUMBA_DISABLED = os.environ.get("NUMBA_DISABLE_JIT") == "1"
 # exclude estimators here for short term fixes
 EXCLUDE_ESTIMATORS = [
     "HydraTransformer",  # returns a pytorch Tensor
-    "TimeSeriesAgglomerative",  # awaiting #3613
 ]
 
 # Exclude specific tests for estimators here
@@ -52,11 +51,8 @@ EXCLUDED_TESTS = {
     # missed in legacy testing, changes state in predict/transform
     "FLUSSSegmenter": ["check_non_state_changing_method"],
     "ClaSPSegmenter": ["check_non_state_changing_method"],
-    "HMMSegmenter": ["check_non_state_changing_method"],
-    "ROCKAD": ["check_non_state_changing_method"],
     "InformationGainSegmenter": ["check_non_state_changing_method"],
     "GreedyGaussianSegmenter": ["check_non_state_changing_method"],
-    "COPOD": ["check_non_state_changing_method"],
     # Unknown issue not producing the same results
     "RISTRegressor": ["check_regressor_against_expected_results"],
     # Requires y to be passed in inverse_transform,
@@ -65,6 +61,9 @@ EXCLUDED_TESTS = {
     # broken by 0.63.0 numba update, see #3307 attempt to fix
     "HIVECOTEV2": ["check_classifier_against_expected_results"],
     "TemporalDictionaryEnsemble": ["check_classifier_against_expected_results"],
+    # broken by 0.67.0 numba update on CardanoSentiment, float32 predictions lose
+    # precision so small feature changes alter results
+    "MultiRocketRegressor": ["check_regressor_against_expected_results"],
     # multithreading issue, sometimes produces different results between single
     # and multithreading
     "FreshPRINCEClassifier": ["check_estimator_multithreading"],
@@ -101,3 +100,24 @@ NON_STATE_CHANGING_METHODS_ARRAYLIKE = (
 NON_STATE_CHANGING_METHODS = NON_STATE_CHANGING_METHODS_ARRAYLIKE + (
     "get_fitted_params",
 )
+
+
+def _get_pr_subsample_index(python_minor, os_str):
+    """Get the index of the estimator subsample to test in a PR run.
+
+    Map the Python versions used in the PR pytest matrix to distinct indices.
+    """
+    i = python_minor
+    if i == 11:
+        i = 0
+    elif i == 13:
+        i = 1
+    elif i == 15:
+        i = 2
+
+    if os_str == "Linux":
+        i = i + 1
+    elif os_str == "Darwin":
+        i = i + 2
+
+    return i % 3
