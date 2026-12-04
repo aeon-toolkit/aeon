@@ -45,16 +45,17 @@ class SAX(BaseCollectionTransformer):
         distribution is "Gaussian" and this parameter is None
         then the default setup is {"scale" : 1.0}
     znormalized : bool, default = "deprecated",
-        Deprecated, use ``znormalize`` instead. Whether the input is already
-        z-normalized. If False, each complete series is normalized before PAA
-        when ``window_size=None``. When windowing is enabled, each extracted
-        window is normalized independently before PAA, as required by the
-        sliding-window SAX formulation.
+        Deprecated in v1.7.0 and will be removed in v1.8.0, use ``znormalize``
+        instead. Whether the input is already z-normalized. If False, each
+        complete series is normalized before PAA when ``window_size=None``.
+        When windowing is enabled, each extracted window is normalized
+        independently before PAA, as required by the sliding-window SAX
+        formulation.
 
         Note the meaning is inverted compared to ``znormalize``:
         ``znormalized=True`` (skip normalization) is equivalent to
         ``znormalize=False``, and ``znormalized=False`` is equivalent to
-        ``znormalize=True``. Will be removed in a future version.
+        ``znormalize=True``.
     window_size : int, default = None,
         The size of the sliding window to use when transforming the time series,
         if this parameter is None then the whole time series is used to
@@ -99,6 +100,7 @@ class SAX(BaseCollectionTransformer):
         "algorithm_type": "dictionary",
     }
 
+    # TODO: remove 'znormalized' in v1.8.0
     def __init__(
         self,
         n_segments: int = 8,
@@ -128,13 +130,14 @@ class SAX(BaseCollectionTransformer):
         self.znormalized = znormalized
         self.znormalize = znormalize
 
+        # TODO: remove 'znormalized' in v1.8.0
         if znormalized != "deprecated":
             warnings.warn(
-                "The 'znormalized' parameter is deprecated and will be removed "
-                "in a future version, use 'znormalize' instead. Note the "
-                "meaning is inverted: znormalized=True (skip normalization) is "
-                "equivalent to znormalize=False, and znormalized=False is "
-                "equivalent to znormalize=True.",
+                "The 'znormalized' parameter is deprecated in v1.7.0 and will be "
+                "removed in v1.8.0, use 'znormalize' instead. Note the meaning is "
+                "inverted: znormalized=True (skip normalization) is equivalent to "
+                "znormalize=False, and znormalized=False is equivalent to "
+                "znormalize=True.",
                 FutureWarning,
                 stacklevel=2,
             )

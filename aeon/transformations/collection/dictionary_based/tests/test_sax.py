@@ -737,11 +737,11 @@ def test_sax_znormalized_deprecation_warning():
 
     Maps onto the equivalent znormalize value (inverted meaning).
     """
-    with pytest.warns(FutureWarning, match="znormalized"):
+    with pytest.warns(FutureWarning, match="znormalized.*v1.8.0"):
         sax_true = SAX(znormalized=True)
     assert sax_true._znormalize is False
 
-    with pytest.warns(FutureWarning, match="znormalized"):
+    with pytest.warns(FutureWarning, match="znormalized.*v1.8.0"):
         sax_false = SAX(znormalized=False)
     assert sax_false._znormalize is True
 
