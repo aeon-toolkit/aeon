@@ -201,6 +201,9 @@ addopts = [
     "--rerun-except=Exception:",
     "--rerun-except=Skipping test",
 ]
+markers = [
+    "multithreading: tests using n_jobs, skipped unless --enablethreading true",
+]
 filterwarnings = [
     "ignore::UserWarning",
     "ignore:numpy.dtype size changed",
