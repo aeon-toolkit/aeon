@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_almost_equal
 
+import aeon.distances as aeon_distances
 from aeon.distances import dtw_distance, dtw_pairwise_distance
 from aeon.distances import pairwise_distance as compute_pairwise_distance
 from aeon.distances._distance import (
@@ -643,3 +644,16 @@ def test_dtw_pairwise_distance_unequal_length(kwargs):
     for i in range(4):
         for j in range(3):
             assert_almost_equal(x_vs_y[i, j], dtw_distance(X[i], y[j], **kwargs))
+
+
+@pytest.mark.parametrize("name", ["ddtw", "wddtw"])
+@pytest.mark.parametrize("kwargs", [{"window": 0.1}, {"itakura_max_slope": 0.5}])
+def test_derivative_dtw_pairwise_matches_single_with_bounding(name, kwargs):
+    """Pairwise ddtw and wddtw must use the bounding matrix of the derivatives."""
+    x = make_example_3d_numpy(3, 1, 30, return_y=False, random_state=0)
+    single = getattr(aeon_distances, f"{name}_distance")
+    pairwise = getattr(aeon_distances, f"{name}_pairwise_distance")
+
+    expected = np.array([[single(a[0], b[0], **kwargs) for b in x] for a in x])
+    assert_almost_equal(pairwise(x, **kwargs), expected)
+    assert_almost_equal(pairwise(x, x, **kwargs), expected)
