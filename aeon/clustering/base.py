@@ -224,14 +224,8 @@ class BaseClusterer(ClusterMixin, BaseCollectionEstimator):
             (i, j)-th entry is predictive probability that i-th instance is of class j
         """
         preds = self._predict(X)
-        unique = np.unique(preds)
-        for i, u in enumerate(unique):
-            preds[preds == u] = i
         n_cases = len(preds)
-        if hasattr(self, "n_clusters"):
-            n_clusters = self.n_clusters
-        else:
-            n_clusters = len(np.unique(preds))
+        n_clusters = getattr(self, "n_clusters", None)
         if n_clusters is None:
             n_clusters = int(max(preds)) + 1
         dists = np.zeros((len(X), n_clusters))
