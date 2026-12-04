@@ -238,13 +238,7 @@ def quantile(X: np.ndarray, q: float) -> float:
     if q < 0 or q > 1:
         raise ValueError("q must be between 0 and 1")
 
-    idx = int(X.shape[0] * q)
-    if X.shape[0] % 2 == 1:
-        s = np.partition(X, idx)
-        return s[idx]
-    else:
-        s = np.partition(X, [idx - 1, idx])
-        return 0.5 * (s[idx - 1] + s[idx])
+    return np.quantile(X, q)
 
 
 @njit(fastmath=True, cache=True)
