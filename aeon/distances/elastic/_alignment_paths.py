@@ -116,7 +116,7 @@ def compute_lcss_return_path(
     i, j = (x_size, y_size)
     path = []
 
-    while i > 0 and j > 0:
+    while i > 0 and j > 0 and bounding_matrix[i - 1, j - 1]:
         if bounding_matrix[i - 1, j - 1]:
             if _univariate_euclidean_distance(x[:, i - 1], y[:, j - 1]) <= epsilon:
                 path.append((i - 1, j - 1))
