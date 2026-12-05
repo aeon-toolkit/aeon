@@ -1,8 +1,10 @@
 """Tests for CollectionToSeriesWrapper transformer."""
 
 import numpy as np
+import pytest
 
 from aeon.testing.mock_estimators import MockCollectionTransformer
+from aeon.transformations.collection import Normalizer
 from aeon.transformations.collection.compose import CollectionId
 from aeon.transformations.series import CollectionToSeriesWrapper
 
@@ -47,3 +49,15 @@ def test_broadcaster_returns_a_series():
     bc = CollectionToSeriesWrapper(CollectionId())
     bc.fit(X)
     assert bc.transform(X).shape == X.shape
+
+
+def test_wrapper_inverse_transform_tag_follows_transformer():
+    """Test inverse_transform is only offered if the collection transformer has one."""
+    assert not Normalizer().get_tag("capability:inverse_transform")
+    bc = CollectionToSeriesWrapper(Normalizer())
+    assert not bc.get_tag("capability:inverse_transform")
+
+    X = np.random.RandomState(0).normal(size=(1, 20))
+    bc.fit(X)
+    with pytest.raises(NotImplementedError, match="Normalizer"):
+        bc.inverse_transform(bc.transform(X))
