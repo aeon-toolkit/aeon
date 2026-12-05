@@ -184,7 +184,6 @@ class TimeSeriesKMedoids(BaseClusterer):
         self.inertia_ = None
         self.n_iter_ = 0
 
-        self._random_state = None
         self._init = None
         self._distance_cache = None
         self._distance_callable = None
@@ -428,7 +427,7 @@ class TimeSeriesKMedoids(BaseClusterer):
         return pairwise_matrix.argmin(axis=1), pairwise_matrix.min(axis=1).sum()
 
     def _check_params(self, X: np.ndarray) -> None:
-        self._random_state = check_random_state(self.random_state)
+        rng = check_random_state(self.random_state)
 
         if self.distance_params is not None:
             self._distance_params = self.distance_params
@@ -439,7 +438,7 @@ class TimeSeriesKMedoids(BaseClusterer):
             init=self.init,
             X=X,
             n_clusters=self.n_clusters,
-            random_state=self._random_state,
+            random_state=rng,
             distance=self.distance,
             distance_params=self._distance_params,
             n_jobs=1,

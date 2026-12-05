@@ -75,14 +75,12 @@ class ESMOTE(BaseCollectionTransformer):
         self.distance_params = distance_params
         self.n_jobs = n_jobs
 
-        self._random_state = None
         self._distance_params = distance_params or {}
 
         self.nn_ = None
         super().__init__()
 
     def _fit(self, X, y=None):
-        self._random_state = check_random_state(self.random_state)
         self._n_jobs = check_n_jobs(self.n_jobs)
         self.nn_ = _SingleClassKNN(
             n_neighbors=self.n_neighbors + 1,
@@ -113,6 +111,7 @@ class ESMOTE(BaseCollectionTransformer):
             )
         X_resampled = [X.copy()]
         y_resampled = [y.copy()]
+        rng = check_random_state(self.random_state)
 
         # got the minority class label and the number needs to be generated
         for class_sample, n_samples in self.sampling_strategy_.items():
@@ -133,6 +132,7 @@ class ESMOTE(BaseCollectionTransformer):
                 n_samples,
                 1.0,
                 n_jobs=self.n_jobs,
+                rng=rng,
             )
             X_resampled.append(X_new)
             y_resampled.append(y_new)
@@ -142,16 +142,22 @@ class ESMOTE(BaseCollectionTransformer):
         return X_synthetic, y_synthetic
 
     def _make_samples(
-        self, X, y_dtype, y_type, nn_data, nn_num, n_samples, step_size=1.0, n_jobs=1
+        self,
+        X,
+        y_dtype,
+        y_type,
+        nn_data,
+        nn_num,
+        n_samples,
+        step_size=1.0,
+        n_jobs=1,
+        rng=None,
     ):
-        samples_indices = self._random_state.randint(
-            low=0, high=nn_num.size, size=n_samples
-        )
+        if rng is None:
+            rng = check_random_state(self.random_state)
+        samples_indices = rng.randint(low=0, high=nn_num.size, size=n_samples)
 
-        steps = (
-            step_size
-            * self._random_state.uniform(low=0, high=1, size=n_samples)[:, np.newaxis]
-        )
+        steps = step_size * rng.uniform(low=0, high=1, size=n_samples)[:, np.newaxis]
         rows = np.floor_divide(samples_indices, nn_num.shape[1])
         cols = np.mod(samples_indices, nn_num.shape[1])
         X_new = np.zeros((len(rows), *X.shape[1:]), dtype=X.dtype)
@@ -164,6 +170,7 @@ class ESMOTE(BaseCollectionTransformer):
                 nn_ts,
                 distance=self.distance,
                 step=steps[count],
+                rng=rng,
                 **self._distance_params,
             )
 
@@ -189,6 +196,7 @@ class ESMOTE(BaseCollectionTransformer):
         transformation_precomputed: bool = False,
         transformed_x: np.ndarray | None = None,
         transformed_y: np.ndarray | None = None,
+        rng=None,
     ):
         """
         Generate a single synthetic sample using soft distance.
@@ -199,6 +207,8 @@ class ESMOTE(BaseCollectionTransformer):
         # shape: (c, l) or (l)
         # shape: (c, l) or (l)
         """
+        if rng is None:
+            rng = check_random_state(self.random_state)
         new_ts = curr_ts.copy()
         alignment, _ = _get_alignment_path(
             nn_ts,
@@ -225,7 +235,7 @@ class ESMOTE(BaseCollectionTransformer):
         empty_of_array = np.zeros_like(curr_ts, dtype=float)  # shape: (c, l)
 
         for k, l in enumerate(path_list):
-            key = self._random_state.choice(l)
+            key = rng.choice(l)
             # Compute difference for all channels at this time step
             empty_of_array[:, k] = curr_ts[:, k] - nn_ts[:, key]
 
