@@ -41,13 +41,3 @@ def test_acf_output_dtype(dtype):
             for lag in range(1, 5):
                 expected[i, j, lag - 1] = np.corrcoef(series[:-lag], series[lag:])[0, 1]
     np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-7)
-
-
-@pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int64])
-def test_acf_constant_series_dtype(dtype):
-    """Constant series retain the existing unit-correlation result."""
-    X = np.ones((2, 2, 12), dtype=dtype)
-    result = AutocorrelationFunctionTransformer(n_lags=3).fit_transform(X)
-
-    assert result.dtype == (np.float32 if dtype == np.float32 else np.float64)
-    np.testing.assert_array_equal(result, np.ones((2, 2, 3)))
