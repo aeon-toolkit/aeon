@@ -14,6 +14,14 @@ def univariate_mean_shift():
     return x[:, np.newaxis]
 
 
+@pytest.fixture
+def multivariate_mean_shift(univariate_mean_shift):
+    """Generate a noisy two-channel mean shift series with time along rows."""
+    x = univariate_mean_shift
+    X = np.column_stack((x, x.max() - x))
+    return X + np.random.RandomState(0).normal(scale=0.25, size=X.shape)
+
+
 def test_GGS_find_change_points(univariate_mean_shift):
     """Test the _GGS core estimator."""
     ggs = _GGS(k_max=10, lamb=1.0)
@@ -47,3 +55,31 @@ def test_ggs_fit_is_empty():
     ggs = GreedyGaussianSegmenter(k_max=2, max_shuffles=5)
     result = ggs.fit(X, axis=0)
     assert result is ggs
+
+
+def test_ggs_predict_uses_updated_params(multivariate_mean_shift):
+    """Use the current change point limit when predicting."""
+    X = multivariate_mean_shift
+    segmenter = GreedyGaussianSegmenter(
+        k_max=3, lamb=0.5, max_shuffles=5, random_state=1
+    ).fit(X, axis=0)
+    segmenter.set_params(k_max=1)
+
+    labels = segmenter.predict(X, axis=0)
+
+    assert len(np.unique(labels)) == 2
+
+
+def test_ggs_predict_preserves_random_state(multivariate_mean_shift):
+    """Keep the supplied generator unchanged when shuffling change points."""
+    X = multivariate_mean_shift
+    rng = np.random.RandomState(1)
+    segmenter = GreedyGaussianSegmenter(
+        k_max=3, lamb=0.5, max_shuffles=5, random_state=rng
+    ).fit(X, axis=0)
+    state_before = rng.get_state()
+
+    labels = segmenter.predict(X, axis=0)
+
+    assert len(np.unique(labels)) > 2
+    np.testing.assert_equal(rng.get_state(), state_before)
