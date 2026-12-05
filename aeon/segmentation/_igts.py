@@ -293,15 +293,6 @@ class InformationGainSegmenter(BaseSegmenter):
         Fox example a ``step=5`` would produce candidates [0, 5, 10, ...]. Has the same
         meaning as ``step`` in ``range`` function.
 
-    Attributes
-    ----------
-    change_points_: list of int
-        Locations of change points as integer indices. By convention change points
-        include the identity segmentation, i.e. first and last index + 1 values.
-
-    intermediate_results_: list of ``ChangePointResult``
-        Intermediate segmentation results for each k value, where k=1, 2, ..., k_max
-
     Notes
     -----
     Based on the work from [1]_.
@@ -340,11 +331,11 @@ class InformationGainSegmenter(BaseSegmenter):
     ):
         self.k_max = k_max
         self.step = step
-        self._igts = _IGTS(
-            k_max=k_max,
-            step=step,
-        )
         super().__init__(axis=0, n_segments=k_max + 1)
+
+    def _make_igts(self) -> _IGTS:
+        """Create a fresh algorithm instance with the current parameters."""
+        return _IGTS(k_max=self.k_max, step=self.step)
 
     def _predict(self, X, y=None) -> np.ndarray:
         """Perform segmentation.
@@ -361,13 +352,12 @@ class InformationGainSegmenter(BaseSegmenter):
             The numerical values represent distinct segment labels for each of the
             data points.
         """
-        change_points_ = self._igts.find_change_points(X)
-        # self.intermediate_results_ = self._igts.intermediate_results_
-        return self.to_clusters(change_points_[1:-1], X.shape[0])
+        change_points = self._make_igts().find_change_points(X)
+        return self.to_clusters(change_points[1:-1], X.shape[0])
 
     def __repr__(self) -> str:
         """Return a string representation of the estimator."""
-        return self._igts.__repr__()
+        return repr(self._make_igts())
 
     @classmethod
     def _get_test_params(cls, parameter_set="default"):
