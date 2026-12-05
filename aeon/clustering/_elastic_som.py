@@ -190,7 +190,6 @@ class ElasticSOM(BaseClusterer):
         self.custom_alignment_path = custom_alignment_path
         self.n_clusters = n_clusters
 
-        self._random_state = None
         self._alignment_path_callable = None
         self._decay_function = None
         self._neighborhood_function = None
@@ -204,7 +203,8 @@ class ElasticSOM(BaseClusterer):
         super().__init__()
 
     def _fit(self, X, y=None):
-        self._check_params(X)
+        rng = check_random_state(self.random_state)
+        self._check_params(X, rng)
 
         if isinstance(self._init, Callable):
             weights = self._init(X=X)
@@ -213,7 +213,7 @@ class ElasticSOM(BaseClusterer):
 
         num_iterations = self.num_iterations * X.shape[-1]
         iterations = np.arange(num_iterations) % len(X)
-        self._random_state.shuffle(iterations)
+        rng.shuffle(iterations)
 
         for t, iteration in enumerate(iterations):
             if self.verbose:
@@ -259,8 +259,9 @@ class ElasticSOM(BaseClusterer):
 
         return weights
 
-    def _check_params(self, X):
-        self._random_state = check_random_state(self.random_state)
+    def _check_params(self, X, rng=None):
+        if rng is None:
+            rng = check_random_state(self.random_state)
 
         if self.distance_params is None:
             self._distance_params = {}
@@ -271,7 +272,7 @@ class ElasticSOM(BaseClusterer):
             init=self.init,
             X=X,
             n_clusters=self.n_clusters,
-            random_state=self._random_state,
+            random_state=rng,
             distance=self.distance,
             distance_params=self._distance_params,
             n_jobs=1,

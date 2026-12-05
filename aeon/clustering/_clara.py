@@ -142,7 +142,6 @@ class TimeSeriesCLARA(BaseClusterer):
         self.inertia_ = None
         self.n_iter_ = 0
 
-        self._random_state = None
         self._kmedoids_instance = None
 
         super().__init__()
@@ -158,7 +157,7 @@ class TimeSeriesCLARA(BaseClusterer):
                 "initialisation method instead."
             )
 
-        self._random_state = check_random_state(self.random_state)
+        rng = check_random_state(self.random_state)
         n_cases = X.shape[0]
         if self.n_samples is None:
             n_samples = max(min(n_cases, 40 + 2 * self.n_clusters), self.n_clusters + 1)
@@ -170,7 +169,7 @@ class TimeSeriesCLARA(BaseClusterer):
         best_labels = None
         for _ in range(self.n_sampling_iters):
             if n_samples < n_cases:
-                sample_idxs = self._random_state.choice(
+                sample_idxs = rng.choice(
                     np.arange(n_cases),
                     size=n_samples,
                     replace=False,
@@ -187,7 +186,7 @@ class TimeSeriesCLARA(BaseClusterer):
                 max_iter=self.max_iter,
                 tol=self.tol,
                 verbose=self.verbose,
-                random_state=self._random_state,
+                random_state=rng,
                 distance_params=self.distance_params,
                 method="pam",
             )
