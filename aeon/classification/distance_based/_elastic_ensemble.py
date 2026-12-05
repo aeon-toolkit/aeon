@@ -12,14 +12,7 @@ import warnings
 from itertools import product
 
 import numpy as np
-from sklearn.metrics import accuracy_score
-from sklearn.model_selection import (
-    GridSearchCV,
-    LeaveOneOut,
-    RandomizedSearchCV,
-    StratifiedShuffleSplit,
-    cross_val_predict,
-)
+from sklearn.model_selection import ParameterSampler, StratifiedShuffleSplit
 
 from aeon.classification.base import BaseClassifier
 from aeon.classification.distance_based._time_series_neighbors import (
@@ -27,6 +20,16 @@ from aeon.classification.distance_based._time_series_neighbors import (
 )
 from aeon.utils.numba.general import slope_derivative_2d, slope_derivative_3d
 from aeon.utils.validation import check_n_jobs
+
+
+def _loo_accuracy(knn):
+    """Return the leave-one-out accuracy of a fitted 1-NN on its training data.
+
+    ``kneighbors`` without ``X`` finds each training case's nearest other case from
+    a single pairwise distance matrix, computed with the classifier's ``n_jobs``.
+    """
+    neigh_ind = knn.kneighbors(return_distance=False)[:, 0]
+    return np.mean(knn.y_[neigh_ind] == knn.y_)
 
 
 class ElasticEnsemble(BaseClassifier):
@@ -200,8 +203,8 @@ class ElasticEnsemble(BaseClassifier):
         # sampled from the data. This is achieved through the use of a deterministic
         # StratifiedShuffleSplit
         #
-        # For using fewer parameter options a RandomizedSearchCV is used in
-        # place of a GridSearchCV
+        # For using fewer parameter options, options are randomly sampled with a
+        # ParameterSampler (as a RandomizedSearchCV would)
 
         param_train_x = None
         der_param_train_x = None
@@ -290,85 +293,51 @@ class ElasticEnsemble(BaseClassifier):
                         f"Currently evaluating {self._distance_measures[dm]}"
                     )
 
-            try:
-                # If 100 parameter options are being considered per measure,
-                # use a GridSearchCV
-                if self.proportion_of_param_options == 1:
-                    grid = GridSearchCV(
-                        estimator=KNeighborsTimeSeriesClassifier(
-                            distance=this_measure, n_neighbors=1
-                        ),
-                        param_grid=ElasticEnsemble._get_100_param_options(
-                            self._distance_measures[dm], X
-                        ),
-                        cv=LeaveOneOut(),
-                        scoring="accuracy",
-                        n_jobs=self._n_jobs,
-                        verbose=self.verbose,
-                    )
-                    grid.fit(param_train_to_use, param_train_y)
-
-                # Else, used RandomizedSearchCV to randomly sample parameter
-                # options for each measure
-                else:
-                    grid = RandomizedSearchCV(
-                        estimator=KNeighborsTimeSeriesClassifier(
-                            distance=this_measure, n_neighbors=1
-                        ),
-                        param_distributions=ElasticEnsemble._get_100_param_options(
-                            self._distance_measures[dm], X
-                        ),
-                        n_iter=math.ceil(100 * self.proportion_of_param_options),
-                        cv=LeaveOneOut(),
-                        scoring="accuracy",
-                        n_jobs=self._n_jobs,
-                        random_state=rand,
-                        verbose=self.verbose,
-                    )
-                    grid.fit(param_train_to_use, param_train_y)
-            except ValueError as e:
-                if "y must contain at least 2 unique labels, but found 1" in str(e):
-                    raise ValueError(
-                        "Failed to find best parameters for distance measures due to "
-                        "only one class being present in CV. Increase the proportion "
-                        "of training cases used for parameter search or use more data."
-                    )
-                else:
-                    raise e
-
-            if self.majority_vote:
-                acc = 1
-            # once the best parameter option has been estimated on the
-            # training data, perform a final pass with this parameter option
-            # to get the individual predictions with cross_cal_predict (
-            # Note: optimisation potentially possible here if a GridSearchCV
-            # was used previously. TO-DO: determine how to extract
-            # predictions for the best param option from GridSearchCV)
+            param_options = ElasticEnsemble._get_100_param_options(
+                self._distance_measures[dm], X
+            )
+            if self.proportion_of_param_options == 1:
+                candidates = param_options["distance_params"]
             else:
-                best_model = KNeighborsTimeSeriesClassifier(
+                sampler = ParameterSampler(
+                    param_options,
+                    n_iter=math.ceil(100 * self.proportion_of_param_options),
+                    random_state=rand,
+                )
+                candidates = [p["distance_params"] for p in sampler]
+
+            # Select the first parameter option with the best leave-one-out
+            # accuracy on the parameter finding data
+            best_acc = -1
+            for params in candidates:
+                knn = KNeighborsTimeSeriesClassifier(
                     n_neighbors=1,
                     distance=this_measure,
-                    distance_params=grid.best_params_["distance_params"],
+                    distance_params=params,
                     n_jobs=self._n_jobs,
                 )
-                preds = cross_val_predict(
-                    best_model, full_train_to_use, y, cv=LeaveOneOut()
-                )
-                acc = accuracy_score(y, preds)
+                knn.fit(param_train_to_use, param_train_y)
+                params_acc = _loo_accuracy(knn)
+                if params_acc > best_acc:
+                    best_acc = params_acc
+                    best_params = params
+
+            # Fit the classifier for this measure and parameter option, ready to
+            # be called for test classification, and weight it by its
+            # leave-one-out accuracy on the full training data
+            best_model = KNeighborsTimeSeriesClassifier(
+                n_neighbors=1,
+                distance=this_measure,
+                distance_params=best_params,
+                n_jobs=self._n_jobs,
+            )
+            best_model.fit(full_train_to_use, y)
+            acc = 1 if self.majority_vote else _loo_accuracy(best_model)
 
             if self.verbose > 0:
                 print(  # noqa: T201
                     f"Training acc for {self._distance_measures[dm]}: {acc}"
                 )
-
-            # Finally, reset the classifier for this measure and parameter
-            # option, ready to be called for test classification
-            best_model = KNeighborsTimeSeriesClassifier(
-                n_neighbors=1,
-                distance=this_measure,
-                distance_params=grid.best_params_["distance_params"],
-            )
-            best_model.fit(full_train_to_use, y)
             end_build_time = time.time()
 
             self.constituent_build_times_.append(str(end_build_time - start_build_time))
