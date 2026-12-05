@@ -1,4 +1,22 @@
-"""Base class for clustering."""
+"""
+Abstract base class for time series clusterers.
+
+    class name: BaseClusterer
+
+Defining methods:
+    fitting         - fit(self, X, y=None)
+    predicting      - predict(self, X)
+                    - predict_proba(self, X)
+
+Inherited inspection methods:
+    hyper-parameter inspection  - get_params()
+    fitted parameter inspection - get_fitted_params()
+
+State:
+    fitted model/strategy   - by convention, any attributes ending in "_"
+    fitted state flag       - is_fitted (attribute)
+    fitted state inspection - _check_is_fitted()
+"""
 
 __maintainer__ = []
 __all__ = ["BaseClusterer"]
@@ -16,10 +34,14 @@ from aeon.utils.decorators.method_timer import method_timer
 class BaseClusterer(ClusterMixin, BaseCollectionEstimator):
     """Abstract base class for time series clusterers.
 
-    Parameters
+    Attributes
     ----------
-    n_clusters : int, default=None
-        Number of clusters for model.
+    labels_ : np.ndarray
+        Cluster labels for each point in the dataset seen in ``fit``.
+
+    Notes
+    -----
+    Subclasses typically define an ``n_clusters`` parameter.
     """
 
     _tags = {

@@ -5,6 +5,8 @@ import pytest
 from aeon.networks import AEAttentionBiGRUNetwork
 from aeon.utils.validation._dependencies import _check_soft_dependencies
 
+_INPUT_SHAPE = (50, 5)
+
 
 @pytest.mark.skipif(
     not _check_soft_dependencies(["tensorflow"], severity="none"),
@@ -15,7 +17,7 @@ def test_aeattentionbigrunetwork_latent_space(latent_space_dim):
     """Test AEAttentionBiGRUNetwork with different latent space dimensions."""
     import tensorflow as tf
 
-    input_shape = (1000, 5)
+    input_shape = _INPUT_SHAPE
     aeattentionbigru = AEAttentionBiGRUNetwork(latent_space_dim=latent_space_dim)
     encoder, decoder = aeattentionbigru.build_network(input_shape)
 
@@ -57,10 +59,10 @@ def test_aeattentionbigrunetwork_n_layers_decoder(n_layers_decoder):
             aeattentionbigru = AEAttentionBiGRUNetwork(
                 n_layers_decoder=n_layers_decoder
             )
-            encoder, decoder = aeattentionbigru.build_network((1000, 5))
+            encoder, decoder = aeattentionbigru.build_network(_INPUT_SHAPE)
     else:
         aeattentionbigru = AEAttentionBiGRUNetwork(n_layers_decoder=n_layers_decoder)
-        encoder, decoder = aeattentionbigru.build_network((1000, 5))
+        encoder, decoder = aeattentionbigru.build_network(_INPUT_SHAPE)
         assert isinstance(encoder, tf.keras.models.Model)
         assert isinstance(decoder, tf.keras.models.Model)
 
@@ -77,9 +79,9 @@ def test_aeattentionbigrunetwork_n_layers_decoder(n_layers_decoder):
 
         # Check if all Bidirectional layers contain GRU as expected
         for i, layer in enumerate(bidirectional_layers):
-            assert isinstance(
-                layer.forward_layer, tf.keras.layers.GRU
-            ), f"Layer {i} is not using GRU as expected"
+            assert isinstance(layer.forward_layer, tf.keras.layers.GRU), (
+                f"Layer {i} is not using GRU as expected"
+            )
 
 
 @pytest.mark.skipif(
@@ -96,10 +98,10 @@ def test_aeattentionbigrunetwork_n_layers_encoder(n_layers_encoder):
             aeattentionbigru = AEAttentionBiGRUNetwork(
                 n_layers_encoder=n_layers_encoder
             )
-            encoder, decoder = aeattentionbigru.build_network((1000, 5))
+            encoder, decoder = aeattentionbigru.build_network(_INPUT_SHAPE)
     else:
         aeattentionbigru = AEAttentionBiGRUNetwork(n_layers_encoder=n_layers_encoder)
-        encoder, decoder = aeattentionbigru.build_network((1000, 5))
+        encoder, decoder = aeattentionbigru.build_network(_INPUT_SHAPE)
         assert isinstance(encoder, tf.keras.models.Model)
         assert isinstance(decoder, tf.keras.models.Model)
 
@@ -146,14 +148,14 @@ def test_aeattentionbigrunetwork_activation_decoder(activation_decoder):
                 activation_decoder=activation_decoder,
                 n_layers_decoder=n_layers,
             )
-            encoder, decoder = aeattentionbigru.build_network((1000, 5))
+            encoder, decoder = aeattentionbigru.build_network(_INPUT_SHAPE)
     else:
         aeattentionbigru = AEAttentionBiGRUNetwork(
             activation_encoder="relu",
             activation_decoder=activation_decoder,
             n_layers_decoder=n_layers,
         )
-        encoder, decoder = aeattentionbigru.build_network((1000, 5))
+        encoder, decoder = aeattentionbigru.build_network(_INPUT_SHAPE)
         assert isinstance(encoder, tf.keras.models.Model)
         assert isinstance(decoder, tf.keras.models.Model)
 
@@ -176,7 +178,7 @@ def test_aeattentionbigrunetwork_activation_decoder(activation_decoder):
                 == expected_activations[n_layers - i - 1]
             ), (
                 f"Layer {i} has activation {layer.forward_layer.activation.__name__}, "
-                f"expected {expected_activations[n_layers-i-1]}"
+                f"expected {expected_activations[n_layers - i - 1]}"
             )
 
 
@@ -200,14 +202,14 @@ def test_aeattentionbigrunetwork_activation_encoder(activation_encoder):
                 activation_decoder="relu",
                 n_layers_encoder=n_layers,
             )
-            encoder, decoder = aeattentionbigru.build_network((1000, 5))
+            encoder, decoder = aeattentionbigru.build_network(_INPUT_SHAPE)
     else:
         aeattentionbigru = AEAttentionBiGRUNetwork(
             activation_encoder=activation_encoder,
             activation_decoder="relu",
             n_layers_encoder=n_layers,
         )
-        encoder, decoder = aeattentionbigru.build_network((1000, 5))
+        encoder, decoder = aeattentionbigru.build_network(_INPUT_SHAPE)
         assert isinstance(encoder, tf.keras.models.Model)
         assert isinstance(decoder, tf.keras.models.Model)
 
@@ -226,7 +228,7 @@ def test_aeattentionbigrunetwork_activation_encoder(activation_encoder):
         for i in range(n_layers):
             assert gru_layers[i * 2].activation.__name__ == expected_activations[i], (
                 f"Forward GRU layer {i} has activation "
-                f"{gru_layers[i*2].activation.__name__}, expected "
+                f"{gru_layers[i * 2].activation.__name__}, expected "
                 f"{expected_activations[i]}"
             )
 
@@ -240,7 +242,7 @@ def test_aeattentionbigrunetwork_temporal_latent_space(temporal_latent_space):
     """Test AEAttentionBiGRUNetwork with temporal latent space enabled/disabled."""
     import tensorflow as tf
 
-    input_shape = (1000, 5)
+    input_shape = _INPUT_SHAPE
     latent_space_dim = 64
     aeattentionbigru = AEAttentionBiGRUNetwork(
         temporal_latent_space=temporal_latent_space, latent_space_dim=latent_space_dim
