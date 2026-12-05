@@ -34,7 +34,6 @@ Helper Methods:
 __maintainer__ = ["MatthewMiddlehurst", "TonyBagnall"]
 __all__ = ["BaseAeonEstimator"]
 
-import inspect
 from abc import ABC, abstractmethod
 from copy import deepcopy
 
@@ -44,6 +43,25 @@ from sklearn.ensemble._base import _set_random_states
 from sklearn.exceptions import NotFittedError
 
 from aeon.utils.validation._dependencies import _check_estimator_deps
+
+# sentinel for a tag that is not found, distinct from a tag whose value is None
+_MISSING = object()
+# exact types only: subclasses of these may carry mutable attributes
+_IMMUTABLE_TAG_TYPES = frozenset((str, bool, int, float, type(None)))
+
+
+def _copy_tag_value(value):
+    """Return a copy of a tag value that the caller can mutate safely.
+
+    Immutable scalars are returned as they are, and flat lists of them (the common
+    case, e.g. ``X_inner_type``) are shallow copied. Anything else, including
+    subclasses of the immutable types, is deep copied.
+    """
+    if type(value) in _IMMUTABLE_TAG_TYPES:
+        return value
+    if type(value) is list and all(type(v) in _IMMUTABLE_TAG_TYPES for v in value):
+        return value.copy()
+    return deepcopy(value)
 
 
 class BaseAeonEstimator(BaseEstimator, ABC):
@@ -199,17 +217,35 @@ class BaseAeonEstimator(BaseEstimator, ABC):
             These are not overridden by dynamic tags set by ``set_tags`` or class
             ``__init__`` calls.
         """
+        return {k: _copy_tag_value(v) for k, v in cls._merge_class_tags().items()}
+
+    @classmethod
+    def _merge_class_tags(cls):
+        """Merge the ``_tags`` defined by each class in the MRO, without copying.
+
+        Only tags a class defines itself (in its ``__dict__``) are used, so tags are
+        resolved in standard MRO order and a class without its own ``_tags`` does
+        not re-apply those it inherits.
+        """
         collected_tags = dict()
+        for parent_class in reversed(cls.__mro__):
+            tags = parent_class.__dict__.get("_tags")
+            if tags:
+                collected_tags.update(tags)
+        return collected_tags
 
-        # We exclude the last two parent classes: sklearn.base.BaseEstimator and
-        # the basic Python object.
-        for parent_class in reversed(inspect.getmro(cls)[:-2]):
-            # Need the if here because classes might not have non-default tags
-            if hasattr(parent_class, "_tags"):
-                more_tags = parent_class._tags
-                collected_tags.update(more_tags)
+    @classmethod
+    def _get_class_tag_value(cls, tag_name):
+        """Return the uncopied class tag value, or ``_MISSING`` if not found.
 
-        return deepcopy(collected_tags)
+        Equivalent to ``cls._merge_class_tags().get(tag_name, _MISSING)``: the
+        value comes from the first class in the MRO that defines the tag.
+        """
+        for parent_class in cls.__mro__:
+            tags = parent_class.__dict__.get("_tags")
+            if tags and tag_name in tags:
+                return tags[tag_name]
+        return _MISSING
 
     @classmethod
     def get_class_tag(
@@ -241,7 +277,7 @@ class BaseAeonEstimator(BaseEstimator, ABC):
         ------
         ValueError
             if ``raise_error`` is ``True`` and ``tag_name`` is not in
-            ``self.get_tags().keys()``
+            ``cls.get_class_tags().keys()``
 
         Examples
         --------
@@ -249,14 +285,14 @@ class BaseAeonEstimator(BaseEstimator, ABC):
         >>> DummyClassifier.get_class_tag("capability:multivariate")
         True
         """
-        collected_tags = cls.get_class_tags()
+        tag_value = cls._get_class_tag_value(tag_name)
 
-        tag_value = collected_tags.get(tag_name, tag_value_default)
+        if tag_value is _MISSING:
+            if raise_error:
+                raise ValueError(f"Tag with name {tag_name} could not be found.")
+            return tag_value_default
 
-        if raise_error and tag_name not in collected_tags.keys():
-            raise ValueError(f"Tag with name {tag_name} could not be found.")
-
-        return tag_value
+        return _copy_tag_value(tag_value)
 
     def get_tags(self):
         """
@@ -271,9 +307,9 @@ class BaseAeonEstimator(BaseEstimator, ABC):
             Collected from ``_tags`` class attribute via nested inheritance and
             then any overridden and new tags from ``__init__`` or ``set_tags``.
         """
-        collected_tags = self.get_class_tags()
+        collected_tags = self._merge_class_tags()
         collected_tags.update(self._tags_dynamic)
-        return deepcopy(collected_tags)
+        return {k: _copy_tag_value(v) for k, v in collected_tags.items()}
 
     def get_tag(self, tag_name, raise_error=True, tag_value_default=None):
         """
@@ -300,7 +336,7 @@ class BaseAeonEstimator(BaseEstimator, ABC):
         Raises
         ------
         ValueError
-            if raise_error is ``True`` and ``tag_name`` is not in
+            if ``raise_error`` is ``True`` and ``tag_name`` is not in
             ``self.get_tags().keys()``
 
         Examples
@@ -310,14 +346,17 @@ class BaseAeonEstimator(BaseEstimator, ABC):
         >>> d.get_tag("capability:multivariate")
         True
         """
-        collected_tags = self.get_tags()
+        if tag_name in self._tags_dynamic:
+            tag_value = self._tags_dynamic[tag_name]
+        else:
+            tag_value = self._get_class_tag_value(tag_name)
 
-        tag_value = collected_tags.get(tag_name, tag_value_default)
+        if tag_value is _MISSING:
+            if raise_error:
+                raise ValueError(f"Tag with name {tag_name} could not be found.")
+            return tag_value_default
 
-        if raise_error and tag_name not in collected_tags.keys():
-            raise ValueError(f"Tag with name {tag_name} could not be found.")
-
-        return tag_value
+        return _copy_tag_value(tag_value)
 
     def set_tags(self, **tag_dict):
         """
@@ -333,8 +372,7 @@ class BaseAeonEstimator(BaseEstimator, ABC):
         self : object
             Reference to ``self``.
         """
-        tag_update = deepcopy(tag_dict)
-        self._tags_dynamic.update(tag_update)
+        self._tags_dynamic.update({k: _copy_tag_value(v) for k, v in tag_dict.items()})
         return self
 
     def get_fitted_params(self, deep=True):
@@ -462,13 +500,14 @@ class BaseAeonEstimator(BaseEstimator, ABC):
 
     def __sklearn_tags__(self):
         """Return sklearn style tags for the estimator."""
-        aeon_tags = self.get_tags()
         sklearn_tags = super().__sklearn_tags__()
-        sklearn_tags.non_deterministic = aeon_tags.get("non_deterministic", False)
+        sklearn_tags.non_deterministic = self.get_tag(
+            "non_deterministic", raise_error=False, tag_value_default=False
+        )
         sklearn_tags.target_tags.one_d_labels = True
         sklearn_tags.input_tags.three_d_array = True
-        sklearn_tags.input_tags.allow_nan = aeon_tags.get(
-            "capability:missing_values", False
+        sklearn_tags.input_tags.allow_nan = self.get_tag(
+            "capability:missing_values", raise_error=False, tag_value_default=False
         )
         return sklearn_tags
 

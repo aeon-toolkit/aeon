@@ -210,6 +210,99 @@ def test_get_tag():
         clf.get_tag("invalid_tag")
 
 
+def test_tag_values_are_copies():
+    """Test mutating a returned tag value does not change later lookups."""
+    clf = MockClassifierFullTags()
+    clf.set_tags(dynamic_list=[1], dynamic_dict={"a": [1]})
+
+    clf.get_tag("X_inner_type").append("pd-wide")
+    MockClassifierFullTags.get_class_tag("X_inner_type").append("pd-wide")
+    clf.get_tags()["X_inner_type"].append("pd-wide")
+    MockClassifierFullTags.get_class_tags()["X_inner_type"].append("pd-wide")
+    clf.get_tag("dynamic_list").append(2)
+    clf.get_tag("dynamic_dict")["a"].append(2)
+    clf.get_tags()["dynamic_dict"]["a"].append(3)
+
+    assert clf.get_tag("X_inner_type") == ["np-list", "numpy3D"]
+    assert MockClassifierFullTags._tags["X_inner_type"] == ["np-list", "numpy3D"]
+    assert clf.get_tag("dynamic_list") == [1]
+    assert clf.get_tag("dynamic_dict") == {"a": [1]}
+
+
+class _StrWithState(str):
+    """A str subclass with mutable state, to test it is not treated as immutable."""
+
+    def __new__(cls, value):
+        obj = super().__new__(cls, value)
+        obj.state = []
+        return obj
+
+
+def test_tag_values_scalar_subclass_is_copied():
+    """Test subclasses of immutable scalar types are copied, not shared."""
+    clf = MockClassifier()
+    clf.set_tags(scalar=_StrWithState("a"), in_list=[_StrWithState("b")])
+
+    clf.get_tag("scalar").state.append(1)
+    clf.get_tag("in_list")[0].state.append(1)
+    clf.get_tags()["scalar"].state.append(2)
+
+    assert clf.get_tag("scalar").state == []
+    assert clf.get_tag("in_list")[0].state == []
+
+
+def test_get_tag_none_value_and_dynamic_override():
+    """Test a tag set to None is found, and dynamic tags override class tags."""
+    clf = MockClassifier()
+    assert clf.get_tag("python_version", tag_value_default="default") is None
+
+    clf.set_tags(python_version=">=3.10", new_tag=None)
+    assert clf.get_tag("python_version") == ">=3.10"
+    assert clf.get_tag("new_tag", tag_value_default="default") is None
+    assert MockClassifier.get_class_tag("python_version") is None
+
+
+class _TagParent(BaseAeonEstimator):
+    _tags = {"x": "parent"}
+
+    def __init__(self):
+        super().__init__()
+
+
+class _TagChild(_TagParent):
+    _tags = {"x": "child"}
+
+
+class _TagMixin(_TagParent):
+    pass
+
+
+class _TagDiamond(_TagMixin, _TagChild):
+    _tags = {"y": 1}
+
+
+def test_tag_lookup_multiple_inheritance():
+    """Test tags resolve in MRO order for a diamond hierarchy.
+
+    ``_TagMixin`` defines no ``_tags``, so it must not re-apply the tags it
+    inherits from ``_TagParent`` over those of ``_TagChild``.
+    """
+    merged = _TagDiamond.get_class_tags()
+    assert merged == {**BaseAeonEstimator.get_class_tags(), "x": "child", "y": 1}
+    assert _TagDiamond.get_class_tag("x") == merged["x"]
+    assert _TagDiamond().get_tag("x") == merged["x"]
+    assert _TagDiamond().get_tags() == merged
+
+
+def test_tag_lookup_sees_class_tag_changes(monkeypatch):
+    """Test changes to a class ``_tags`` dict are seen by later lookups."""
+    clf = MockClassifier()
+    assert clf.get_tag("fit_is_empty") is False
+    monkeypatch.setitem(BaseClassifier._tags, "fit_is_empty", True)
+    assert clf.get_tag("fit_is_empty") is True
+    assert MockClassifier.get_class_tag("fit_is_empty") is True
+
+
 def test_set_tags():
     """Tests set_tags method of BaseAeonEstimator for correctness."""
     clf = MockClassifier()
