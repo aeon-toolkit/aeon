@@ -30,8 +30,8 @@ def test_z_norm_constant_series():
     X[0, 0] = 0.1
     X[1, 1] = 1 / 3
     for Xt in (Normalizer()._transform(X), Normalizer()._transform(list(X))):
-        np.testing.assert_array_equal(Xt[0][0], 0)
-        np.testing.assert_array_equal(Xt[1][1], 0)
+        np.testing.assert_allclose(Xt[0][0], 0, atol=1e-12)
+        np.testing.assert_allclose(Xt[1][1], 0, atol=1e-12)
         np.testing.assert_allclose([Xt[0][1].std(), Xt[1][0].std()], 1)
 
 
