@@ -90,9 +90,12 @@ def top_k_points_threshold(
         Threshold such that there are at least ``k`` anomalous points.
     """
     if k is None:
-        return np.nanpercentile(y_score, (1 - y_true.sum() / y_true.shape[0]) * 100)
-    else:
-        return np.nanpercentile(y_score, (1 - k / y_true.shape[0]) * 100)
+        k = y_true.sum()
+    # np.nanpercentile ignores NaN scores, so take the percentile over the scored
+    # points only. Dividing by the full length flagged fewer than k points.
+    n_scored = np.count_nonzero(~np.isnan(y_score))
+    percentile = (1 - k / n_scored) * 100 if n_scored > 0 else 100
+    return np.nanpercentile(y_score, np.clip(percentile, 0, 100))
 
 
 def top_k_ranges_threshold(
