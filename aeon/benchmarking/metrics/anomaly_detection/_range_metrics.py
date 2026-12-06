@@ -418,6 +418,19 @@ def _binary_to_ranges(binary_sequence):
     return ranges
 
 
+def _validate_gamma_and_bias(gamma: str, bias_type: str) -> None:
+    """Validate cardinality (gamma) and positional bias parameters."""
+    if gamma not in ["reciprocal", "one", "udf_gamma"]:
+        raise ValueError(
+            "Invalid gamma type. Choose from ['one', 'reciprocal', 'udf_gamma']."
+        )
+
+    if bias_type not in ["flat", "front", "middle", "back"]:
+        raise ValueError(
+            "Invalid bias type. Choose from ['flat', 'front', 'middle', 'back']."
+        )
+
+
 def _ts_precision(
     y_pred_ranges, y_real_ranges, gamma="one", bias_type="flat", alpha=0.0
 ):
@@ -433,7 +446,7 @@ def _ts_precision(
     bias_type : str, default="flat"
         Type of bias to apply. Should be one of ["flat", "front", "middle", "back"].
     gamma : str, default="one"
-        Cardinality type. Should be one of ["reciprocal", "one"].
+        Cardinality type. Should be one of ["reciprocal", "one", "udf_gamma"].
     alpha : float
         Default is 0 = no existence reward.
         Because precision emphasizes prediction quality, there is no need for an
@@ -444,18 +457,7 @@ def _ts_precision(
     float
         Range-based precision
     """
-    if gamma not in ["reciprocal", "one"]:
-        raise ValueError("Invalid gamma type for precision. Use 'reciprocal' or 'one'.")
-
-    if bias_type not in [
-        "flat",
-        "front",
-        "middle",
-        "back",
-    ]:
-        raise ValueError(
-            "Invalid bias type. Choose from ['flat', 'front', 'middle', 'back']."
-        )
+    _validate_gamma_and_bias(gamma, bias_type)
 
     total_overlap_reward = 0.0
     total_cardinality = 0
@@ -514,18 +516,7 @@ def _ts_recall(y_pred_ranges, y_real_ranges, gamma="one", bias_type="flat", alph
     float
         Range-based recall
     """
-    if gamma not in ["reciprocal", "one", "udf_gamma"]:
-        raise ValueError("Invalid gamma type for precision. Use 'reciprocal' or 'one'.")
-
-    if bias_type not in [
-        "flat",
-        "front",
-        "middle",
-        "back",
-    ]:
-        raise ValueError(
-            "Invalid bias type. Choose from ['flat', 'front', 'middle', 'back']."
-        )
+    _validate_gamma_and_bias(gamma, bias_type)
 
     total_overlap_reward = 0.0
 

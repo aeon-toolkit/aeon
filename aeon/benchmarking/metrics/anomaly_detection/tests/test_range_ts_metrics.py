@@ -1,6 +1,7 @@
 """Test cases for the range-based anomaly detection metrics."""
 
 import numpy as np
+import pytest
 
 from aeon.benchmarking.metrics.anomaly_detection._range_metrics import (
     range_f_score,
@@ -172,3 +173,29 @@ def test_range_f_score_beta_is_the_weighted_harmonic_mean():
     )
     # precision 0.75, recall 0.6. The old denominator returned 1.666667.
     np.testing.assert_almost_equal(score, 0.714286, decimal=6)
+
+
+def test_cardinality_udf_gamma():
+    """Test range_precision, range_recall, and range_f_score with udf_gamma."""
+    y_true = np.array([1, 1, 0, 1, 1, 0])
+    y_pred = np.array([1, 1, 1, 1, 1, 0])
+
+    np.testing.assert_almost_equal(
+        range_recall(y_true, y_pred, cardinality="udf_gamma"), 0.909091, decimal=6
+    )
+    np.testing.assert_almost_equal(
+        range_precision(y_true, y_pred, cardinality="udf_gamma"), 0.666667, decimal=6
+    )
+    np.testing.assert_almost_equal(
+        range_f_score(y_true, y_pred, cardinality="udf_gamma"), 0.785047, decimal=6
+    )
+
+
+def test_invalid_cardinality_raises():
+    """Test invalid cardinality raises ValueError for all range metrics."""
+    y_true = np.array([1, 1, 0, 1, 1, 0])
+    y_pred = np.array([1, 1, 1, 1, 1, 0])
+
+    for fn in (range_precision, range_recall, range_f_score):
+        with pytest.raises(ValueError, match="Invalid gamma type"):
+            fn(y_true, y_pred, cardinality="invalid")
