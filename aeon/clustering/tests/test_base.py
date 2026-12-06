@@ -114,6 +114,36 @@ def test_base_predict_proba_width_from_n_clusters_attribute():
     assert np.array_equal(np.argmax(proba, axis=1), expected)
 
 
+class _SubsetClusterer(BaseClusterer):
+    """Clusterer with four clusters that only ever predicts clusters 1 and 3."""
+
+    def __init__(self):
+        self.n_clusters = 4
+        super().__init__()
+
+    def _fit(self, X, y=None):
+        self.labels_ = self._predict(X)
+        return self
+
+    def _predict(self, X):
+        return np.where(np.arange(len(X)) % 2 == 0, 1, 3)
+
+
+def test_base_predict_proba_columns_match_cluster_labels():
+    """Test base ``_predict_proba`` puts each case's mass on its predicted cluster.
+
+    The column of the probability matrix is the cluster label, so ``argmax`` of
+    ``predict_proba`` equals ``predict`` even when some clusters are not predicted.
+    """
+    X = np.random.random(size=(6, 1, 20))
+    clst = _SubsetClusterer().fit(X)
+    preds = clst.predict(X)
+    proba = clst.predict_proba(X)
+    assert proba.shape == (6, 4)
+    assert np.array_equal(np.argmax(proba, axis=1), preds)
+    assert np.all(proba[:, [0, 2]] == 0)
+
+
 def test_fit_predict_returns_labels_from_its_own_fit():
     """Test ``fit_predict(X)`` returns ``labels_`` from the fit it performs.
 
