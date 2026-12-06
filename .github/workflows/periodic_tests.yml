@@ -154,9 +154,17 @@ jobs:
         run: python -m pip list
 
       - name: Run tests
-        run: python -m pytest -n logical
+        id: pytest
+        shell: bash
+        run: |
+          set +e
+          python -m pytest -n logical
+          status=$?
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
 
       - name: Save new cache
+        if: ${{ !cancelled() && (steps.pytest.outputs.exit_code == '0' || steps.pytest.outputs.exit_code == '1') }}
         uses: actions/cache/save@v6
         with:
           path: ${{ github.workspace }}/.numba_cache
@@ -242,9 +250,17 @@ jobs:
         run: python -m pip list
 
       - name: Run tests
-        run: python -m pytest -n logical
+        id: pytest
+        shell: bash
+        run: |
+          set +e
+          python -m pytest -n logical
+          status=$?
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
 
       - name: Save new cache
+        if: ${{ !cancelled() && (steps.pytest.outputs.exit_code == '0' || steps.pytest.outputs.exit_code == '1') }}
         uses: actions/cache/save@v6
         with:
           path: ${{ github.workspace }}/.numba_cache
@@ -282,9 +298,17 @@ jobs:
         run: python -m pip list
 
       - name: Run tests
-        run: python -m pytest -n logical --doctest-only
+        id: pytest
+        shell: bash
+        run: |
+          set +e
+          python -m pytest -n logical --doctest-only
+          status=$?
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
 
       - name: Save new cache
+        if: ${{ !cancelled() && (steps.pytest.outputs.exit_code == '0' || steps.pytest.outputs.exit_code == '1') }}
         uses: actions/cache/save@v6
         with:
           path: ${{ github.workspace }}/.numba_cache
@@ -322,9 +346,17 @@ jobs:
         run: python -m pip list
 
       - name: Run tests
-        run: python -m pytest aeon/testing/tests/ --enablethreading true -k "check_estimator_multithreading"
+        id: pytest
+        shell: bash
+        run: |
+          set +e
+          python -m pytest aeon/testing/tests/ --enablethreading true -k "check_estimator_multithreading"
+          status=$?
+          echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
 
       - name: Save new cache
+        if: ${{ !cancelled() && (steps.pytest.outputs.exit_code == '0' || steps.pytest.outputs.exit_code == '1') }}
         uses: actions/cache/save@v6
         with:
           path: ${{ github.workspace }}/.numba_cache

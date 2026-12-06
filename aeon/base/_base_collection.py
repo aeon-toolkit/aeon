@@ -30,6 +30,7 @@ from aeon.utils.conversion import (
     resolve_equal_length_inner_type,
     resolve_unequal_length_inner_type,
 )
+from aeon.utils.numba.general import AEON_LOW_VARIANCE_THRESHOLD
 from aeon.utils.validation.collection import (
     check_collection_variance,
     get_n_cases,
@@ -210,7 +211,8 @@ class BaseCollectionEstimator(BaseAeonEstimator):
         if not check_collection_variance(X, raise_error=False):
             warnings.warn(
                 f"Data seen by instance of {type(self).__name__} has one or more "
-                "case/channel pairs with very little variation (std <= 1e-07). "
+                "case/channel pairs with very little variation "
+                f"(std <= {AEON_LOW_VARIANCE_THRESHOLD}). "
                 "Some aeon methods may treat these series as effectively constant. "
                 "If this is unintended, rescale (e.g., multiply by a constant) or "
                 "normalise your data.",

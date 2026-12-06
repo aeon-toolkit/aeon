@@ -1,6 +1,7 @@
 """Dataset loading functions for RehabPile dataset."""
 
 import json
+import pickle
 import re
 import warnings
 from pathlib import Path
@@ -9,6 +10,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
 import numpy as np
+from numpy._core.multiarray import _reconstruct
 
 # The root URL for the RehabPile dataset collection
 REHABPILE_ROOT_URL = "https://maxime-devanne.com/datasets/RehabPile/"
@@ -169,6 +171,31 @@ def load_rehab_pile_regression_datasets() -> list[str]:
     return _rehabpile_regression_datasets
 
 
+class _NumpyUnpickler(pickle.Unpickler):
+    """Unpickler which only loads the numpy types used by object arrays."""
+
+    def find_class(self, module, name):
+        if module == "numpy" and name in ("ndarray", "dtype"):
+            return getattr(np, name)
+        if name == "_reconstruct" and module.endswith("core.multiarray"):
+            return _reconstruct
+        raise pickle.UnpicklingError(f"Refusing to load {module}.{name}.")
+
+
+def _load_rehabpile_npy(path):
+    """Load a .npy file, only unpickling object arrays that hold numpy types.
+
+    Some RehabPile label files are object arrays, which np.load only reads with
+    allow_pickle=True, running any code stored in a tampered file.
+    """
+    with open(path, "rb") as f:
+        np.lib.format.read_magic(f)
+        _, _, dtype = np.lib.format.read_array_header_1_0(f)
+        if dtype.hasobject:
+            return np.array(_NumpyUnpickler(f).load().tolist())
+    return np.load(path)
+
+
 def load_rehab_pile_dataset(
     name: str,
     split: Literal["train", "test"] = "train",
@@ -289,12 +316,8 @@ def load_rehab_pile_dataset(
                     f"name and your internet connection. Error: {e}"
                 ) from e
 
-    # RehabPile stores some arrays as object arrays, so pickle support is required.
-    X = np.load(dataset_path_fold / files_to_load["X"], allow_pickle=True)
-    y = np.load(dataset_path_fold / files_to_load["y"], allow_pickle=True)
-
-    X = np.array(X.tolist())
-    y = np.array(y.tolist())
+    X = _load_rehabpile_npy(dataset_path_fold / files_to_load["X"])
+    y = _load_rehabpile_npy(dataset_path_fold / files_to_load["y"])
 
     if return_meta:
         meta_path = dataset_path_meta / "info.json"
