@@ -36,7 +36,12 @@ from numpy.random._generator import Generator
 
 import aeon.utils.numba.stats as stats
 
+# Std at or below which numba utilities treat a series as constant.
 AEON_NUMBA_STD_THRESHOLD = 1e-8
+# Std at or below which check_series_variance and check_collection_variance flag
+# non-constant data. Deliberately 10x above AEON_NUMBA_STD_THRESHOLD, so data is
+# flagged before it reaches the range treated as constant.
+AEON_LOW_VARIANCE_THRESHOLD = 1e-7
 
 
 @njit(fastmath=True, cache=True)
@@ -816,6 +821,8 @@ def slope_derivative_2d(X: np.ndarray) -> np.ndarray:
     >>> X = np.array([[1, 2, 2, 3, 3, 3, 4, 4, 4, 4], [5, 6, 6, 7, 7, 7, 8, 8, 8, 8]])
     >>> X_der = slope_derivative_2d(X)
     """
+    if X.shape[1] < 3:
+        raise ValueError("Time series must have at least 3 points.")
     arr = np.zeros(
         (X.shape[0], X.shape[1] - 2), dtype=_as_normalised_float(X[:0]).dtype
     )
@@ -868,6 +875,8 @@ def slope_derivative_3d(X: np.ndarray) -> np.ndarray:
     ... ])
     >>> X_der = slope_derivative_3d(X)
     """
+    if X.shape[2] < 3:
+        raise ValueError("Time series must have at least 3 points.")
     arr = np.zeros(
         (X.shape[0], X.shape[1], X.shape[2] - 2),
         dtype=_as_normalised_float(X[:0]).dtype,
@@ -879,6 +888,8 @@ def slope_derivative_3d(X: np.ndarray) -> np.ndarray:
 
 @njit(fastmath=True, cache=True)
 def _comb(n, k):
+    if k < 0 or k > n:
+        return 0
     if k > n - k:  # Take advantage of symmetry
         k = n - k
     c = 1
