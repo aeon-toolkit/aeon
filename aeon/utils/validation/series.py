@@ -14,6 +14,7 @@ __all__ = [
 import numpy as np
 import pandas as pd
 
+from aeon.utils.numba.general import AEON_LOW_VARIANCE_THRESHOLD
 from aeon.utils.validation import _is_float_or_int_dtype
 
 
@@ -319,7 +320,9 @@ def get_type(X, raise_error=True):
     return None
 
 
-def check_series_variance(X, threshold=1e-7, axis=None, raise_error=True):
+def check_series_variance(
+    X, threshold=AEON_LOW_VARIANCE_THRESHOLD, axis=None, raise_error=True
+):
     """Check a series has sufficient variation.
 
     Checks series is constant or per-channel std is greater than threshold.
