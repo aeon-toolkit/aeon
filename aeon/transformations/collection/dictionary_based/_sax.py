@@ -141,9 +141,6 @@ class SAX(BaseCollectionTransformer):
                 FutureWarning,
                 stacklevel=2,
             )
-            self._znormalize = not znormalized
-        else:
-            self._znormalize = znormalize
 
         self.window_size = window_size
         self.stride = stride
@@ -165,6 +162,13 @@ class SAX(BaseCollectionTransformer):
         )
 
         super().__init__()
+
+    # TODO: remove 'znormalized' in v1.8.0
+    def _resolve_znormalize(self) -> bool:
+        """Resolve effective normalization flag from znormalize and znormalized."""
+        if self.znormalized != "deprecated":
+            return not self.znormalized
+        return self.znormalize
 
     def _validate_window_parameters(self, n_timepoints):
         if self.window_size is None:
@@ -214,7 +218,7 @@ class SAX(BaseCollectionTransformer):
         X_paa : np.ndarray of shape = (n_cases, n_channels, n_segments)
             The output of the PAA transformation
         """
-        if self._znormalize:
+        if self._resolve_znormalize():
             X = self._z_normalize(X)
 
         paa = PAA(n_segments=self.n_segments, n_jobs=self.n_jobs)
@@ -268,7 +272,7 @@ class SAX(BaseCollectionTransformer):
             self.window_size,
         )
 
-        if not self._znormalize:
+        if not self._resolve_znormalize():
             X_windows_normalized = X_windows_3d
             self._window_means_ = None
             self._window_stds_ = None
@@ -444,7 +448,8 @@ class SAX(BaseCollectionTransformer):
                         "covered by the SAX windows"
                     )
 
-                if not self._znormalize:
+                znormalize = self._resolve_znormalize()
+                if not znormalize:
                     if window_means is None:
                         window_means = np.zeros(
                             (
@@ -516,7 +521,7 @@ class SAX(BaseCollectionTransformer):
                     breakpoints_mid=self.breakpoints_mid,
                     window_means=window_means,
                     window_stds=window_stds,
-                    denormalize=self._znormalize,
+                    denormalize=znormalize,
                 )
 
             raise ValueError(

@@ -729,7 +729,7 @@ def test_sax_default_znormalize_is_true():
     sax = SAX()
     assert sax.znormalize is True
     assert sax.znormalized == "deprecated"
-    assert sax._znormalize is True
+    assert sax._resolve_znormalize() is True
 
 
 def test_sax_znormalized_deprecation_warning():
@@ -739,11 +739,29 @@ def test_sax_znormalized_deprecation_warning():
     """
     with pytest.warns(FutureWarning, match="znormalized.*v1.8.0"):
         sax_true = SAX(znormalized=True)
-    assert sax_true._znormalize is False
+    assert sax_true._resolve_znormalize() is False
 
     with pytest.warns(FutureWarning, match="znormalized.*v1.8.0"):
         sax_false = SAX(znormalized=False)
-    assert sax_false._znormalize is True
+    assert sax_false._resolve_znormalize() is True
+
+
+def test_sax_set_params_updates_znormalize_behaviour():
+    """Test that changing znormalize via set_params updates transform output."""
+    X = np.array([[[10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0]]])
+
+    sax = SAX(n_segments=4, alphabet_size=4, znormalize=True)
+    expected_norm = SAX(n_segments=4, alphabet_size=4, znormalize=True).fit_transform(X)
+    expected_raw = SAX(n_segments=4, alphabet_size=4, znormalize=False).fit_transform(X)
+
+    np.testing.assert_array_equal(sax.fit_transform(X), expected_norm)
+
+    sax.set_params(znormalize=False)
+    np.testing.assert_array_equal(sax.fit_transform(X), expected_raw)
+    np.testing.assert_array_equal(sax.transform(X), expected_raw)
+
+    sax.set_params(znormalize=True)
+    np.testing.assert_array_equal(sax.transform(X), expected_norm)
 
 
 def test_sax_get_test_params():
