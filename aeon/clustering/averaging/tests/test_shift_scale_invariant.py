@@ -12,7 +12,6 @@ from aeon.testing.expected_results.expected_average_results import (
     expected_shift_invariant_uni,
     expected_shift_with_params,
 )
-from aeon.testing.testing_config import MULTITHREAD_TESTING
 
 
 def test_univariate_shift_invariant_average():
@@ -66,7 +65,7 @@ def test_shift_invariant_average_with_max_shift():
     assert not np.array_equal(avg, original)
 
 
-@pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
+@pytest.mark.multithreading
 @pytest.mark.parametrize("n_jobs", [2, -1])
 def test_shift_scale_threaded(n_jobs):
     """Test subgradient threaded functionality."""
