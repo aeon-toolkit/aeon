@@ -1305,7 +1305,7 @@ def download_archive(archive="UCR", extract_path=None):
         The great multivariate time series classification bake off: a review and
         experimental evaluation of recent algorithmic advances,
         Data Mining and Knowledge Discovery, 2020.
-        Data: https://zenodo.org/records/11206331
+        Data: https://zenodo.org/records/24281548
     [4] Middlehurst, M., Schäfer, P. & Bagnall, A.
         Bake off redux: a review and experimental evaluation of recent time series
         classification algorithms. Data Min Knowl Disc 38, 1958–2031 2024.
