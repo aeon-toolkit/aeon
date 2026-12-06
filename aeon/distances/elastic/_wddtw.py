@@ -278,14 +278,15 @@ def _wddtw_pairwise_distance(
     n_cases = len(X)
     distances = np.zeros((n_cases, n_cases))
 
-    if not unequal_length:
-        n_timepoints = X[0].shape[1]
-        bounding_matrix = create_bounding_matrix(
-            n_timepoints, n_timepoints, window, itakura_max_slope
-        )
     X_average_of_slope = NumbaList()
     for i in range(n_cases):
         X_average_of_slope.append(slope_derivative_2d(X[i]))
+
+    if not unequal_length:
+        n_timepoints = X_average_of_slope[0].shape[1]
+        bounding_matrix = create_bounding_matrix(
+            n_timepoints, n_timepoints, window, itakura_max_slope
+        )
 
     for i in prange(n_cases):
         for j in range(i + 1, n_cases):
@@ -313,11 +314,6 @@ def _wddtw_from_multiple_to_multiple_distance(
     m_cases = len(y)
     distances = np.zeros((n_cases, m_cases))
 
-    if not unequal_length:
-        bounding_matrix = create_bounding_matrix(
-            x[0].shape[1], y[0].shape[1], window, itakura_max_slope
-        )
-
     # Derive the arrays before so that we dont have to redo every iteration
     x_average_of_slope = NumbaList()
     for i in range(n_cases):
@@ -326,6 +322,14 @@ def _wddtw_from_multiple_to_multiple_distance(
     y_average_of_slope = NumbaList()
     for i in range(m_cases):
         y_average_of_slope.append(slope_derivative_2d(y[i]))
+
+    if not unequal_length:
+        bounding_matrix = create_bounding_matrix(
+            x_average_of_slope[0].shape[1],
+            y_average_of_slope[0].shape[1],
+            window,
+            itakura_max_slope,
+        )
 
     for i in prange(n_cases):
         for j in range(m_cases):

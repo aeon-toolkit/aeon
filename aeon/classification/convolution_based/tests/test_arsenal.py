@@ -259,6 +259,7 @@ def test_arsenal_zero_weight_sum_predicts_uniform(rocket_transform):
     assert np.isin(clf.predict(X), [0, 1]).all()
 
 
+@pytest.mark.multithreading
 def test_arsenal_n_jobs_does_not_change_output():
     """Threaded and sequential Arsenal fits produce identical results."""
     X, y = make_example_3d_numpy(
@@ -389,6 +390,7 @@ def test_arsenal_contract_level_one_progress_is_rate_limited(
     assert "[Arsenal] Estimator " not in output
 
 
+@pytest.mark.multithreading
 def test_parallel_verbose_fit_preserves_predictions(capsys):
     """Verbose batching preserves deterministic parallel Arsenal output."""
     X, y = make_example_3d_numpy(
