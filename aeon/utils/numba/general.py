@@ -623,9 +623,31 @@ def get_dilated_subsequences(X: np.ndarray, length: int, dilation: int) -> np.nd
     array, shape = (n_channels, length, n_timepoints-(length-1)*dilation)
         The subsequences of the input time series, ``X_subs[k, j, i]`` being the
         j-th point of the i-th subsequence of channel k, i.e. ``X[k, i+j*dilation]``.
+
+    Raises
+    ------
+    ValueError
+        If ``X`` has ``(length-1)*dilation`` timepoints or fewer, as it then holds no
+        subsequence.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from aeon.utils.numba.general import get_dilated_subsequences
+    >>> X = np.array([[1, 2, 3, 4, 5, 6, 7, 8]])
+    >>> X_subs = get_dilated_subsequences(X, 3, 2)
+    >>> X_subs.shape
+    (1, 3, 4)
+    >>> X_subs[0, :, 0]  # first subsequence, X[0, [0, 2, 4]]
+    array([1, 3, 5])
     """
     n_channels, n_timepoints = X.shape
     n_subsequences = n_timepoints - (length - 1) * dilation
+    if n_subsequences <= 0:
+        raise ValueError(
+            "The series must have more than (length-1)*dilation timepoints to hold "
+            "a subsequence."
+        )
     X_subs = np.empty((n_channels, length, n_subsequences), dtype=X.dtype)
     for i_channel in range(n_channels):
         for i_length in range(length):
@@ -666,9 +688,35 @@ def normalise_dilated_subsequences(
     array, shape = (n_channels, length, n_timepoints-(length-1)*dilation)
         The z-normalised subsequences, in the float dtype ``X`` normalises to:
         float32 stays float32 and any other dtype gives float64.
+
+    Raises
+    ------
+    ValueError
+        If ``X`` has ``(length-1)*dilation`` timepoints or fewer, as it then holds no
+        subsequence.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from aeon.utils.numba.general import (
+    ...     normalise_dilated_subsequences,
+    ...     sliding_mean_std_one_series,
+    ... )
+    >>> X = np.array([[1, 2, 3, 4, 5, 6, 7, 8]])
+    >>> X_means, X_stds = sliding_mean_std_one_series(X, 3, 2)
+    >>> X_norm = normalise_dilated_subsequences(X, X_means, X_stds, 3, 2)
+    >>> X_norm.shape
+    (1, 3, 4)
+    >>> X_norm[0, :, 0]  # first subsequence, X[0, [0, 2, 4]] z-normalised
+    array([-1.22474487,  0.        ,  1.22474487])
     """
     n_channels, n_timepoints = X.shape
     n_subsequences = n_timepoints - (length - 1) * dilation
+    if n_subsequences <= 0:
+        raise ValueError(
+            "The series must have more than (length-1)*dilation timepoints to hold "
+            "a subsequence."
+        )
     # A one element probe gives the output dtype without copying the whole series
     dtype = _as_normalised_float(X[:1, :1]).dtype
     X_subs = np.empty((n_channels, length, n_subsequences), dtype=dtype)

@@ -104,7 +104,8 @@ class RandomDilatedShapeletTransform(BaseCollectionTransformer):
     n_shapelets_ : int
         The number of shapelets found during the fitting process.
     max_shapelet_length_ : int
-        The maximum actual shapelet length fitted to train data.
+        The maximum ``(length - 1) * dilation`` of the fitted shapelets. Series given
+        to ``transform`` must be longer than this.
     min_n_timepoints_ : int
         The minimum length of series in train data.
 
@@ -272,12 +273,15 @@ class RandomDilatedShapeletTransform(BaseCollectionTransformer):
         X_new : 2D np.array of shape = (n_cases, 3*n_shapelets)
             The transformed data.
         """
+        # A series of (length - 1) * dilation points or fewer holds no subsequence
+        # for the shapelets with that length and dilation.
         for i in range(0, len(X)):
-            if X[i].shape[1] < self.max_shapelet_length_:
+            if X[i].shape[1] <= self.max_shapelet_length_:
                 raise ValueError(
-                    "The shortest series in transform is smaller than "
-                    "the min shapelet length, pad to min length prior to "
-                    "calling transform."
+                    "The series in transform must be longer than the largest "
+                    "(length - 1) * dilation of the shapelets "
+                    f"({self.max_shapelet_length_}), pad them prior to calling "
+                    "transform."
                 )
 
         X_new = dilated_shapelet_transform(
@@ -901,14 +905,14 @@ def random_dilated_shapelet_extraction(
                     X_means, X_stds = sliding_mean_std_one_series(
                         X[id_test], length, dilation
                     )
-                    x_dist = compute_shapelet_dist_vector(
+                    x_dist = _compute_shapelet_dist_vector(
                         normalise_dilated_subsequences(
                             X[id_test], X_means, X_stds, length, dilation
                         ),
                         _val,
                     )
                 else:
-                    x_dist = compute_shapelet_dist_vector(
+                    x_dist = _compute_shapelet_dist_vector(
                         get_dilated_subsequences(X[id_test], length, dilation), _val
                     )
 
@@ -1032,7 +1036,9 @@ def dilated_shapelet_transform(
             X_subs = get_dilated_subsequences(X[i_x], length, dilation)
             for i in range(id_start[i_params], id_norm[i_params]):
                 i_shp = id_shps[i]
-                _compute_shapelet_dist_vector(X_subs, values[i_shp], dist_vector)
+                _compute_shapelet_dist_vector_inplace(
+                    X_subs, values[i_shp], dist_vector
+                )
                 X_new[i_x, (n_ft * i_shp) : (n_ft * i_shp + n_ft)] = (
                     _features_from_dist_vector(dist_vector, thresholds[i_shp])
                 )
@@ -1044,7 +1050,9 @@ def dilated_shapelet_transform(
             )
             for i in range(id_norm[i_params], id_start[i_params + 1]):
                 i_shp = id_shps[i]
-                _compute_shapelet_dist_vector(X_subs_norm, values[i_shp], dist_vector)
+                _compute_shapelet_dist_vector_inplace(
+                    X_subs_norm, values[i_shp], dist_vector
+                )
                 X_new[i_x, (n_ft * i_shp) : (n_ft * i_shp + n_ft)] = (
                     _features_from_dist_vector(dist_vector, thresholds[i_shp])
                 )
@@ -1103,7 +1111,7 @@ def _group_shapelets_by_params(
 
 
 @njit(fastmath=True, cache=True)
-def compute_shapelet_features(
+def _compute_shapelet_features(
     X_subs: np.ndarray,
     values: np.ndarray,
     threshold: float,
@@ -1133,7 +1141,7 @@ def compute_shapelet_features(
     min, argmin, shapelet occurrence
         The three computed features as float dtypes
     """
-    dist_vector = compute_shapelet_dist_vector(X_subs, values)
+    dist_vector = _compute_shapelet_dist_vector(X_subs, values)
     return _features_from_dist_vector(dist_vector, threshold)
 
 
@@ -1155,7 +1163,8 @@ def _features_from_dist_vector(dist_vector: np.ndarray, threshold: float):
     """
     n_subsequences = dist_vector.shape[0]
     if n_subsequences == 0:
-        # Features of an empty distance vector, set to zero by the transform
+        # No subsequence, hence no minimum. The transform rejects such series
+        # before getting here.
         return np.inf, np.inf, 0.0
     # Start from the first distance rather than from an inf sentinel, as fastmath
     # lets the compiler assume that no value is infinite
@@ -1174,7 +1183,7 @@ def _features_from_dist_vector(dist_vector: np.ndarray, threshold: float):
 
 
 @njit(fastmath=True, cache=True)
-def compute_shapelet_dist_vector(
+def _compute_shapelet_dist_vector(
     X_subs: np.ndarray,
     values: np.ndarray,
 ):
@@ -1198,23 +1207,23 @@ def compute_shapelet_dist_vector(
         The distance vector between the shapelets and candidate subsequences
     """
     dist_vector = np.zeros(X_subs.shape[2])
-    _compute_shapelet_dist_vector(X_subs, values, dist_vector)
+    _compute_shapelet_dist_vector_inplace(X_subs, values, dist_vector)
     return dist_vector
 
 
 @njit(fastmath=True, cache=True)
-def _compute_shapelet_dist_vector(
+def _compute_shapelet_dist_vector_inplace(
     X_subs: np.ndarray,
     values: np.ndarray,
     dist_vector: np.ndarray,
 ):
-    """Compute the distance vector of ``compute_shapelet_dist_vector`` in place.
+    """Compute the distance vector of ``_compute_shapelet_dist_vector`` in place.
 
     Parameters
     ----------
     X_subs : array, shape (n_channels, length, n_subsequences)
         The subsequences of an input time series, see
-        ``compute_shapelet_dist_vector``.
+        ``_compute_shapelet_dist_vector``.
     values : array, shape (n_channels, length)
         The value array of the shapelet
     dist_vector : array, shape (n_subsequences)

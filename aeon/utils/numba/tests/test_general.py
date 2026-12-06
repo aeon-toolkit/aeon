@@ -475,6 +475,18 @@ def test_normalise_dilated_subsequences_zeroes_below_std_threshold(dtype):
     assert np.all(np.any(X_norm[:, :, 2:] != 0, axis=1))
 
 
+@pytest.mark.parametrize("n_timepoints", [3, 4])
+def test_dilated_subsequences_reject_too_short_series(n_timepoints):
+    """Series of (length-1)*dilation points or fewer hold no subsequence."""
+    X = np.ones((2, n_timepoints))
+    X_means = np.zeros((2, 1))
+    X_stds = np.ones((2, 1))
+    with pytest.raises(ValueError, match="more than"):
+        get_dilated_subsequences(X, 3, 2)
+    with pytest.raises(ValueError, match="more than"):
+        normalise_dilated_subsequences(X, X_means, X_stds, 3, 2)
+
+
 @pytest.mark.parametrize("n", [0, 1, 2, 5])
 def test_generate_combinations(n):
     """Test generate_combinations matches itertools, including k greater than n."""

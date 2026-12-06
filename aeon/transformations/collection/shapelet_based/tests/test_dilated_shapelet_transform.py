@@ -2,6 +2,8 @@
 
 __maintainer__ = ["baraline"]
 
+import warnings
+
 import numpy as np
 import pytest
 from numpy.testing import (
@@ -19,11 +21,11 @@ from aeon.testing.data_generation import (
 )
 from aeon.transformations.collection.shapelet_based._dilated_shapelet_transform import (
     RandomDilatedShapeletTransform,
+    _compute_shapelet_dist_vector,
+    _compute_shapelet_features,
     _features_from_dist_vector,
     _get_admissible_sampling_point,
     _update_alpha_mask,
-    compute_shapelet_dist_vector,
-    compute_shapelet_features,
 )
 from aeon.utils.numba.general import get_dilated_subsequences, is_prime
 
@@ -194,6 +196,29 @@ def test_rdst_transform_float32_input():
     assert_allclose(X_t32, X_t, rtol=1e-4, atol=1e-4)
 
 
+@pytest.mark.parametrize("proba_normalization", [0.0, 1.0])
+def test_rdst_transform_requires_series_longer_than_shapelets(proba_normalization):
+    """Series must be longer than the largest (length - 1) * dilation."""
+    # 50 points so that dilations above 1 are sampled
+    X, y = make_example_3d_numpy(
+        n_cases=4, n_channels=2, n_timepoints=50, random_state=0
+    )
+    rdst = RandomDilatedShapeletTransform(
+        max_shapelets=10, proba_normalization=proba_normalization, random_state=0
+    ).fit(X, y)
+    assert rdst.shapelets_[3].max() > 1
+    n_timepoints = rdst.max_shapelet_length_
+    # Such series hold no subsequence for the shapelets with the largest span
+    with pytest.raises(ValueError, match="must be longer"):
+        rdst.transform(X[:, :, :n_timepoints])
+    # One more point gives these shapelets a single subsequence. An empty distance
+    # vector would give inf features, which transform replaces with a warning.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        X_t = rdst.transform(X[:, :, : n_timepoints + 1])
+    assert X_t.shape == (4, 3 * rdst.n_shapelets_)
+
+
 def test_rdst_fit_masked_matches_reference():
     """Shapelets sampled with an exhausted alpha similarity mask are unchanged."""
     X, y, _ = _reference_data("unit_test")
@@ -348,7 +373,7 @@ def test_compute_shapelet_features(dtype):
     dilation = 1
     threshold = 0.01
     X_subs = get_dilated_subsequences(X, length, dilation)
-    _min, _argmin, SO = compute_shapelet_features(X_subs, values, threshold)
+    _min, _argmin, SO = _compute_shapelet_features(X_subs, values, threshold)
 
     # On some occasion, float32 precision with fasmath returns things like
     # 2.1835059227370834e-07 instead of 0
@@ -359,7 +384,7 @@ def test_compute_shapelet_features(dtype):
     dilation = 2
     threshold = 0.1
     X_subs = get_dilated_subsequences(X, length, dilation)
-    _min, _argmin, SO = compute_shapelet_features(X_subs, values, threshold)
+    _min, _argmin, SO = _compute_shapelet_features(X_subs, values, threshold)
 
     assert_almost_equal(_min, 0.0, decimal=4)
     assert _argmin == 7.0
@@ -368,7 +393,7 @@ def test_compute_shapelet_features(dtype):
     dilation = 4
     threshold = 2
     X_subs = get_dilated_subsequences(X, length, dilation)
-    _min, _argmin, SO = compute_shapelet_features(X_subs, values, threshold)
+    _min, _argmin, SO = _compute_shapelet_features(X_subs, values, threshold)
 
     assert_almost_equal(_min, 0.0, decimal=4)
     assert _argmin == 3.0
@@ -389,7 +414,7 @@ def test_features_from_dist_vector():
             )
     # The first minimum is kept on ties
     assert _features_from_dist_vector(np.array([2.0, 1.0, 1.0]), 1.5) == (1, 1, 2)
-    # An empty distance vector, which the transform sets to zero
+    # An empty distance vector has no minimum
     assert _features_from_dist_vector(np.zeros(0), 1.5) == (np.inf, np.inf, 0)
 
 
@@ -405,7 +430,7 @@ def test_compute_shapelet_dist_vector(dtype):
             )
             values = (values * 100).astype(dtype)
             X_subs = get_dilated_subsequences(X, length, dilation)
-            d_vect = compute_shapelet_dist_vector(X_subs, values)
+            d_vect = _compute_shapelet_dist_vector(X_subs, values)
             true_vect = np.zeros(X.shape[1] - (length - 1) * dilation)
             for i_sub in range(true_vect.shape[0]):
                 _idx = [i_sub + j * dilation for j in range(length)]
