@@ -56,3 +56,15 @@ def test_prediction_ratio(different_lengths):
     """Test metric."""
     cp_true, cp_pred = different_lengths
     assert prediction_ratio(cp_true, cp_pred) == 2.0
+
+
+def test_empty_predicted_change_points():
+    """Test count metrics when no change points are predicted."""
+    assert count_error([50], []) == 1
+    assert prediction_ratio([50], []) == 0.0
+
+
+def test_count_error_empty_true_change_points():
+    """Test count_error when there are no true change points."""
+    assert count_error([], [50]) == 1
+    assert count_error([], []) == 0

@@ -31,8 +31,12 @@ def count_error(
     -------
         count_error
     """
-    true_change_points = check_array(true_change_points, ensure_2d=False)
-    pred_change_points = check_array(pred_change_points, ensure_2d=False)
+    true_change_points = check_array(
+        true_change_points, ensure_2d=False, ensure_min_samples=0
+    )
+    pred_change_points = check_array(
+        pred_change_points, ensure_2d=False, ensure_min_samples=0
+    )
     return abs(true_change_points.size - pred_change_points.size)
 
 
@@ -94,5 +98,7 @@ def prediction_ratio(
         prediction_ratio
     """
     true_change_points = check_array(true_change_points, ensure_2d=False)
-    pred_change_points = check_array(pred_change_points, ensure_2d=False)
+    pred_change_points = check_array(
+        pred_change_points, ensure_2d=False, ensure_min_samples=0
+    )
     return pred_change_points.size / true_change_points.size
