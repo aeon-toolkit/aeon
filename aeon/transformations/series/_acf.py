@@ -15,14 +15,14 @@ class AutoCorrelationSeriesTransformer(BaseSeriesTransformer):
     The autocorrelation function (ACF) measures how correlated a time series is
     with itself at different lags. The AutocorrelationTransformer returns
     these values as a series for each lag up to the `n_lags` specified. This transformer
-    intentionally uses a simple implementation without use of FFT and makes minimal
-    adjustments to the ACF. It does not adjust for the mean or variance or trend.
+    intentionally uses a simple implementation without use of FFT. For each lag ``k``
+    it returns the Pearson correlation of ``x[:-k]`` and ``x[k:]``, with each segment
+    centred and scaled by its own mean and variance. This differs from the standard
+    estimator (e.g. ``statsmodels.tsa.stattools.acf``), which uses the mean and
+    variance of the whole series.
 
     Parameters
     ----------
-    adjusted : bool, default=False
-        If True, then denominators for autocovariance are n-k, otherwise n.
-
     n_lags : int, default=None
         Number of lags to return autocorrelation for. If None, it sets it to max(1,
         n_timepoints/4).
