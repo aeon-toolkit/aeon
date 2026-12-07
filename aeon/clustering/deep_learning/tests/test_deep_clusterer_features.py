@@ -20,8 +20,8 @@ from aeon.utils.validation._dependencies import _check_soft_dependencies
     reason="Tensorflow soft dependency not found.",
 )
 def test_multi_rec_fcn():
-    """Tests whether multi-rec loss works fine or not."""
-    X = np.random.random((100, 5, 2))
+    """Check that FCN and ResNet record a multi-reconstruction loss."""
+    X = np.random.default_rng(0).random((8, 5, 2))
     clst = AEFCNClusterer(**AEFCNClusterer._get_test_params()[0], loss="multi_rec")
     clst.fit(X)
     assert isinstance(clst.history["loss"][-1], float)
