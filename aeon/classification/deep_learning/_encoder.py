@@ -153,9 +153,9 @@ class EncoderClassifier(DeepClassifier):
 
         _optimizer = optimizer
         if _optimizer is None:
+            # keep the old optimizer behavior
             import tensorflow as tf
 
-            # keep the old optimizer behavior
             _optimizer = tf.keras.optimizers.Adam(learning_rate=0.00001)
 
         super().__init__(

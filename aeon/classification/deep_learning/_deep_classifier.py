@@ -13,6 +13,7 @@ from sklearn.preprocessing import LabelEncoder
 from sklearn.utils import check_random_state
 
 from aeon.classification.base import BaseClassifier
+from aeon.networks.base import BaseDeepLearningNetwork
 
 
 class DeepClassifier(BaseClassifier):
@@ -264,21 +265,18 @@ class DeepClassifier(BaseClassifier):
                 callbacks=callbacks,
             )
 
+            # with save_best_only=True the checkpoint file is not guaranteed to have
+            # been written, fall back to the trained model if it is missing
             model_path = self._get_model_path(file_name)
-
-            try:
-                model = tf.keras.models.load_model(
-                    model_path,
-                    compile=False,
-                )
-
+            if os.path.exists(model_path):
+                model = tf.keras.models.load_model(model_path, compile=False)
                 if not self.save_best_model:
                     os.remove(model_path)
-
-            except FileNotFoundError:
-                # No checkpoint was produced, e.g. if the checkpoint
-                # callback was not able to save the model.
+            else:
                 model = deepcopy(self.training_model_)
+
+            if self.save_last_model:
+                self.save_last_model_to_file(file_path=self.file_path)
 
             self.models_.append(model)
             self.histories_.append(history)
@@ -333,7 +331,7 @@ class DeepClassifier(BaseClassifier):
             return None
 
         if self.ensemble_size == 1:
-            return self.history.history
+            return self.histories_[0].history
 
         return [history.history for history in self.histories_]
 
@@ -347,20 +345,24 @@ class DeepClassifier(BaseClassifier):
             model.save(os.path.join(file_path, file_name + ".keras"))
 
     @classmethod
-    def load_model(cls, model_path, classes):
+    def load_model(
+        self,
+        model_path: str | list[str],
+        classes: np.ndarray,
+        network: BaseDeepLearningNetwork,
+    ):
         """Load a previously trained model or ensemble."""
         import tensorflow as tf
 
         if isinstance(model_path, (str, os.PathLike)):
             model_path = [model_path]
 
-        model = cls()
+        model = self(network)
         model.models_ = [
             tf.keras.models.load_model(path, compile=False) for path in model_path
         ]
 
         model.ensemble_size = len(model.models_)
-        model.model_ = model.models_[0]
         model.classes_ = np.asarray(classes)
         model.n_classes_ = len(model.classes_)
         model.is_fitted = True

@@ -159,6 +159,17 @@ class LITETimeClassifier(DeepClassifier):
             activation=activation,
         )
 
+        callbacks_ = callbacks
+        if callbacks is None:
+            # keep the old callbacks behavior
+            import tensorflow as tf
+
+            callbacks_ = [
+                tf.keras.callbacks.ReduceLROnPlateau(
+                    monitor="loss", factor=0.5, patience=50, min_lr=0.0001
+                ),
+            ]
+
         super().__init__(
             network=network,
             n_epochs=n_epochs,
@@ -167,7 +178,7 @@ class LITETimeClassifier(DeepClassifier):
             optimizer=optimizer,
             metrics=metrics,
             ensemble_size=n_classifiers,
-            callbacks=callbacks,
+            callbacks=callbacks_,
             use_mini_batch_size=use_mini_batch_size,
             file_path=file_path,
             save_best_model=save_best_model,

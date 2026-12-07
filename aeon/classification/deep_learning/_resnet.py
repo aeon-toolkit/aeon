@@ -166,6 +166,24 @@ class ResNetClassifier(DeepClassifier):
             padding=padding,
         )
 
+        _optimizer = optimizer
+        if _optimizer is None:
+            # keep the old optimizer behavior
+            import tensorflow as tf
+
+            _optimizer = tf.keras.optimizers.Adam(learning_rate=0.01)
+
+        callbacks_ = callbacks
+        if callbacks is None:
+            # keep the old callbacks behavior
+            import tensorflow as tf
+
+            callbacks_ = [
+                tf.keras.callbacks.ReduceLROnPlateau(
+                    monitor="loss", factor=0.5, patience=200, min_lr=0.1
+                ),
+            ]
+
         super().__init__(
             network=network,
             n_epochs=n_epochs,
@@ -175,7 +193,7 @@ class ResNetClassifier(DeepClassifier):
             metrics=metrics,
             verbose=verbose,
             random_state=random_state,
-            callbacks=callbacks,
+            callbacks=callbacks_,
             use_mini_batch_size=use_mini_batch_size,
             file_path=file_path,
             save_best_model=save_best_model,
