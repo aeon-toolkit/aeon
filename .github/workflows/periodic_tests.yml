@@ -350,7 +350,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          python -m pytest aeon/testing/tests/ --enablethreading true -k "check_estimator_multithreading"
+          python -m pytest aeon/ --enablethreading true -m multithreading
           status=$?
           echo "exit_code=$status" >> "$GITHUB_OUTPUT"
           exit "$status"
