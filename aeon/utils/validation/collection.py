@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 from numba.typed import List as NumbaList
 
+from aeon.utils.numba.general import AEON_LOW_VARIANCE_THRESHOLD
 from aeon.utils.validation import _is_float_or_int_dtype
 
 __maintainer__ = ["TonyBagnall", "MatthewMiddlehurst"]
@@ -33,6 +34,18 @@ def is_tabular(X):
     -------
     bool
         True if input is 2D, False otherwise.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import pandas as pd
+    >>> from aeon.utils.validation.collection import is_tabular
+    >>> is_tabular(np.zeros(shape=(10, 3)))
+    True
+    >>> is_tabular(pd.DataFrame(np.zeros(shape=(10, 3))))
+    True
+    >>> is_tabular(np.zeros(shape=(10, 3, 20)))
+    False
     """
     return get_type(X, raise_error=False) in ["numpy2D", "pd-wide"]
 
@@ -51,6 +64,18 @@ def is_collection(X, include_2d=False):
     -------
     bool
         True if input is a collection, False otherwise.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import pandas as pd
+    >>> from aeon.utils.validation.collection import is_collection
+    >>> is_collection(np.zeros(shape=(10, 3, 20)))
+    True
+    >>> is_collection(pd.DataFrame(np.zeros(shape=(10, 3))), include_2d=True)
+    True
+    >>> is_collection(pd.DataFrame(np.zeros(shape=(10, 3))))
+    False
     """
     valid = ["numpy3D", "np-list", "df-list", "pd-multiindex"]
     if include_2d:
@@ -77,6 +102,16 @@ def get_n_cases(X):
     ------
     ValueError
         input_type not in COLLECTIONS_DATA_TYPES.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import pandas as pd
+    >>> from aeon.utils.validation.collection import get_n_cases
+    >>> get_n_cases(np.zeros(shape=(10, 3, 20)))
+    10
+    >>> get_n_cases(pd.DataFrame(np.zeros(shape=(10, 3))))
+    10
     """
     t = get_type(X)
     if t == "pd-multiindex":
@@ -103,6 +138,15 @@ def get_n_timepoints(X):
     ------
     ValueError
         Input_type not in COLLECTIONS_DATA_TYPES.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from aeon.utils.validation.collection import get_n_timepoints
+    >>> get_n_timepoints(np.zeros(shape=(10, 3, 20)))
+    20
+    >>> print(get_n_timepoints([np.zeros(shape=(3, 20)), np.zeros(shape=(3, 15))]))
+    None
     """
     t = get_type(X)
     if not is_equal_length(X):
@@ -134,6 +178,17 @@ def get_n_channels(X):
         X is list of 2D numpy arrays or pd.DataFrames but number of channels is not
         consistent.
         Input_type not in COLLECTIONS_DATA_TYPES.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from aeon.utils.validation.collection import get_n_channels
+    >>> get_n_channels(np.zeros(shape=(10, 3, 20)))
+    3
+    >>> get_n_channels(np.zeros(shape=(10, 20)))
+    1
+    >>> get_n_channels([np.zeros(shape=(2, 20)), np.zeros(shape=(2, 15))])
+    2
     """
     t = get_type(X)
     if t == "numpy3D":
@@ -241,7 +296,7 @@ def has_missing(X):
 
 
 def is_univariate(X):
-    """Check if X is multivariate.
+    """Check if X is univariate.
 
     Parameters
     ----------
@@ -258,6 +313,15 @@ def is_univariate(X):
     ValueError
         X is list of 2D numpy arrays or pd.DataFrames but number of channels is not
         consistent.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from aeon.utils.validation.collection import is_univariate
+    >>> is_univariate(np.zeros(shape=(10, 3, 20)))
+    False
+    >>> is_univariate(np.zeros(shape=(10, 20)))
+    True
     """
     return get_n_channels(X) == 1
 
@@ -340,7 +404,9 @@ def get_type(X, raise_error=True):
             )
     elif isinstance(X, pd.DataFrame):  # pd-multiindex or pd-wide
         if _is_pd_multiindex(X):
-            return "pd-multiindex"
+            if not X.index.has_duplicates:
+                return "pd-multiindex"
+            msg = "ERROR pd-multiindex contains duplicate (case, timepoint) rows"
         elif _is_pd_wide(X):
             return "pd-wide"
         else:
@@ -507,7 +573,9 @@ def _is_numpy_list_multivariate(
     raise ValueError("The format of you input is not supported.")
 
 
-def check_collection_variance(X, threshold=1e-7, raise_error=True):
+def check_collection_variance(
+    X, threshold=AEON_LOW_VARIANCE_THRESHOLD, raise_error=True
+):
     """Check a collection has sufficient variation.
 
     Checks series in a collection is constant or per-channel std is greater
@@ -537,6 +605,20 @@ def check_collection_variance(X, threshold=1e-7, raise_error=True):
         If any case has std <= threshold and raise_error=True.
         threshold is negative.
         Input_type not in COLLECTIONS_DATA_TYPES.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from aeon.utils.validation.collection import check_collection_variance
+    >>> rng = np.random.default_rng(0)
+    >>> check_collection_variance(rng.random(size=(10, 3, 20)), threshold=1e-7)
+    True
+    >>> check_collection_variance(np.zeros(shape=(10, 3, 20)))
+    True
+    >>> X = np.ones(shape=(10, 3, 20))
+    >>> X[0, 0, 0] += 1e-9
+    >>> check_collection_variance(X, raise_error=False)
+    False
     """
     if threshold < 0:
         raise ValueError("threshold must be non-negative.")
