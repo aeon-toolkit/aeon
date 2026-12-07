@@ -126,15 +126,11 @@ class TimeSeriesCLARANS(TimeSeriesKMedoids):
             distance_params=distance_params,
         )
 
-    def _fit_one_init(
-        self, X: np.ndarray, max_neighbours: int, rng: RandomState | None = None
-    ):
-        if rng is None:
-            rng = check_random_state(self.random_state)
+    def _fit_one_init(self, X: np.ndarray, max_neighbours: int, rng: RandomState):
         j = 0
         X_indexes = np.arange(X.shape[0], dtype=int)
         if isinstance(self._init, Callable):
-            best_medoids = self._init(X=X)
+            best_medoids = self._init(X=X, random_state=rng)
         else:
             best_medoids = self._init
         best_non_medoids = np.setdiff1d(X_indexes, best_medoids)

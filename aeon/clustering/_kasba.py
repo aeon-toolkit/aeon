@@ -183,7 +183,7 @@ class KASBA(BaseClusterer):
         cluster_centers,
         distances_to_centers,
         labels,
-        rng=None,
+        rng,
     ):
         inertia = np.inf
         prev_inertia = np.inf
@@ -279,7 +279,7 @@ class KASBA(BaseClusterer):
         cluster_centers,
         labels,
         distances_to_centers,
-        rng=None,
+        rng,
     ):
         for j in range(self.n_clusters):
             current_cluster_indices = labels == j

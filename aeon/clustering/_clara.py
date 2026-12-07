@@ -186,7 +186,7 @@ class TimeSeriesCLARA(BaseClusterer):
                 max_iter=self.max_iter,
                 tol=self.tol,
                 verbose=self.verbose,
-                random_state=rng,
+                random_state=None if self.random_state is None else rng,
                 distance_params=self.distance_params,
                 method="pam",
             )

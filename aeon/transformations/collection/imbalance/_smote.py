@@ -161,8 +161,8 @@ class SMOTE(BaseCollectionTransformer):
         nn_data,
         nn_num,
         n_samples,
-        step_size=1.0,
-        rng=None,
+        step_size,
+        rng,
     ):
         """Make artificial samples constructed based on nearest neighbours.
 
@@ -200,8 +200,6 @@ class SMOTE(BaseCollectionTransformer):
         y_new : ndarray
             Target values for synthetic samples of shape (n_samples_new,).
         """
-        if rng is None:
-            rng = check_random_state(self.random_state)
         samples_indices = rng.randint(low=0, high=nn_num.size, size=n_samples)
 
         # np.newaxis for backwards compatibility with random_state

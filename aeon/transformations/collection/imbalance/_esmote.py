@@ -149,12 +149,10 @@ class ESMOTE(BaseCollectionTransformer):
         nn_data,
         nn_num,
         n_samples,
-        step_size=1.0,
-        n_jobs=1,
-        rng=None,
+        step_size,
+        n_jobs,
+        rng,
     ):
-        if rng is None:
-            rng = check_random_state(self.random_state)
         samples_indices = rng.randint(low=0, high=nn_num.size, size=n_samples)
 
         steps = step_size * rng.uniform(low=0, high=1, size=n_samples)[:, np.newaxis]
@@ -183,6 +181,7 @@ class ESMOTE(BaseCollectionTransformer):
         nn_ts,
         distance,
         step,
+        rng,
         window: float | None = None,
         g: float = 0.0,
         epsilon: float | None = None,
@@ -196,7 +195,6 @@ class ESMOTE(BaseCollectionTransformer):
         transformation_precomputed: bool = False,
         transformed_x: np.ndarray | None = None,
         transformed_y: np.ndarray | None = None,
-        rng=None,
     ):
         """
         Generate a single synthetic sample using soft distance.
@@ -207,8 +205,6 @@ class ESMOTE(BaseCollectionTransformer):
         # shape: (c, l) or (l)
         # shape: (c, l) or (l)
         """
-        if rng is None:
-            rng = check_random_state(self.random_state)
         new_ts = curr_ts.copy()
         alignment, _ = _get_alignment_path(
             nn_ts,

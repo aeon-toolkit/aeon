@@ -203,11 +203,11 @@ class ElasticSOM(BaseClusterer):
         super().__init__()
 
     def _fit(self, X, y=None):
+        self._check_params(X)
         rng = check_random_state(self.random_state)
-        self._check_params(X, rng)
 
         if isinstance(self._init, Callable):
-            weights = self._init(X=X)
+            weights = self._init(X=X, random_state=rng)
         else:
             weights = self._init.copy()
 
@@ -259,10 +259,7 @@ class ElasticSOM(BaseClusterer):
 
         return weights
 
-    def _check_params(self, X, rng=None):
-        if rng is None:
-            rng = check_random_state(self.random_state)
-
+    def _check_params(self, X):
         if self.distance_params is None:
             self._distance_params = {}
         else:
@@ -272,7 +269,7 @@ class ElasticSOM(BaseClusterer):
             init=self.init,
             X=X,
             n_clusters=self.n_clusters,
-            random_state=rng,
+            random_state=None,
             distance=self.distance,
             distance_params=self._distance_params,
             n_jobs=1,
