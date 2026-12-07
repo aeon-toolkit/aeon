@@ -29,8 +29,16 @@ def test_save_load_litetim():
             regression_target=True,
         )
 
+        # small networks keep the test fast; two members test loading a list
+        n_regressors = 2
         model = LITETimeRegressor(
-            n_epochs=1, random_state=42, save_best_model=True, file_path=temp_dir
+            n_regressors=n_regressors,
+            kernel_size=4,
+            batch_size=4,
+            n_epochs=1,
+            random_state=42,
+            save_best_model=True,
+            file_path=temp_dir,
         )
         model.fit(X, y)
 
@@ -43,6 +51,7 @@ def test_save_load_litetim():
         loaded_model = LITETimeRegressor.load_model(model_path=model_files)
 
         assert isinstance(loaded_model, LITETimeRegressor)
+        assert loaded_model.n_regressors == n_regressors
 
         preds = loaded_model.predict(X)
         assert isinstance(preds, np.ndarray)
