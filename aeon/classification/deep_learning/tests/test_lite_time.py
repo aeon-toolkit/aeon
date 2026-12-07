@@ -25,7 +25,6 @@ def test_save_load_litetim():
             n_cases=10, n_channels=1, n_timepoints=12, return_y=True
         )
 
-        # small networks keep the test fast; two members test loading a list
         n_classifiers = 2
         model = LITETimeClassifier(
             n_classifiers=n_classifiers,

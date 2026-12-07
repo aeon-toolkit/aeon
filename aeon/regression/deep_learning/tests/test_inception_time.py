@@ -32,7 +32,6 @@ def test_save_load_inceptiontime():
             regression_target=True,
         )
 
-        # small networks keep the test fast; two members test loading a list
         n_regressors = 2
         model = InceptionTimeRegressor(
             n_regressors=n_regressors,
