@@ -62,7 +62,7 @@ def mean(X: np.ndarray) -> float:
     >>> X = np.array([1, 2, 2, 3, 3, 3, 4, 4, 4, 4])
     >>> m = mean(X)
     """
-    s = 0
+    s = np.float64(0)
     for i in range(X.shape[0]):
         s += X[i]
     return s / X.shape[0]
@@ -238,13 +238,7 @@ def quantile(X: np.ndarray, q: float) -> float:
     if q < 0 or q > 1:
         raise ValueError("q must be between 0 and 1")
 
-    idx = int(X.shape[0] * q)
-    if X.shape[0] % 2 == 1:
-        s = np.partition(X, idx)
-        return s[idx]
-    else:
-        s = np.partition(X, [idx - 1, idx])
-        return 0.5 * (s[idx - 1] + s[idx])
+    return np.quantile(X, q)
 
 
 @njit(fastmath=True, cache=True)
