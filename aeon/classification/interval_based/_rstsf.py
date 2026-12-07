@@ -122,16 +122,14 @@ class RSTSF(BaseClassifier):
         self.transformers_ = []
         transform_data_lengths = []
         rng = check_random_state(self.random_state)
-        for i, t in enumerate(transforms):
-            # each series after the first gets its own seed, so that its intervals
-            # are not drawn from the same random stream as the first series
+        for t in transforms:
+            # each series gets its own seed, so that no two series draw their
+            # intervals from the same random stream
             si = SupervisedIntervals(
                 n_intervals=self.n_intervals,
                 min_interval_length=self.min_interval_length,
                 n_jobs=self._n_jobs,
-                random_state=(
-                    self.random_state if i == 0 else rng.randint(np.iinfo(np.int32).max)
-                ),
+                random_state=rng.randint(np.iinfo(np.int32).max),
                 randomised_split_point=True,
             )
             features = si.fit_transform(t, y)
@@ -144,7 +142,7 @@ class RSTSF(BaseClassifier):
             criterion="entropy",
             max_features="sqrt",
             n_jobs=self._n_jobs,
-            random_state=self.random_state,
+            random_state=rng.randint(np.iinfo(np.int32).max),
         )
         # equivalent to passing class_weight="balanced" to the classifier, which
         # scikit-learn 1.9 mishandles for string class labels that parse as

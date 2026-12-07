@@ -35,11 +35,11 @@ def test_rstsf_string_class_labels():
     reason="skip test if required soft dependency statsmodels not available",
 )
 def test_rstsf_series_get_different_seeds():
-    """Each representation samples its intervals from its own random stream."""
+    """Each representation and the ensemble get their own random seed."""
     X, y = EQUAL_LENGTH_UNIVARIATE_CLASSIFICATION["numpy3D"]["train"]
 
     clf = RSTSF(n_estimators=10, n_intervals=2, random_state=0)
     clf.fit(X, y)
 
-    seeds = [t.random_state for t in clf.transformers_]
+    seeds = [t.random_state for t in clf.transformers_] + [clf.clf_.random_state]
     assert len(set(seeds)) == len(seeds)
