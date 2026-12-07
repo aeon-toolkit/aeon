@@ -112,3 +112,11 @@ def test_aedrnnnetwork_exceptions():
 
     with pytest.raises(ValueError):
         aedrnn.build_network((150, 5))
+
+
+def test_default_values():
+    """Test whether AEDRNNNetwork initializes correctly with default values."""
+    aedrnn = AEDRNNNetwork()
+    encoder, decoder = aedrnn.build_network((150, 5))
+    assert aedrnn._dilation_rate_encoder == [1, 2, 4]
+    assert aedrnn._dilation_rate_decoder == [1]

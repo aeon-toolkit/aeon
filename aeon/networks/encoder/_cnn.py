@@ -105,7 +105,7 @@ class TimeCNNNetwork(BaseDeepLearningNetwork):
             n, self.strides, "strides", default=1
         )
         self._strides_pooling = BaseDeepLearningNetwork._check_layer_param(
-            n, self.strides_pooling, "strides for pooling", self.avg_pool_size
+            n, self.strides_pooling, "strides for pooling", self._avg_pool_size
         )
         self._dilation_rate = BaseDeepLearningNetwork._check_layer_param(
             n, self.dilation_rate, "dilations", default=1
@@ -152,7 +152,8 @@ class TimeCNNNetwork(BaseDeepLearningNetwork):
 
         Returns
         -------
-        model : a keras Model.
+        input_layer : a keras layer
+        output_layer : a keras layer
         """
         import tensorflow as tf
 

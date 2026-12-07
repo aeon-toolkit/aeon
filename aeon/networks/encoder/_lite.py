@@ -107,6 +107,27 @@ class LITENetwork(BaseDeepLearningNetwork):
 
         return x
 
+    def build_network(self, input_shape, **kwargs):
+        """Construct a network and return its input and output layers.
+
+        Parameters
+        ----------
+        input_shape : tuple of shape = (n_timepoints (m), n_channels (d))
+            The shape of the data fed into the input layer
+
+        Returns
+        -------
+        input_layer : a keras layer
+        output_layer : a keras layer
+        """
+        import tensorflow as tf
+
+        input_layer = tf.keras.layers.Input(input_shape)
+        x = self.build_base_graph(input_layer)
+        gap_layer = tf.keras.layers.GlobalAveragePooling1D()(x)
+
+        return input_layer, gap_layer
+
     def hybrid_layer(self, input_tensor, input_channels, kernel_sizes=None):
         """Construct the hybrid layer to compute features of custom filters.
 

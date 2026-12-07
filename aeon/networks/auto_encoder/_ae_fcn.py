@@ -111,10 +111,6 @@ class AEFCNNetwork(BaseDeepLearningNetwork):
             n, self.use_bias, "use bias", default=True
         )
 
-    def build_base_graph(self, x):
-        self._check_params()
-        return x
-
     def build_network(self, input_shape, **kwargs):
         """Construct a network and return its input and output layers.
 
@@ -130,9 +126,10 @@ class AEFCNNetwork(BaseDeepLearningNetwork):
         """
         import tensorflow as tf
 
+        self._check_params()
+
         input_layer_encoder = tf.keras.layers.Input(input_shape)
         x = input_layer_encoder
-        x = self.build_base_graph(x)
 
         for i in range(self.n_layers):
             conv = tf.keras.layers.Conv1D(

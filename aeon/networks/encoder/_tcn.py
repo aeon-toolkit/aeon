@@ -100,9 +100,8 @@ class TCNNetwork(BaseDeepLearningNetwork):
 
         Returns
         -------
-        tuple
-            A tuple containing (input_layer, output_tensor) representing
-            the complete network architecture.
+        input_layer : a keras layer
+        output_layer : a keras layer
 
         Notes
         -----

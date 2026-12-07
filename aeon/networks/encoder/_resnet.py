@@ -97,25 +97,25 @@ class ResNetNetwork(BaseDeepLearningNetwork):
         res = "number of residual blocks"
         conv = "number of convolution layers per residual block"
         self._n_filters = BaseDeepLearningNetwork._check_layer_param(
-            n_res, self.n_filters, "filters", default=[64, 128, 128], same_as=res
+            n_res, self.n_filters, "filters", default=[64, 128, 128], depth_str=res
         )
         self._kernel_size = BaseDeepLearningNetwork._check_layer_param(
-            n_conv, self.kernel_size, "kernels", default=[8, 5, 3], same_as=conv
+            n_conv, self.kernel_size, "kernels", default=[8, 5, 3], depth_str=conv
         )
         self._strides = BaseDeepLearningNetwork._check_layer_param(
-            n_conv, self.strides, "strides", default=1, same_as=conv
+            n_conv, self.strides, "strides", default=1, depth_str=conv
         )
         self._dilation_rate = BaseDeepLearningNetwork._check_layer_param(
-            n_conv, self.dilation_rate, "dilations", default=1, same_as=conv
+            n_conv, self.dilation_rate, "dilations", default=1, depth_str=conv
         )
         self._padding = BaseDeepLearningNetwork._check_layer_param(
-            n_conv, self.padding, "paddings", default="same", same_as=conv
+            n_conv, self.padding, "paddings", default="same", depth_str=conv
         )
         self._activation = BaseDeepLearningNetwork._check_layer_param(
-            n_conv, self.activation, "activations", allow_none=True, same_as=conv
+            n_conv, self.activation, "activations", allow_none=True, depth_str=conv
         )
         self._use_bias = BaseDeepLearningNetwork._check_layer_param(
-            n_conv, self.use_bias, "biases", default=True, same_as=conv
+            n_conv, self.use_bias, "biases", default=True, depth_str=conv
         )
 
     def build_base_graph(self, x):
@@ -145,6 +145,27 @@ class ResNetNetwork(BaseDeepLearningNetwork):
 
                 x = conv
         return x
+
+    def build_network(self, input_shape, **kwargs):
+        """Construct a network and return its input and output layers.
+
+        Parameters
+        ----------
+        input_shape : tuple of shape = (n_timepoints (m), n_channels (d))
+            The shape of the data fed into the input layer
+
+        Returns
+        -------
+        input_layer : a keras layer
+        output_layer : a keras layer
+        """
+        import tensorflow as tf
+
+        input_layer = tf.keras.layers.Input(input_shape)
+        x = self.build_base_graph(input_layer)
+        gap_layer = tf.keras.layers.GlobalAveragePooling1D()(x)
+
+        return input_layer, gap_layer
 
     def _shortcut_layer(
         self, input_tensor, output_tensor, padding="same", use_bias=True

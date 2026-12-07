@@ -77,11 +77,10 @@ class RecurrentNetwork(BaseDeepLearningNetwork):
         super().__init__()
 
     def _check_params(self):
-        if self.rnn_type not in ["lstm", "gru", "simple"]:
-            raise ValueError(
-                f"Unknown RNN type: {self.rnn_type}. Should be 'lstm', 'gru' 'simple'"
-            )
-
+        RNN_TYPES = ["lstm", "gru", "simple"]
+        BaseDeepLearningNetwork._check_enum_param(
+            None, self.rnn_type, "rnn_type", RNN_TYPES, default="simple"
+        )
         self._n_units = BaseDeepLearningNetwork._check_layer_param(
             self.n_layers, self.n_units, "units", default=64
         )

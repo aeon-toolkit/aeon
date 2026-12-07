@@ -70,10 +70,6 @@ class AEAttentionBiGRUNetwork(BaseDeepLearningNetwork):
             nb_d, self.activation_decoder, "activation_decoder", allow_none=True
         )
 
-    def build_base_graph(self, x):
-        self._check_params()
-        return x
-
     def build_network(self, input_shape, **kwargs):
         """Construct a network and return its input and output layers.
 
@@ -92,9 +88,10 @@ class AEAttentionBiGRUNetwork(BaseDeepLearningNetwork):
         """
         import tensorflow as tf
 
+        self._check_params()
+
         input_layer = tf.keras.layers.Input(input_shape)
         x = input_layer
-        x = self.build_base_graph(x)
 
         if self.latent_space_dim is None:
             if "num_input_samples" in kwargs.keys():

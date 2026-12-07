@@ -142,34 +142,34 @@ class InceptionNetwork(BaseDeepLearningNetwork):
         n_conv = self.n_conv_per_layer
         use_max_pool = self.use_max_pooling
         self._n_filters = BaseDeepLearningNetwork._check_layer_param(
-            n, self.n_filters, "filters", default=32, same_as="depth"
+            n, self.n_filters, "filters", default=32, depth_str="depth"
         )
         self._n_conv_per_layer = BaseDeepLearningNetwork._check_layer_param(
-            n, n_conv, "conv per layers", default=3, same_as="depth"
+            n, n_conv, "conv per layers", default=3, depth_str="depth"
         )
         self._kernel_size = BaseDeepLearningNetwork._check_layer_param(
-            n, self.kernel_size, "kernels", default=40, same_as="depth"
+            n, self.kernel_size, "kernels", default=40, depth_str="depth"
         )
         self._use_max_pooling = BaseDeepLearningNetwork._check_layer_param(
-            n, use_max_pool, "use max pooling", default=True, same_as="depth"
+            n, use_max_pool, "use max pooling", default=True, depth_str="depth"
         )
         self._max_pool_size = BaseDeepLearningNetwork._check_layer_param(
-            n, self.max_pool_size, "max pooling", default=3, same_as="depth"
+            n, self.max_pool_size, "max pooling", default=3, depth_str="depth"
         )
         self._strides = BaseDeepLearningNetwork._check_layer_param(
-            n, self.strides, "strides", default=1, same_as="depth"
+            n, self.strides, "strides", default=1, depth_str="depth"
         )
         self._dilation_rate = BaseDeepLearningNetwork._check_layer_param(
-            n, self.dilation_rate, "dilations", default=1, same_as="depth"
+            n, self.dilation_rate, "dilations", default=1, depth_str="depth"
         )
         self._padding = BaseDeepLearningNetwork._check_layer_param(
-            n, self.padding, "paddings", default="same", same_as="depth"
+            n, self.padding, "paddings", default="same", depth_str="depth"
         )
         self._activation = BaseDeepLearningNetwork._check_layer_param(
-            n, self.activation, "activations", allow_none=True, same_as="depth"
+            n, self.activation, "activations", allow_none=True, depth_str="depth"
         )
         self._use_bias = BaseDeepLearningNetwork._check_layer_param(
-            n, self.use_bias, "biases", default=False, same_as="depth"
+            n, self.use_bias, "biases", default=False, depth_str="depth"
         )
 
     def build_base_graph(self, x):
@@ -204,6 +204,27 @@ class InceptionNetwork(BaseDeepLearningNetwork):
                 input_res = x
 
         return x
+
+    def build_network(self, input_shape, **kwargs):
+        """Construct a network and return its input and output layers.
+
+        Parameters
+        ----------
+        input_shape : tuple of shape = (n_timepoints (m), n_channels (d))
+            The shape of the data fed into the input layer
+
+        Returns
+        -------
+        input_layer : a keras layer
+        output_layer : a keras layer
+        """
+        import tensorflow as tf
+
+        input_layer = tf.keras.layers.Input(input_shape)
+        x = self.build_base_graph(input_layer)
+        gap_layer = tf.keras.layers.GlobalAveragePooling1D()(x)
+
+        return input_layer, gap_layer
 
     def hybrid_layer(self, input_tensor, input_channels, kernel_sizes=None):
         """Construct the hybrid layer to compute features of custom filters.

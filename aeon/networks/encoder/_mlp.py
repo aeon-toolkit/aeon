@@ -54,7 +54,7 @@ class MLPNetwork(BaseDeepLearningNetwork):
         activation: str | list[str] = "relu",
         dropout_rate: float | list[float] = None,
         dropout_last: float = 0.3,
-        use_bias: bool = True,
+        use_bias: bool | list[bool] = True,
     ):
         self.n_layers = n_layers
         self.n_units = n_units
@@ -95,7 +95,7 @@ class MLPNetwork(BaseDeepLearningNetwork):
             x = tf.keras.layers.Dense(
                 self._n_units[idx],
                 activation=self._activation[idx],
-                use_bias=self.use_bias,
+                use_bias=self._use_bias[idx],
             )(x)
 
         return x

@@ -47,15 +47,16 @@ class BaseDeepLearningNetwork(ABC):
         depth : int | None
             The depth of the network (generally self.n_layers).
             If None, depth is not checked and the parameter is not converted.
-        param : list | int | float | str
+        param : list | tuple | int | float | str | None
             The parameter to check. Can be a list or a single value of any type.
         param_name : str
             The name of the parameter to check (used for error messages).
-        default : list | int | float | str,
+        default : list | int | float | str | None = None,
             The default value to use if the parameter is None.
+            if None, default value is None, but `allow_none` must be set to True.
         allow_none: bool = False
             Whether to accept None as a valid value.
-        depth_str: str = None
+        depth_str: str | None = None
             The label to use to indicate "the depth" in error messages.
             eg. "number of layers" or "number of blocks".
         """
@@ -65,20 +66,30 @@ class BaseDeepLearningNetwork(ABC):
             raise ValueError(
                 f"Add default value for parameter {param_name} or set allow_none=True."
             )
+        if (default is not None) and (allow_none):
+            raise ValueError("Default value can only be used when allow_none=True.")
         elif param is None:
             param = default
+            param_name = f"default {param_name}"
+
+        if isinstance(param, list):
+            param_lst = param.copy()
+        elif isinstance(param, tuple):
+            param_lst = list(param)
+        else:
+            if depth is None:
+                return param
+            return [param] * depth
 
         if depth is None:
-            return param
-        elif isinstance(param, list):
-            if len(param) != depth:
-                raise ValueError(
-                    f"Number of {param_name} ({len(param)}) should be"
-                    f" the same as {depth_str} ({depth})."
-                )
-            return param
-        else:
-            return [param] * depth
+            return param_lst
+
+        if len(param_lst) != depth:
+            raise ValueError(
+                f"Number of {param_name} ({len(param_lst)}) should be"
+                f" the same as {depth_str} ({depth})."
+            )
+        return param_lst
 
     @staticmethod
     def _check_enum_param(
@@ -102,6 +113,8 @@ class BaseDeepLearningNetwork(ABC):
             The parameter to check. Can be a list or a single value of any type.
         param_name : str
             The name of the parameter to check (used for error messages).
+        valid_values : list | tuple
+            The list of valid values for the parameter.
         default : list | int | float | str,
             The default value to use if the parameter is None.
         allow_none: bool = False
@@ -110,24 +123,27 @@ class BaseDeepLearningNetwork(ABC):
             The label to use to indicate "the depth" in error messages.
             eg. "number of layers" or "number of blocks".
         """
+        valid_values_ = valid_values
+        if allow_none and param is None:
+            valid_values_ = list(valid_values) + [None]
+
         param = BaseDeepLearningNetwork._check_layer_param(
             depth, param, param_name, default, allow_none, depth_str
         )
 
         p_ = param if isinstance(param, list) else [param]
         for p in p_:
-            if p not in valid_values:
+            if p not in valid_values_:
                 raise ValueError(
-                    f"Invalid {param_name}: {p}. Allowed values are {valid_values}."
+                    f"Invalid {param_name}: '{p}'. Allowed values are {valid_values}."
                 )
         return param
 
     @abstractmethod
     def _check_params(self):
         """Check and convert parameters to lists of length n_layers before building."""
-        ...
+        pass
 
-    @abstractmethod
     def build_base_graph(self, x):
         """Construct the network graph without input and output layers.
 
@@ -145,8 +161,11 @@ class BaseDeepLearningNetwork(ABC):
             The last layer of the network, generally used as
             input for the final output layer of the network.
         """
-        ...
+        raise NotImplementedError(
+            "build_base_graph must be implemented in the child class."
+        )
 
+    @abstractmethod
     def build_network(self, input_shape, **kwargs):
         """
         Construct a network and return its input and output layers.
@@ -162,10 +181,4 @@ class BaseDeepLearningNetwork(ABC):
         input_layer : a keras layer
         output_layer : a keras layer
         """
-        import tensorflow as tf
-
-        input_layer = tf.keras.layers.Input(input_shape)
-        x = self.build_base_graph(input_layer)
-        gap_layer = tf.keras.layers.GlobalAveragePooling1D()(x)
-
-        return input_layer, gap_layer
+        ...

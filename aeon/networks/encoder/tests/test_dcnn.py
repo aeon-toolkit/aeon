@@ -50,3 +50,10 @@ def test_dcnnnetwork_activations(activation):
     )
     model = dcnnnet.build_network((150, 5))
     assert model is not None
+
+
+def test_default_values():
+    """Test whether DCNNNetwork initializes correctly with default values."""
+    dc = DCNNNetwork()
+    _, _ = dc.build_network((150, 5))
+    assert dc._dilation_rate == [2, 4, 8, 16]

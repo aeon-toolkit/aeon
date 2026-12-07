@@ -97,7 +97,7 @@ class NBeatsNetwork(BaseDeepLearningNetwork):
             None, self.stacks, "stacks", valid, default
         )
 
-        if input_shape[-1] > 1:
+        if len(input_shape) == 2 and input_shape[-1] > 1:
             raise ValueError("NBeats only supports univariate series .")
         self._lookback_period = input_shape[0]
 
@@ -105,8 +105,6 @@ class NBeatsNetwork(BaseDeepLearningNetwork):
         import tensorflow as tf
 
         self._check_params(x.shape[1:])
-
-        x = tf.keras.layers.Reshape((self._lookback_period,))(x)
 
         outputs = []
         for stack_type in self._stacks:
@@ -126,11 +124,7 @@ class NBeatsNetwork(BaseDeepLearningNetwork):
 
         return tf.keras.layers.Add()(outputs)
 
-    def build_network(
-        self,
-        input_shape,
-        **kwargs,
-    ):
+    def build_network(self, input_shape, **kwargs):
         """
         Build the N-BEATS network.
 
@@ -143,12 +137,13 @@ class NBeatsNetwork(BaseDeepLearningNetwork):
 
         Returns
         -------
-        tuple
-            (input_layer, output_layer) representing the network.
+        input_layer : a keras layer
+        output_layer : a keras layer
         """
         import tensorflow as tf
 
-        input_layer = tf.keras.layers.Input(shape=input_shape)
+        self._check_params(input_shape)
+        input_layer = tf.keras.layers.Input(shape=(self._lookback_period,))
         x = self.build_base_graph(input_layer)
 
         return input_layer, x

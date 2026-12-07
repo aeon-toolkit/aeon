@@ -67,12 +67,12 @@ class DCNNNetwork(BaseDeepLearningNetwork):
 
     def _check_params(self):
         default_n_filters = [32 * (i + 1) for i in range(self.n_layers)]
-        default_dilation_rate = [2**i for i in range(self.n_layers)]
+        default_dilation_rate = [2**i for i in range(1, self.n_layers + 1)]
         self._kernel_size = BaseDeepLearningNetwork._check_layer_param(
             self.n_layers, self.kernel_size, "kernels", default=3
         )
         self._activation = BaseDeepLearningNetwork._check_layer_param(
-            self.n_layers, self.activation, "activations", allow_none=True
+            self.n_layers, self.activation, "activations", default="relu"
         )
         self._n_filters = BaseDeepLearningNetwork._check_layer_param(
             self.n_layers, self.n_filters, "filters", default_n_filters
@@ -109,7 +109,8 @@ class DCNNNetwork(BaseDeepLearningNetwork):
 
         Returns
         -------
-        model : a keras Model.
+        input_layer : a keras layer
+        output_layer : a keras layer
         """
         import tensorflow as tf
 

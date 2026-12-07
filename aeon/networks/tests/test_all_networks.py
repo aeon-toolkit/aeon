@@ -150,3 +150,38 @@ def test_all_networks_params(network):
     if params:
         my_network = network(**params)
         my_network.build_network(input_shape=input_shape)
+
+
+@pytest.mark.parametrize("network", network_classes)
+def test_all_networks_build_base_graph(network):
+    """Test the build_base_graph method of all networks."""
+    can_run, reason = _check_network(network)
+    if not can_run:
+        pytest.skip(reason)
+
+    import tensorflow as tf
+
+    my_network = network()
+    input_shape = (100, 2)
+    input_layer = tf.keras.layers.Input(input_shape)
+
+    # # todo does not fit the structure?
+    if network.__name__ == "NBeatsNetwork":
+        input_shape = (100, 1)  # only works with univariate data
+        input_layer = tf.keras.layers.Input((input_shape[0],))
+
+    # if build base graph is not implemented, skip the test
+    try:
+        output_layer = my_network.build_base_graph(input_layer)
+    except NotImplementedError:
+        pytest.skip(f"Skipping {network.__name__} build_base_graph not implemented.")
+
+    assert input_layer is not None
+    assert output_layer is not None
+    assert tf.keras.backend.is_keras_tensor(input_layer)
+    assert tf.keras.backend.is_keras_tensor(output_layer)
+    # check build base graph did not just return the input layer
+    are_equal = (input_layer.shape == output_layer.shape) and bool(
+        tf.reduce_all(tf.equal(input_layer, output_layer))
+    )
+    assert not are_equal

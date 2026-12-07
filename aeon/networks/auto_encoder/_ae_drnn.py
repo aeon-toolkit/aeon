@@ -67,7 +67,7 @@ class AEDRNNNetwork(BaseDeepLearningNetwork):
         n_layers_encoder=3,
         n_layers_decoder=1,
         dilation_rate_encoder=None,
-        dilation_rate_decoder=1,
+        dilation_rate_decoder=None,
         activation_encoder="relu",
         activation_decoder="relu",
         n_units_encoder=None,
@@ -87,48 +87,33 @@ class AEDRNNNetwork(BaseDeepLearningNetwork):
         self.n_units_decoder = n_units_decoder
 
     def _check_params(self):
+        param_name = "dilation rates for encoder"
+        default = [2**l for l in range(self.n_layers_encoder)]
         self._dilation_rate_encoder = BaseDeepLearningNetwork._check_layer_param(
-            depth=self.n_layers_encoder,
-            param=self.dilation_rate_encoder,
-            param_name="dilation rates for encoder",
-            default=[2**l for l in range(1, self.n_layers_encoder + 1)],
+            self.n_layers_encoder, self.dilation_rate_encoder, param_name, default
         )
+        param_name = "dilation rates for decoder"
         self._dilation_rate_decoder = BaseDeepLearningNetwork._check_layer_param(
-            depth=self.n_layers_decoder,
-            param=self.dilation_rate_decoder,
-            param_name="dilation rates for decoder",
-            default=1,
+            self.n_layers_decoder, self.dilation_rate_decoder, param_name, default=1
         )
+        param_name = "activation for encoder"
         self._activation_encoder = BaseDeepLearningNetwork._check_layer_param(
-            depth=self.n_layers_encoder,
-            param=self.activation_encoder,
-            param_name="activation for encoder",
-            allow_none=True,
+            self.n_layers_encoder, self.activation_encoder, param_name, default="relu"
         )
+        param_name = "activation for decoder"
         self._activation_decoder = BaseDeepLearningNetwork._check_layer_param(
-            depth=self.n_layers_decoder,
-            param=self.activation_decoder,
-            param_name="activation for decoder",
-            allow_none=True,
+            self.n_layers_decoder, self.activation_decoder, param_name, default="relu"
         )
+        param_name = "units for encoder"
+        default = [100] + [50 for _ in range(self.n_layers_encoder - 1)]
         self._n_units_encoder = BaseDeepLearningNetwork._check_layer_param(
-            depth=self.n_layers_encoder,
-            param=self.n_units_encoder,
-            param_name="units for encoder",
-            default=[100] + [50 for _ in range(self.n_layers_encoder - 1)],
+            self.n_layers_encoder, self.n_units_encoder, param_name, default
         )
+        param_name = "units for decoder"
+        default = [sum(self._n_units_encoder) * 2 for _ in range(self.n_layers_decoder)]
         self._n_units_decoder = BaseDeepLearningNetwork._check_layer_param(
-            depth=self.n_layers_decoder,
-            param=self.n_units_decoder,
-            param_name="units for decoder",
-            default=[
-                sum(self._n_units_encoder) * 2 for _ in range(self.n_layers_decoder)
-            ],
+            self.n_layers_decoder, self.n_units_decoder, param_name, default
         )
-
-    def build_base_graph(self, x):
-        self._check_params()
-        return x
 
     def build_network(self, input_shape, **kwargs):
         """Build the encoder and decoder networks.
@@ -142,16 +127,15 @@ class AEDRNNNetwork(BaseDeepLearningNetwork):
 
         Returns
         -------
-        encoder : tf.keras.Model
-           The encoder model.
-        decoder : tf.keras.Model
-           The decoder model.
+        encoder : a keras Model.
+        decoder : a keras Model.
         """
         import tensorflow as tf
 
+        self._check_params()
+
         encoder_input_layer = tf.keras.layers.Input(input_shape)
         x = encoder_input_layer
-        x = self.build_base_graph(x)
 
         _finals = []
 

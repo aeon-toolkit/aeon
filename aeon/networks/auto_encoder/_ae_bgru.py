@@ -33,7 +33,7 @@ class AEBiGRUNetwork(BaseDeepLearningNetwork):
         self,
         latent_space_dim=128,
         n_layers=None,
-        n_units=50,
+        n_units=None,
         activation="relu",
         temporal_latent_space=False,
     ):
@@ -48,6 +48,9 @@ class AEBiGRUNetwork(BaseDeepLearningNetwork):
     def _check_params(self):
         self._n_layers = self.n_layers
         if self._n_layers is None:
+            if self.n_units is not None:
+                raise ValueError("""Cannot pass number of units without specifying
+                            number of layers.""")
             self._n_layers = 2
 
         self._n_units = BaseDeepLearningNetwork._check_layer_param(
@@ -59,10 +62,6 @@ class AEBiGRUNetwork(BaseDeepLearningNetwork):
 
         # last layer unit always equals to half of the latent space dimension
         self._n_units[-1] = self.latent_space_dim // 2
-
-    def build_base_graph(self, x):
-        self._check_params()
-        return x
 
     def build_network(self, input_shape, **kwargs):
         """Construct a network and return its input and output layers.
@@ -79,9 +78,10 @@ class AEBiGRUNetwork(BaseDeepLearningNetwork):
         """
         import tensorflow as tf
 
+        self._check_params()
+
         encoder_inputs = tf.keras.layers.Input(shape=input_shape, name="encoder_input")
         x = encoder_inputs
-        x = self.build_base_graph(x)
 
         for i in range(self._n_layers):
             return_sequences = i < self._n_layers - 1

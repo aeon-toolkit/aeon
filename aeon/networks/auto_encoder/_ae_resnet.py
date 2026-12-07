@@ -107,30 +107,26 @@ class AEResNetNetwork(BaseDeepLearningNetwork):
         res = "number of residual blocks"
         conv = "number of convolution layers per residual block"
         self._n_filters = BaseDeepLearningNetwork._check_layer_param(
-            n_res, self.n_filters, "filters", default=[64, 128, 128], same_as=res
+            n_res, self.n_filters, "filters", default=[64, 128, 128], depth_str=res
         )
         self._kernel_size = BaseDeepLearningNetwork._check_layer_param(
-            n_conv, self.kernel_size, "kernels", default=[8, 5, 3], same_as=conv
+            n_conv, self.kernel_size, "kernels", default=[8, 5, 3], depth_str=conv
         )
         self._strides = BaseDeepLearningNetwork._check_layer_param(
-            n_conv, self.strides, "strides", default=1, same_as=conv
+            n_conv, self.strides, "strides", default=1, depth_str=conv
         )
         self._dilation_rate = BaseDeepLearningNetwork._check_layer_param(
-            n_conv, self.dilation_rate, "dilations", default=1, same_as=conv
+            n_conv, self.dilation_rate, "dilations", default=1, depth_str=conv
         )
         self._padding = BaseDeepLearningNetwork._check_layer_param(
-            n_conv, self.padding, "paddings", default="same", same_as=conv
+            n_conv, self.padding, "paddings", default="same", depth_str=conv
         )
         self._activation = BaseDeepLearningNetwork._check_layer_param(
-            n_conv, self.activation, "activations", allow_none=True, same_as=conv
+            n_conv, self.activation, "activations", allow_none=True, depth_str=conv
         )
         self._use_bias = BaseDeepLearningNetwork._check_layer_param(
-            n_conv, self.use_bias, "biases", default=True, same_as=conv
+            n_conv, self.use_bias, "biases", default=True, depth_str=conv
         )
-
-    def build_base_graph(self, x):
-        self._check_params()
-        return x
 
     def build_network(self, input_shape, **kwargs):
         """
@@ -143,16 +139,15 @@ class AEResNetNetwork(BaseDeepLearningNetwork):
 
         Returns
         -------
-        input_layer : keras.layers.Input
-            The input layer of the network.
-        output_layer : keras.layers.Layer
-            The output layer of the network.
+        encoder : a keras Model.
+        decoder : a keras Model.
         """
         import tensorflow as tf
 
+        self._check_params()
+
         input_layer_encoder = tf.keras.layers.Input(input_shape)
         x = input_layer_encoder
-        x = self.build_base_graph(x)
 
         for d in range(self.n_residual_blocks):
             input_block_tensor = x

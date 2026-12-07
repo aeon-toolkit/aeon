@@ -89,7 +89,7 @@ class AEDCNNNetwork(BaseDeepLearningNetwork):
             self.n_layers, self.kernel_size, "kernel size", default=3
         )
         self._activation_encoder = BaseDeepLearningNetwork._check_layer_param(
-            self.n_layers, self.activation, "activations", allow_none=True
+            self.n_layers, self.activation, "activations", default="relu"
         )
         self._n_filters_encoder = BaseDeepLearningNetwork._check_layer_param(
             self.n_layers, self.n_filters, "filters", default_n_filters
@@ -104,10 +104,6 @@ class AEDCNNNetwork(BaseDeepLearningNetwork):
             self.n_layers, self.padding_decoder, "padding for decoder", default="same"
         )
 
-    def build_base_graph(self, x):
-        self._check_params()
-        return x
-
     def build_network(self, input_shape):
         """Construct a network and return its input and output layers.
 
@@ -118,13 +114,15 @@ class AEDCNNNetwork(BaseDeepLearningNetwork):
 
         Returns
         -------
-        model : a keras Model.
+        encoder : a keras Model.
+        decoder : a keras Model.
         """
         import tensorflow as tf
 
+        self._check_params()
+
         input_layer = tf.keras.layers.Input(input_shape)
         x = input_layer
-        x = self.build_base_graph(x)
 
         if self.dilation_rate == 1 or np.all(np.array(self._dilation_rate) == 1):
             warnings.warn(
