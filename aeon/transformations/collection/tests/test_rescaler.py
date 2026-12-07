@@ -103,6 +103,13 @@ def test_global_z_norm(X, reduced_axis):
     assert np.allclose(X_, X_inv)
 
 
+def test_global_z_norm_zero_std():
+    """Test GlobalNormalizer raises ValueError when std is zero."""
+    normaliser = GlobalNormalizer(0, 0)
+    with pytest.raises(ValueError, match="std value cannot be zero."):
+        normaliser.fit_transform(np.arange(10).reshape(2, 5))
+
+
 @pytest.mark.parametrize("X, reduced_axis", GLOBAL_SCALER_TESTS)
 def test_global_centering(X, reduced_axis):
     """Test GlobalCenterer on regular array layouts."""

@@ -262,6 +262,9 @@ class GlobalNormalizer(CollectionInverseTransformerMixin, BaseCollectionTransfor
         y : None
             Ignored.
         """
+        if self.std == 0:
+            raise ValueError("std value cannot be zero.")
+
         if isinstance(X, list):
             X = np.concatenate(X, axis=1)
             ax = 1
@@ -319,8 +322,6 @@ class GlobalNormalizer(CollectionInverseTransformerMixin, BaseCollectionTransfor
         elif X.ndim == 3:
             m = self.mean_.reshape((1, -1, 1))
             s = self.std_.reshape((1, -1, 1))
-        if self.std == 0:
-            return (X - self.mean) * s + m
         return (X - self.mean) / self.std * s + m
 
 
