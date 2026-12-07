@@ -253,8 +253,7 @@ def test_arsenal_zero_weight_sum_uses_equal_weights(rocket_transform):
         rocket_transform=rocket_transform,
         random_state=0,
     )
-    with pytest.warns(UserWarning, match="weights are all 0"):
-        clf.fit(X, y)
+    clf.fit(X, y)
     assert clf.weights_ == [1.0, 1.0]
 
     probas = clf.predict_proba(X)
@@ -426,8 +425,7 @@ def test_arsenal_one_training_case_per_class():
     """Members are weighted equally if every LOO CV accuracy is 0."""
     X, y = make_example_3d_numpy(n_cases=6, n_timepoints=30, n_labels=6, random_state=0)
     arsenal = Arsenal(n_kernels=50, n_estimators=3, random_state=0)
-    with pytest.warns(UserWarning, match="weights are all 0"):
-        arsenal.fit(X, y)
+    arsenal.fit(X, y)
 
     assert arsenal.weights_ == [1.0, 1.0, 1.0]
     probas = arsenal.predict_proba(X)
@@ -436,6 +434,5 @@ def test_arsenal_one_training_case_per_class():
     assert not np.allclose(probas, 1 / 6)
     np.testing.assert_array_equal(arsenal.predict(X), y)
 
-    with pytest.warns(UserWarning, match="weights are all 0"):
-        train_probas = arsenal.fit_predict_proba(X, y)
+    train_probas = arsenal.fit_predict_proba(X, y)
     np.testing.assert_allclose(train_probas.sum(axis=1), 1.0)

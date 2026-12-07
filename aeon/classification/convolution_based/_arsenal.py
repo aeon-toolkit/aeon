@@ -7,7 +7,6 @@ __maintainer__ = ["MatthewMiddlehurst"]
 __all__ = ["Arsenal"]
 
 import time
-import warnings
 
 import numpy as np
 from joblib import delayed
@@ -169,7 +168,9 @@ class Arsenal(BaseClassifier):
     estimators_ : list of shape (n_estimators) of BaseEstimator
         The collections of estimators trained in fit.
     weights_ : list of shape (n_estimators) of float
-        Weight of each estimator in the ensemble.
+        Weight of each estimator in the ensemble. If every estimator has a
+        cross-validation accuracy of 0, for example with one training case per
+        class, all weights are set to 1.
     n_estimators_ : int
         The number of estimators in the ensemble.
 
@@ -575,13 +576,6 @@ class Arsenal(BaseClassifier):
         # case per class, all weights are 0 and predict_proba would ignore the
         # members. Weight the members equally instead.
         if not any(w > 0 for w in weights):
-            warnings.warn(
-                f"All {type(self).__name__} members have a cross-validation accuracy "
-                "of 0, so their weights are all 0. Weighting the members equally "
-                "instead.",
-                UserWarning,
-                stacklevel=2,
-            )
             weights = [1.0] * len(weights)
 
         self.weights_ = list(weights)

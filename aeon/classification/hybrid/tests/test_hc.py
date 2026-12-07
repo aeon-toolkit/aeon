@@ -269,8 +269,7 @@ def test_base_equal_weights_when_all_train_accuracies_are_zero():
             ("b", _WrongTrainPredictions(0.3)),
         ]
     )
-    with pytest.warns(UserWarning, match="weights are all 0"):
-        clf.fit(X, y)
+    clf.fit(X, y)
 
     assert clf.weights_ == [1.0, 1.0]
     probas = clf.predict_proba(X)
@@ -288,8 +287,7 @@ def test_hc2_one_training_case_per_class():
         tde_params={"n_parameter_samples": 5, "max_ensemble_size": 2},
         random_state=0,
     )
-    with pytest.warns(UserWarning, match="weights are all 0"):
-        hc2.fit(X, y)
+    hc2.fit(X, y)
 
     probas, components = hc2.predict_proba_with_components(X)
     np.testing.assert_allclose(probas.sum(axis=1), 1.0)
