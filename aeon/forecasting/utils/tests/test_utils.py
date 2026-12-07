@@ -155,6 +155,24 @@ def test_kpss_test_trend_and_invalid_regression():
         kpss_test(y, regression="bad")
 
 
+@pytest.mark.parametrize(
+    "regression, expected",
+    [("c", 0.20021782242595668), ("ct", 0.1380831964622552)],
+)
+def test_kpss_test_matches_statsmodels(regression, expected):
+    """KPSS statistic matches statsmodels.tsa.stattools.kpss with the same lags.
+
+    The lag-0 autocovariance is divided by n, like the lagged terms. Dividing
+    it by n minus the number of regressors made the statistic too small on
+    short series (here by 19% for "c" and 33% for "ct").
+    """
+    from aeon.forecasting.utils._hypo_tests import kpss_test
+
+    y = np.array([0.3, -1.2, 0.8, 1.5, -0.4, 0.9, -2.1, 0.6, 1.1, -0.7, 0.2, 1.8])
+    stat, _ = kpss_test(y, regression=regression, lags=3)
+    assert stat == pytest.approx(expected, rel=1e-10)
+
+
 def test_acf_degenerate_variance_branches():
     """Zero-variance segments return 1 (both) or 0 (one side)."""
     from aeon.forecasting.utils._seasonality import acf

@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_almost_equal
 
+import aeon.distances as aeon_distances
 from aeon.distances import dtw_distance, dtw_pairwise_distance
 from aeon.distances import pairwise_distance as compute_pairwise_distance
 from aeon.distances._distance import (
@@ -20,7 +21,6 @@ from aeon.testing.data_generation import (
     make_example_3d_numpy,
     make_example_3d_numpy_list,
 )
-from aeon.testing.testing_config import MULTITHREAD_TESTING
 
 
 def _make_3d_series(x: np.ndarray) -> np.ndarray:
@@ -565,7 +565,7 @@ def test_pairwise_distance_non_negative(dist, seed):
     assert Xt2.min() >= 0, f"Distance {dist['name']} is negative"
 
 
-@pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
+@pytest.mark.multithreading
 @pytest.mark.parametrize("dist", DISTANCES)
 @pytest.mark.parametrize("n_jobs", [2, -1])
 def test_pairwise_distance_n_jobs_equals_serial(dist, n_jobs):
@@ -706,3 +706,16 @@ def test_minkowski_pairwise_invalid_inputs():
     X_uneq = [np.ones((1, 5)), np.ones((1, 6))]
     with pytest.raises(ValueError, match="same shape as every series in X"):
         minkowski_pairwise_distance(X_uneq, p=2, w=w)
+
+
+@pytest.mark.parametrize("name", ["ddtw", "wddtw"])
+@pytest.mark.parametrize("kwargs", [{"window": 0.1}, {"itakura_max_slope": 0.5}])
+def test_derivative_dtw_pairwise_matches_single_with_bounding(name, kwargs):
+    """Pairwise ddtw and wddtw must use the bounding matrix of the derivatives."""
+    x = make_example_3d_numpy(3, 1, 30, return_y=False, random_state=0)
+    single = getattr(aeon_distances, f"{name}_distance")
+    pairwise = getattr(aeon_distances, f"{name}_pairwise_distance")
+
+    expected = np.array([[single(a[0], b[0], **kwargs) for b in x] for a in x])
+    assert_almost_equal(pairwise(x, **kwargs), expected)
+    assert_almost_equal(pairwise(x, x, **kwargs), expected)
