@@ -29,7 +29,8 @@ def _extract_top_k_from_dist_profile(
     threshold : float
         A threshold on the distances of the best matches. To be returned, a candidate
         must have a distance below this threshold. This can reduce the number of
-        returned matches to be below ``k``.
+        returned matches to be below ``k``. Candidates with a distance of ``np.inf``
+        (positions masked out by the caller) are never returned.
     allow_trivial_matches : bool
         Whether to allow returning matches that are in the same neighborhood by
         ignoring the exclusion zone defined by the ``exclusion_size`` parameter.
@@ -92,8 +93,10 @@ def _extract_top_k_from_dist_profile(
                 # Skip this candidate and test the next one
                 continue
 
-            if flat_profile[flat_idx] > threshold:
-                # Distances are sorted, so we can break early
+            # Distances are sorted, so we can break early. Masked candidates
+            # are np.inf and are not returned even when threshold is np.inf.
+            d = flat_profile[flat_idx]
+            if d == np.inf or d > threshold:
                 break
 
             top_k_indexes[_current_k, 0] = i_case
@@ -115,7 +118,8 @@ def _extract_top_k_from_dist_profile(
         sorted_indexes = partitioned[np.argsort(flat_profile[partitioned])]
 
         for flat_idx in sorted_indexes:
-            if flat_profile[flat_idx] <= threshold:
+            d = flat_profile[flat_idx]
+            if d != np.inf and d <= threshold:
                 i_case = flat_idx // n_candidates
                 i_ts = flat_idx % n_candidates
                 top_k_indexes[_current_k, 0] = i_case

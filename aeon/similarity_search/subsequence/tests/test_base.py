@@ -272,6 +272,29 @@ class TestBaseDistanceProfileSearch:
         assert not (indexes[0, 0] == 0 and indexes[0, 1] == last)
         assert distances[0] > 1e-8
 
+    @pytest.mark.parametrize("allow_trivial_matches", [False, True])
+    def test_predict_X_index_k_inf_excludes_masked_positions(
+        self, allow_trivial_matches
+    ):
+        """With k=np.inf, positions masked by X_index must not be returned."""
+        length = 10
+        estimator = MockDistanceProfileSearch(length=length)
+        X_fit = make_example_3d_numpy(
+            n_cases=5, n_channels=1, n_timepoints=50, return_y=False
+        )
+        query = X_fit[2, :, 20 : 20 + length].copy()
+        estimator.fit(X_fit)
+        indexes, distances = estimator.predict(
+            query,
+            k=np.inf,
+            X_index=(2, 20),
+            exclusion_factor=0.5,
+            allow_trivial_matches=allow_trivial_matches,
+        )
+        assert np.all(np.isfinite(distances))
+        in_mask = (indexes[:, 0] == 2) & (np.abs(indexes[:, 1] - 20) <= 5)
+        assert not np.any(in_mask)
+
     def test_predict_X_index_invalid_case(self):
         """Test that invalid X_index case raises ValueError."""
         length = 10
