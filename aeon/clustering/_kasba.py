@@ -153,12 +153,16 @@ class KASBA(BaseClusterer):
                 return_distance_and_labels=True,
             )
         )
-        self.labels_, self.cluster_centers_, self.inertia_, self.n_iter_ = self._kasba(
-            X,
-            cluster_centers,
-            distances_to_centers,
-            labels,
-        )
+        try:
+            self.labels_, self.cluster_centers_, self.inertia_, self.n_iter_ = (
+                self._kasba(X, cluster_centers, distances_to_centers, labels)
+            )
+        except EmptyClusterError as err:
+            raise ValueError(
+                "Unable to find a valid cluster configuration with parameters "
+                "specified (empty clusters kept forming). Try lowering your "
+                "n_clusters."
+            ) from err
 
         return self
 
@@ -279,6 +283,10 @@ class KASBA(BaseClusterer):
     ):
         for j in range(self.n_clusters):
             current_cluster_indices = labels == j
+
+            # An empty cluster has nothing to average, keep its previous centre
+            if not np.any(current_cluster_indices):
+                continue
 
             previous_distance_to_center = distances_to_centers[current_cluster_indices]
             previous_cost = np.sum(previous_distance_to_center)
