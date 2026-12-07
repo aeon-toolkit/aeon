@@ -36,13 +36,13 @@ def _moving_average_nb(x, win, out_len):
 
 
 @njit(cache=True, nogil=True, fastmath=True)
-def _est_point_nb(y, n, win_len, deg, xs, nleft, nright, use_rw, rw):
+def _est_point_nb(y, n, win_len, deg, xs, nleft, nright, use_rw, rw, fallback):
     """Local LOESS estimate at integer position xs (1-based)."""
     h = max(xs - nleft, nright - xs)
     if win_len > n:
         h += (win_len - n) // 2
     if h <= 0:
-        return np.nan
+        return fallback
 
     h9 = 0.999 * h
     h1 = 0.001 * h
@@ -63,7 +63,7 @@ def _est_point_nb(y, n, win_len, deg, xs, nleft, nright, use_rw, rw):
             a += wb
 
     if a <= 0.0:
-        return np.nan
+        return fallback
 
     # normalize
     for jj in range(m):
@@ -124,8 +124,9 @@ def _ess_nb(y, win_len, deg, jump, use_rw, rw, ys):
         last_x = 1
         xk = 1
         while xk <= n:
-            val = _est_point_nb(y, n, win_len, deg, xk, 1, n, use_rw, rw)
-            ys[xk - 1] = y[xk - 1] if np.isnan(val) else val
+            ys[xk - 1] = _est_point_nb(
+                y, n, win_len, deg, xk, 1, n, use_rw, rw, y[xk - 1]
+            )
             last_x = xk
             xk += newjump
 
@@ -134,8 +135,7 @@ def _ess_nb(y, win_len, deg, jump, use_rw, rw, ys):
 
         # ensure endpoint at n
         if last_x != n:
-            val = _est_point_nb(y, n, win_len, deg, n, 1, n, use_rw, rw)
-            ys[n - 1] = y[n - 1] if np.isnan(val) else val
+            ys[n - 1] = _est_point_nb(y, n, win_len, deg, n, 1, n, use_rw, rw, y[n - 1])
 
         # linear interpolation between knots
         _interpolate_knots_nb(ys, n, newjump)
@@ -151,8 +151,9 @@ def _ess_nb(y, win_len, deg, jump, use_rw, rw, ys):
             if (i + 1) > nsh and nright != n:
                 nleft += 1
                 nright += 1
-            val = _est_point_nb(y, n, win_len, deg, i + 1, nleft, nright, use_rw, rw)
-            ys[i] = y[i] if np.isnan(val) else val
+            ys[i] = _est_point_nb(
+                y, n, win_len, deg, i + 1, nleft, nright, use_rw, rw, y[i]
+            )
         return
 
     # knot interpolation for jump > 1
@@ -172,14 +173,16 @@ def _ess_nb(y, win_len, deg, jump, use_rw, rw, ys):
         else:
             nleft = xk - nsh + 1
             nright = xk - nsh + win_len
-        val = _est_point_nb(y, n, win_len, deg, xk, nleft, nright, use_rw, rw)
-        ys[xk - 1] = y[xk - 1] if np.isnan(val) else val
+        ys[xk - 1] = _est_point_nb(
+            y, n, win_len, deg, xk, nleft, nright, use_rw, rw, y[xk - 1]
+        )
         last_knot = xk
         xk += newjump
 
     if last_knot != n:
-        val = _est_point_nb(y, n, win_len, deg, n, n - win_len + 1, n, use_rw, rw)
-        ys[n - 1] = y[n - 1] if np.isnan(val) else val
+        ys[n - 1] = _est_point_nb(
+            y, n, win_len, deg, n, n - win_len + 1, n, use_rw, rw, y[n - 1]
+        )
 
     # interpolate between consecutive knots
     _interpolate_knots_nb(ys, n, newjump)
@@ -202,7 +205,16 @@ def _fts_nb(season_pad, period):
 
 @njit(cache=True, nogil=True, fastmath=True)
 def _seasonal_smoothing_nb(
-    y_minus_trend, period, seasonal_win, seasonal_deg, seasonal_jump, use_rw, rw
+    y_minus_trend,
+    period,
+    seasonal_win,
+    seasonal_deg,
+    seasonal_jump,
+    low_pass_win,
+    low_pass_deg,
+    low_pass_jump,
+    use_rw,
+    rw,
 ):
     """Return seasonal component (length n) and lowpass (length n), numba version."""
     y = y_minus_trend
@@ -227,23 +239,52 @@ def _seasonal_smoothing_nb(
 
         # build padded of length k+2
         padded = np.empty(k + 2, dtype=np.float64)
-        if k > 1:
-            padded[0] = sub_sm[1]
-            padded[k + 1] = sub_sm[k - 2]
-        else:
-            padded[0] = sub_sm[0]
-            padded[k + 1] = sub_sm[0]
         for t in range(k):
             padded[1 + t] = sub_sm[t]
+        # extrapolate the subseries to positions 0 and k + 1 with local regression
+        padded[0] = _est_point_nb(
+            sub,
+            k,
+            seasonal_win,
+            seasonal_deg,
+            0,
+            1,
+            min(seasonal_win, k),
+            use_rw,
+            sub_rw,
+            sub_sm[0],
+        )
+        padded[k + 1] = _est_point_nb(
+            sub,
+            k,
+            seasonal_win,
+            seasonal_deg,
+            k + 1,
+            max(1, k - seasonal_win + 1),
+            k,
+            use_rw,
+            sub_rw,
+            sub_sm[k - 1],
+        )
 
         # place into season_pad at stride 'period'
         for r in range(k + 2):
             season_pad[j + r * period] = padded[r]
 
     # lowpass via FTS, then seasonal = prelim - lowpass
-    lowpass_pad = _fts_nb(season_pad, period)  # length n_pad - 2*period
+    lowpass_ma = _fts_nb(season_pad, period)  # length n_pad - 2*period = n
+    # final LOESS step of the low-pass filter (no robustness weights)
+    lowpass = np.empty(n, dtype=np.float64)
+    _ess_nb(
+        lowpass_ma,
+        low_pass_win,
+        low_pass_deg,
+        low_pass_jump,
+        False,
+        np.ones(n, dtype=np.float64),
+        lowpass,
+    )
     prelim = season_pad[period : period + n]  # length n
-    lowpass = lowpass_pad[:n]
     seasonal = prelim - lowpass
     return seasonal, lowpass
 
@@ -286,7 +327,9 @@ def _stl_core_nb(
     trend_win,
     trend_deg,
     trend_jump,
-    low_pass_win,  # kept for parity
+    low_pass_win,
+    low_pass_deg,
+    low_pass_jump,
     robust,
     inner_iter,
     outer_iter,
@@ -316,6 +359,9 @@ def _stl_core_nb(
                 seasonal_win,
                 seasonal_deg,
                 seasonal_jump,
+                low_pass_win,
+                low_pass_deg,
+                low_pass_jump,
                 use_rw,
                 rw,
             )
@@ -513,6 +559,8 @@ class STLSeriesTransformer(BaseSeriesTransformer):
             self.trend_deg,
             self.trend_jump,
             low_pass,
+            self.low_pass_deg,
+            self.low_pass_jump,
             self.robust,
             inner_iter,
             outer_iter,
