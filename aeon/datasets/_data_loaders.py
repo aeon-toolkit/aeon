@@ -1270,15 +1270,18 @@ def download_archive(archive="UCR", extract_path=None):
     "TSR":  63 TSR problems (univariate and multivariate) (~900MB) [5,6]
     "Imbalanced": 76 unbalanced versions of the UCR archive  (~245MB) [7]
     "Unequal": Unequal length versions of the UCR (~400MB) [8]
-    "EEG": 28 EEG classification problems (~14.5GB) [8]
 
     The links to go directly to zenodo are in the references below.
+
+    The 28 EEG problems in ``tsc_datasets.eeg2026`` have no bulk download yet, so
+    ``download_archive("EEG")`` raises a ``ValueError``. Load each problem with
+    ``load_classification`` instead.
 
     Parameters
     ----------
     archive: str, default = "UCR"
-         Archive to download, should be one of "EEG","UCR","UEA","Imbalanced","TSR",
-         "Unequal".
+         Archive to download, should be one of "UCR", "UEA", "Redux", "TSR",
+         "Imbalanced", "Unequal".
     extract_path: str or None, default = None
          The path to look for the data. If no path is provided, the function
          looks in `aeon/datasets/local_data/`. If a path is given, it can be absolute,
@@ -1286,7 +1289,7 @@ def download_archive(archive="UCR", extract_path=None):
 
     Raises
     ------
-    ValueError if an invalid archive is passed.
+    ValueError if an invalid archive or "EEG" is passed.
     URLError or HTTPError if the website is not accessible.
 
     References
@@ -1302,7 +1305,7 @@ def download_archive(archive="UCR", extract_path=None):
         The great multivariate time series classification bake off: a review and
         experimental evaluation of recent algorithmic advances,
         Data Mining and Knowledge Discovery, 2020.
-        Data: https://zenodo.org/records/11206331
+        Data: https://zenodo.org/records/24281548
     [4] Middlehurst, M., Schäfer, P. & Bagnall, A.
         Bake off redux: a review and experimental evaluation of recent time series
         classification algorithms. Data Min Knowl Disc 38, 1958–2031 2024.
@@ -1313,7 +1316,7 @@ def download_archive(archive="UCR", extract_path=None):
     [6] Guijo-Rubio, D. and Middlehurst, M. and Arcencio, G. and Silva,
         D. and Bagnall, A. Unsupervised feature based algorithms for time series
         extrinsic regression. Data Min Knowl Disc, 2141-2185, 2024.
-        Data: https://zenodo.org/records/11236865
+        Data: https://zenodo.org/records/24195386
     [7] Qiu C., Middlehurst, M., Holder, C. and Bagnall, A.
         e-SMOTE: a train set rebalancing algorithm for time series classification
         Proc 10th AALTD at ECML/PKDD, 2025
@@ -1321,6 +1324,12 @@ def download_archive(archive="UCR", extract_path=None):
     [8] TBC, In press
         Data: https://zenodo.org/records/XXX
     """
+    if archive == "EEG":
+        raise ValueError(
+            "There is no bulk download for the EEG archive yet. Load each dataset "
+            "in aeon.datasets.tsc_datasets.eeg2026 with "
+            "load_classification(name, extract_path=...) instead."
+        )
     valid = tsml_archives.keys()
     if archive not in valid:
         raise ValueError(f"Passed archive name {archive}, must be one of {valid}")
@@ -1683,6 +1692,14 @@ def _load_collection(
                 f"Could not download files for {name} from Zenodo record {zenodo_id}: "
                 f"{type(e).__name__}: {e}"
             ) from e
+
+        zip_name = f"{name}.zip"
+        if zip_name in downloaded_files:
+            zip_path = os.path.join(full_path, zip_name)
+            with zipfile.ZipFile(zip_path) as z:
+                z.extractall(full_path)
+                downloaded_files |= set(z.namelist())
+            os.remove(zip_path)
 
         eq_present = (
             f"{name}_eq_TRAIN.ts" in downloaded_files
