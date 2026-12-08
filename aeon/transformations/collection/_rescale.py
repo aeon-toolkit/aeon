@@ -3,15 +3,16 @@
 import numpy as np
 
 from aeon.transformations.collection.base import BaseCollectionTransformer
+from aeon.utils.numba.general import AEON_NUMBA_STD_THRESHOLD
 
 
 class Normalizer(BaseCollectionTransformer):
     """Normaliser transformer for collections.
 
     This transformer applies z-normalization applied along the specified timepoints axis
-    (by default, the last axis). For multivariate data, normalization is performed
-    independently for each channel. When working with unequal length series axis,
-    is relative to the numpy arrays dimensions and could be either 0 or 1.
+    (by default, the last axis). For multivariate data, it normalizes each channel
+    independently. Series with a standard deviation of at most 1e-8 are only centred,
+    not scaled.
 
     Parameters
     ----------
@@ -79,7 +80,7 @@ class Normalizer(BaseCollectionTransformer):
             # Case 1: X is a single 3D array
             mean_val = np.nanmean(X, axis=self.axis, keepdims=True)
             std_val = np.nanstd(X, axis=self.axis, keepdims=True)
-            std_val = np.where(std_val == 0, 1, std_val)  # Prevent division by zero
+            std_val = np.where(std_val <= AEON_NUMBA_STD_THRESHOLD, 1, std_val)
             return (X - mean_val) / std_val * self.std + self.mean
         else:
             # Case 2: X is a list of 2D arrays

@@ -89,6 +89,17 @@ def test_centering(X, axis, reduced_axis):
     assert np.allclose(mean, 0)
 
 
+def test_z_norm_constant_series():
+    """Test constant series normalise to zeros, for both 3D and list input."""
+    X = np.random.default_rng(0).normal(size=(2, 2, 10))
+    X[0, 0] = 0.1
+    X[1, 1] = 1 / 3
+    for Xt in (Normalizer()._transform(X), Normalizer()._transform(list(X))):
+        np.testing.assert_allclose(Xt[0][0], 0, atol=1e-12)
+        np.testing.assert_allclose(Xt[1][1], 0, atol=1e-12)
+        np.testing.assert_allclose([Xt[0][1].std(), Xt[1][0].std()], 1)
+
+
 @pytest.mark.parametrize("X, axis, reduced_axis", SCALER_TESTS)
 def test_min_max(X, axis, reduced_axis):
     """Test MinMaxScaler on regular array layouts."""
