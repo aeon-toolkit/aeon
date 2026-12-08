@@ -151,8 +151,9 @@ def minkowski_pairwise_distance(
         (default is 2.0, which represents the Euclidean distance).
     w : np.ndarray, default=None
         A 2D array of weights of shape ``(n_channels, n_timepoints)``.
-        For univariate series the shape must be ``(1, n_timepoints)``; 1D weight arrays are not accepted. The same weights are applied to
-        every pairwise comparison.
+        For univariate series the shape must be ``(1, n_timepoints)``. One-dimensional
+        weight arrays are not accepted. The same weights are applied to every
+        pairwise comparison.
     n_jobs : int, default=1
         The number of jobs to run in parallel. If -1, then the number of jobs is set
         to the number of CPU cores. If 1, then the function is executed in a single
