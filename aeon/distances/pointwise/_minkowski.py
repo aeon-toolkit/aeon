@@ -150,8 +150,8 @@ def minkowski_pairwise_distance(
         The order of the norm of the difference
         (default is 2.0, which represents the Euclidean distance).
     w : np.ndarray, default=None
-        A 2D array of weights of shape ``(n_channels, n_timepoints)``,
-        with one row for univariate series. The same weights are applied to
+        A 2D array of weights of shape ``(n_channels, n_timepoints)``.
+        For univariate series the shape must be ``(1, n_timepoints)``; 1D weight arrays are not accepted. The same weights are applied to
         every pairwise comparison.
     n_jobs : int, default=1
         The number of jobs to run in parallel. If -1, then the number of jobs is set
