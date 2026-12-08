@@ -287,7 +287,9 @@ def test_kmeans_predict_proba_matches_predict_on_subset():
     X, _ = make_example_3d_numpy(
         n_cases=20, n_channels=1, n_timepoints=10, random_state=0
     )
-    km = TimeSeriesKMeans(n_clusters=3, random_state=0).fit(X)
+    km = TimeSeriesKMeans(
+        n_clusters=3, distance="euclidean", averaging_method="mean", random_state=0
+    ).fit(X)
     sub = X[km.predict(X) != 0]
     proba = km.predict_proba(sub)
     assert proba.shape == (len(sub), 3)
