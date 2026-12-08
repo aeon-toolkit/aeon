@@ -465,6 +465,7 @@ def get_subsequence_with_mean_std(
     for i_channel in prange(n_channels):
         _sum = 0
         _sum2 = 0
+        _is_constant = True
         idx = i_start
         for i_length in prange(length):
             _v = X[i_channel, idx]
@@ -473,11 +474,13 @@ def get_subsequence_with_mean_std(
             _sum2 += _v * _v
 
             values[i_channel, i_length] = _v
+            if _v != X[i_channel, i_start]:
+                _is_constant = False
             idx += dilation
 
         means[i_channel] = _sum / length
         _s = (_sum2 / length) - (means[i_channel] ** 2)
-        if _s > AEON_NUMBA_STD_THRESHOLD:
+        if not _is_constant and _s > AEON_NUMBA_STD_THRESHOLD**2:
             stds[i_channel] = _s**0.5
 
     return values, means, stds
@@ -525,6 +528,8 @@ def sliding_mean_std_one_series(
 
         _sum = np.zeros(n_channels)
         _sum2 = np.zeros(n_channels)
+        # Number of consecutive equal values before the last one in the window
+        _n_equal = np.zeros(n_channels, dtype=np.intp)
 
         # Initialize first subsequence if it is valid
         if np.all(_idx_sub < n_timepoints):
@@ -534,12 +539,18 @@ def sliding_mean_std_one_series(
                     _v = X[i_channel, _idx_sub[i_length]]
                     _sum[i_channel] += _v
                     _sum2[i_channel] += _v * _v
+                    if i_length > 0:
+                        if _v == X[i_channel, _idx_sub[i_length] - dilation]:
+                            _n_equal[i_channel] += 1
+                        else:
+                            _n_equal[i_channel] = 0
 
             # Compute means and stds
             for i_channel in prange(n_channels):
                 mean[i_channel, i_mod_dil] = _sum[i_channel] / length
                 _s = (_sum2[i_channel] / length) - (mean[i_channel, i_mod_dil] ** 2)
-                if _s > AEON_NUMBA_STD_THRESHOLD:
+                _is_constant = _n_equal[i_channel] >= length - 1
+                if not _is_constant and _s > AEON_NUMBA_STD_THRESHOLD**2:
                     std[i_channel, i_mod_dil] = _s**0.5
 
         _idx_sub += dilation
@@ -551,10 +562,15 @@ def sliding_mean_std_one_series(
                 _v_old = X[i_channel, _idx_sub[0] - dilation]
                 _sum[i_channel] += _v_new - _v_old
                 _sum2[i_channel] += (_v_new * _v_new) - (_v_old * _v_old)
+                if _v_new == X[i_channel, _idx_sub[-1] - dilation]:
+                    _n_equal[i_channel] += 1
+                else:
+                    _n_equal[i_channel] = 0
 
                 mean[i_channel, _idx_sub[0]] = _sum[i_channel] / length
                 _s = (_sum2[i_channel] / length) - (mean[i_channel, _idx_sub[0]] ** 2)
-                if _s > AEON_NUMBA_STD_THRESHOLD:
+                _is_constant = _n_equal[i_channel] >= length - 1
+                if not _is_constant and _s > AEON_NUMBA_STD_THRESHOLD**2:
                     std[i_channel, _idx_sub[0]] = _s**0.5
             _idx_sub += dilation
 

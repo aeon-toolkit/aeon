@@ -4,7 +4,7 @@ from itertools import combinations
 
 import numpy as np
 import pytest
-from numpy.testing import assert_array_almost_equal, assert_array_equal
+from numpy.testing import assert_allclose, assert_array_almost_equal, assert_array_equal
 
 from aeon.testing.data_generation import make_example_2d_numpy_series
 from aeon.utils.numba.general import (
@@ -190,6 +190,30 @@ def test_sliding_mean_std_one_series(dtype):
 
     with pytest.raises(ValueError, match=error_str):
         mean, std = sliding_mean_std_one_series(X, 100, 3)
+
+
+def test_sliding_mean_std_low_amplitude():
+    """Test that low amplitude subsequences do not get a std of zero."""
+    X = np.random.default_rng(42).normal(0, 2.5e-5, size=(1, 100))
+    expected = np.array([X[:, i : i + 32].std(axis=1) for i in range(69)]).T
+
+    _, std = sliding_mean_std_one_series(X, 32, 1)
+    assert_allclose(std, expected, rtol=1e-6)
+
+    _, _, std = get_subsequence_with_mean_std(X, 10, 32, 1)
+    assert_allclose(std, expected[:, 10], rtol=1e-6)
+
+
+@pytest.mark.parametrize("dilation", [1, 3])
+def test_sliding_mean_std_constant_with_offset(dilation):
+    """Test that rounding errors do not give constant subsequences a non-zero std."""
+    X = np.full((1, 100), 1000.1)
+
+    _, std = sliding_mean_std_one_series(X, 32, dilation)
+    assert_array_equal(std, 0)
+
+    _, _, std = get_subsequence_with_mean_std(X, 0, 32, dilation)
+    assert_array_equal(std, 0)
 
 
 @pytest.mark.parametrize("dtype", DATATYPES)
