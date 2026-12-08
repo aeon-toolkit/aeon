@@ -3,6 +3,7 @@
 __maintainer__ = ["hadifawaz1999"]
 __all__ = ["EncoderClassifier"]
 
+
 from aeon.classification.deep_learning._deep_classifier import DeepClassifier
 from aeon.networks import EncoderNetwork
 
@@ -151,13 +152,6 @@ class EncoderClassifier(DeepClassifier):
             activation=activation,
         )
 
-        _optimizer = optimizer
-        if _optimizer is None:
-            # keep the old optimizer behavior
-            import tensorflow as tf
-
-            _optimizer = tf.keras.optimizers.Adam(learning_rate=0.00001)
-
         super().__init__(
             network=network,
             n_epochs=n_epochs,
@@ -181,6 +175,11 @@ class EncoderClassifier(DeepClassifier):
             last_file_name=last_file_name,
             init_file_name=init_file_name,
         )
+
+    def _get_default_optimizer(self):
+        import tensorflow as tf
+
+        return tf.keras.optimizers.Adam(learning_rate=0.00001)
 
     @classmethod
     def _get_test_params(cls, parameter_set: str = "default") -> dict | list[dict]:

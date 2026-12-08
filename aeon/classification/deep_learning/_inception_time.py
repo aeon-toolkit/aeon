@@ -1,7 +1,11 @@
 """InceptionTime and Inception classifiers."""
 
+from __future__ import annotations
+
 __maintainer__ = ["hadifawaz1999"]
 __all__ = ["InceptionTimeClassifier"]
+
+import numpy as np
 
 from aeon.classification.deep_learning._deep_classifier import DeepClassifier
 from aeon.networks import InceptionNetwork
@@ -235,17 +239,6 @@ class InceptionTimeClassifier(DeepClassifier):
             use_custom_filters=use_custom_filters,
         )
 
-        callbacks_ = callbacks
-        if callbacks is None:
-            # keep the old callbacks behavior
-            import tensorflow as tf
-
-            callbacks_ = [
-                tf.keras.callbacks.ReduceLROnPlateau(
-                    monitor="loss", factor=0.5, patience=50, min_lr=0.0001
-                ),
-            ]
-
         super().__init__(
             network=network,
             n_epochs=n_epochs,
@@ -254,7 +247,7 @@ class InceptionTimeClassifier(DeepClassifier):
             optimizer=optimizer,
             metrics=metrics,
             ensemble_size=n_classifiers,
-            callbacks=callbacks_,
+            callbacks=callbacks,
             use_mini_batch_size=use_mini_batch_size,
             file_path=file_path,
             save_best_model=save_best_model,
@@ -266,6 +259,59 @@ class InceptionTimeClassifier(DeepClassifier):
             random_state=random_state,
             verbose=verbose,
         )
+
+    def _get_default_callbacks(self):
+        import tensorflow as tf
+
+        return [
+            tf.keras.callbacks.ReduceLROnPlateau(
+                monitor="loss", factor=0.5, patience=50, min_lr=0.0001
+            ),
+        ]
+
+    @classmethod
+    def load_model(
+        self, model_path: list[str], classes: np.ndarray
+    ) -> InceptionTimeClassifier:
+        """Load pre-trained keras models from disk instead of fitting.
+
+        Pretrained models should be saved using "save_best_model"
+        or "save_last_model" boolean parameter.
+        When calling this function, all functionalities can be used
+        such as predict, predict_proba etc. with the loaded model.
+
+        Parameters
+        ----------
+        model_path : list of str (list of paths including the model names and extension)
+            The complete path (including file name and '.keras' extension)
+            from which the pre-trained model's weights and configuration
+            are loaded.
+            classes : np.ndarray
+            The set of unique classes the pre-trained loaded model is trained
+            to predict during the classification task.
+        Example: model_path="path/to/file/best_model.keras"
+
+        Returns
+        -------
+        InceptionTimeClassifier
+        """
+        import tensorflow as tf
+
+        if not isinstance(model_path, list):
+            raise ValueError("model_path should be a list of paths to the models")
+
+        classifier = self()
+        classifier.models_ = [
+            tf.keras.models.load_model(path, compile=False) for path in model_path
+        ]
+
+        classifier.ensemble_size = len(classifier.models_)
+
+        classifier.classes_ = classes
+        classifier.n_classes_ = len(classes)
+        classifier.is_fitted = True
+
+        return classifier
 
     @classmethod
     def _get_test_params(cls, parameter_set: str = "default"):
@@ -482,6 +528,9 @@ class IndividualInceptionClassifier(InceptionTimeClassifier):
             metrics=metrics,
             optimizer=optimizer,
         )
+
+    def load_model(self, model_path: str | list[str], classes: np.ndarray) -> None:
+        return super(InceptionTimeClassifier, self).load_model(model_path, classes)
 
     @classmethod
     def _get_test_params(cls, parameter_set: str = "default"):

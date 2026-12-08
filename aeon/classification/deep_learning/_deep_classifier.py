@@ -13,7 +13,6 @@ from sklearn.preprocessing import LabelEncoder
 from sklearn.utils import check_random_state
 
 from aeon.classification.base import BaseClassifier
-from aeon.networks.base import BaseDeepLearningNetwork
 
 
 class DeepClassifier(BaseClassifier):
@@ -136,7 +135,8 @@ class DeepClassifier(BaseClassifier):
         """
         import tensorflow as tf
 
-        input_layer, output_layer = self.network_.build_network(input_shape)
+        network = deepcopy(self.network)
+        input_layer, output_layer = network.build_network(input_shape)
 
         output_layer = tf.keras.layers.Dense(
             units=n_classes,
@@ -149,7 +149,7 @@ class DeepClassifier(BaseClassifier):
         )
 
         optimizer = (
-            tf.keras.optimizers.Adam()
+            self._get_default_optimizer()
             if self.optimizer is None
             else deepcopy(self.optimizer)
         )
@@ -166,10 +166,23 @@ class DeepClassifier(BaseClassifier):
 
         return model
 
+    def _get_default_optimizer(self):
+        import tensorflow as tf
+
+        return tf.keras.optimizers.Adam()
+
+    def _get_default_callbacks(self):
+        return []
+
     def _get_callbacks(self, file_name):
         import tensorflow as tf
 
-        callbacks = deepcopy(self.callbacks) if self.callbacks is not None else []
+        if isinstance(self.callbacks, list):
+            callbacks = deepcopy(self.callbacks)
+        elif self.callbacks is not None:
+            callbacks = [deepcopy(self.callbacks)]
+        else:
+            callbacks = self._get_default_callbacks()
 
         # Always add checkpointing internally if required for best-model selection.
         callbacks.append(
@@ -223,7 +236,7 @@ class DeepClassifier(BaseClassifier):
         rng = check_random_state(self.random_state)
 
         self.models_ = []
-        self.histories_ = []
+        self.histories = []
         self.training_models_ = []
 
         for i in range(self.ensemble_size):
@@ -232,9 +245,6 @@ class DeepClassifier(BaseClassifier):
 
             random_state = rng.randint(0, np.iinfo(np.int32).max)
             tf.keras.utils.set_random_seed(random_state)
-
-            # Avoid sharing mutable network state between ensemble members.
-            self.network_ = deepcopy(self.network)
 
             self.training_model_ = self.build_model(
                 self.input_shape_,
@@ -279,7 +289,7 @@ class DeepClassifier(BaseClassifier):
                 self.save_last_model_to_file(file_path=self.file_path)
 
             self.models_.append(model)
-            self.histories_.append(history)
+            self.histories.append(history)
             self.training_models_.append(self.training_model_)
 
             if self.save_last_model:
@@ -327,13 +337,13 @@ class DeepClassifier(BaseClassifier):
 
     def summary(self):
         """Return the training history."""
-        if not hasattr(self, "histories_"):
+        if not hasattr(self, "histories"):
             return None
 
         if self.ensemble_size == 1:
-            return self.histories_[0].history
+            return self.histories[0].history
 
-        return [history.history for history in self.histories_]
+        return [history.history for history in self.histories]
 
     def save_last_model_to_file(self, file_path=None):
         """Save the trained model(s)."""
@@ -344,30 +354,49 @@ class DeepClassifier(BaseClassifier):
             file_name = self._get_file_name(self.last_file_name, i)
             model.save(os.path.join(file_path, file_name + ".keras"))
 
-    @classmethod
-    def load_model(
-        self,
-        model_path: str | list[str],
-        classes: np.ndarray,
-        network: BaseDeepLearningNetwork,
-    ):
-        """Load a previously trained model or ensemble."""
+    def load_model(self, model_path: str | list[str], classes: np.ndarray) -> None:
+        """Load a pre-trained keras model instead of fitting.
+
+        Pretrained model should be saved using "save_last_model" or
+        "save_best_model" boolean parameter.
+        When calling this function, all functionalities can be used
+        such as predict, predict_proba etc. with the loaded model.
+
+        Parameters
+        ----------
+        model_path : str | list[str] (path including model name and extension)
+            The complete path (including file name and '.keras' extension)
+            from which the pre-trained model's weights and configuration
+            are loaded.
+            If ensemble_size > 1, a list of paths should be provided, one for each
+            model.
+            Example: model_path="path/to/file/best_model.keras"
+        classes : np.ndarray
+            The set of unique classes the pre-trained loaded model is trained
+            to predict during the classification task.
+
+        Returns
+        -------
+        None
+        """
         import tensorflow as tf
 
-        if isinstance(model_path, (str, os.PathLike)):
+        if isinstance(model_path, str):
             model_path = [model_path]
 
-        model = self(network)
-        model.models_ = [
+        if len(model_path) != self.ensemble_size:
+            raise ValueError(
+                f"""Number of model paths provided ({len(model_path)}) does not """
+                f"""match the ensemble size ({self.ensemble_size})."""
+            )
+
+        self.models_ = [
             tf.keras.models.load_model(path, compile=False) for path in model_path
         ]
+        self.is_fitted = True
 
-        model.ensemble_size = len(model.models_)
-        model.classes_ = np.asarray(classes)
-        model.n_classes_ = len(model.classes_)
-        model.is_fitted = True
-
-        return model
+        self.classes_ = classes
+        self.n_classes_ = len(self.classes_)
 
     @classmethod
     def _get_test_params(cls, parameter_set="default"):
