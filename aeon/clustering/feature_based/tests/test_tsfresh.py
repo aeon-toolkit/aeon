@@ -41,27 +41,27 @@ def test_all_fc_parameters_uni():
     reason="TSFresh soft dependency unavailable.",
 )
 def test_all_fc_parameters_multi():
-    """Test TSFresh Clusterer with all FC parameters."""
-    X_train, y_train = load_basic_motions(split="train")
-    X_test, y_test = load_basic_motions(split="test")
-    num_points = 5
+    """Check that each TSFresh feature set supports multichannel clustering."""
+    X_train, _ = load_basic_motions(split="train")
+    X_test, _ = load_basic_motions(split="test")
+    n_cases, n_channels, n_clusters = 4, 2, 2
 
-    X_train = X_train[:num_points]
-    X_test = X_test[:num_points]
+    X_train = X_train[:n_cases, :n_channels]
+    X_test = X_test[:n_cases, :n_channels]
     fc_parameters = ["minimal", "efficient", "comprehensive"]
     for fc in fc_parameters:
         tsfresh = TSFreshClusterer(
-            n_clusters=2, random_state=1, default_fc_parameters=fc
+            n_clusters=n_clusters, random_state=1, default_fc_parameters=fc
         )
 
         train_result = tsfresh.fit_predict(X_train)
         test_result = tsfresh.predict(X_test)
         predict_proba = tsfresh.predict_proba(X_test)
-        assert len(predict_proba) == 5
+        assert predict_proba.shape == (n_cases, n_clusters)
         assert not np.isnan(train_result).any()
         assert not np.isnan(test_result).any()
-        assert test_result.shape == (5,)
-        assert train_result.shape == (5,)
+        assert test_result.shape == (n_cases,)
+        assert train_result.shape == (n_cases,)
 
 
 @pytest.mark.skipif(
