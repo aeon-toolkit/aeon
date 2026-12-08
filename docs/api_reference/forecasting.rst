@@ -36,6 +36,8 @@ Statistical Models
     ARForecaster
     ARIMA
     AutoARIMA
+    SARIMA
+    AutoSARIMA
     CES
     AutoCES
     ETS

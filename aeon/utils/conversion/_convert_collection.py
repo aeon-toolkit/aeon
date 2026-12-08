@@ -307,13 +307,7 @@ def _from_pd_multiindex_to_np_list(X):
 
 
 def _from_pd_multiindex_to_df_list(X):
-    df_list = [
-        X.loc[i].melt(ignore_index=False).reset_index() for i in X.index.levels[0]
-    ]
-    return [
-        x.pivot(index=x.columns[1], columns=x.columns[0], values=x.columns[2])
-        for x in df_list
-    ]
+    return [X.loc[i].T for i in X.index.get_level_values(0).unique()]
 
 
 def _from_pd_multiindex_to_numpy2d(X):
