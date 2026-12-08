@@ -25,7 +25,7 @@ import numpy as np
 from numba import njit
 
 
-@njit(cache=True, fastmath=True)
+@njit(cache=True)
 def autocovariance(y, max_lag):
     """Sample autocovariance of a series for lags ``0..max_lag``.
 
@@ -48,7 +48,9 @@ def autocovariance(y, max_lag):
         ``0, 1, ..., max_lag``.
     """
     n = y.shape[0]
-    x = y - np.mean(y)
+    # Shift the origin first so a constant series centres to exactly zero.
+    x = y - np.float64(y[0])
+    x -= np.mean(x)
     r = np.zeros(max_lag + 1)
     for k in range(max_lag + 1):
         s = 0.0
@@ -128,14 +130,16 @@ def yule_walker(y, order):
     return levinson_durbin(autocovariance(y, order), order)
 
 
-@njit(cache=True, fastmath=True)
+@njit(cache=True)
 def burg(y, order):
     r"""Burg estimates of the AR coefficients for every order up to ``order``.
 
     Burg's method chooses each partial autocorrelation to minimise the sum of
     the squared forward and backward prediction errors. The fitted model is
-    always stationary. The series is demeaned first. The coefficients match
-    ``statsmodels`` ``burg`` and R's ``ar.burg``.
+    stationary. The series is demeaned first. The coefficients match
+    ``statsmodels`` ``burg`` and R's ``ar.burg`` away from the stationarity boundary.
+    At the boundary, the reflection coefficient is kept in ``(-1, 1)`` and the
+    fit is carried forward to higher orders.
 
     The innovation variance is updated as
     :math:`\sigma^2_k = \sigma^2_{k-1}(1 - \kappa_k^2)` from
@@ -164,14 +168,17 @@ def burg(y, order):
         coefficients), with ``pacf[0] = 1``.
     """
     n = y.shape[0]
-    mean = np.mean(y)
     # After stage m, f[i] and b[i] hold the order m forward error at time
     # i + m and backward error at time i, for i < n - m.
     f = np.empty(n)  # forward prediction errors
     b = np.empty(n)  # backward prediction errors
+    offset = np.float64(y[0])
+    for t in range(n):
+        f[t] = y[t] - offset
+    mean = np.mean(f)
     ss = 0.0
     for t in range(n):
-        v = y[t] - mean
+        v = f[t] - mean
         f[t] = v
         b[t] = v
         ss += v * v
@@ -181,6 +188,7 @@ def burg(y, order):
     pacf[0] = 1.0
     sigma2[0] = ss / n
     length = n
+    reflection_limit = 1.0 - np.finfo(np.float64).eps
     for m in range(1, order + 1):
         num = 0.0
         den = 0.0
@@ -190,11 +198,20 @@ def burg(y, order):
             num += fi * bi
             den += fi * fi + bi * bi
         k = 2.0 * num / den if den > 0.0 else 0.0
+        at_boundary = abs(k) >= reflection_limit
+        if at_boundary:
+            k = np.copysign(reflection_limit, k)
         pacf[m] = k
         for j in range(1, m):
             coefs[m, j - 1] = coefs[m - 1, j - 1] - k * coefs[m - 1, m - j - 1]
         coefs[m, m - 1] = k
         sigma2[m] = sigma2[m - 1] * (1.0 - k * k)
+        if at_boundary:
+            # The residuals after a numerically exact fit are dominated by round-off.
+            for higher in range(m + 1, order + 1):
+                coefs[higher, :m] = coefs[m, :m]
+                sigma2[higher] = sigma2[m]
+            break
         length -= 1
         if m < order:
             for i in range(length):

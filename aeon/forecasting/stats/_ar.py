@@ -142,17 +142,13 @@ class ARForecaster(BaseForecaster, IterativeForecastingMixin):
             max_p = (
                 min(n - 1, int(np.floor(10 * np.log10(n))))
                 if self.max_p is None
-                else int(self.max_p)
+                else _validate_order(self.max_p, "max_p")
             )
-            if max_p < 0:
-                raise ValueError(f"max_p must be >= 0, got {self.max_p}.")
             limit = (n - 2) // 2 if method == 2 else n - 1
             max_p = max(0, min(max_p, limit))
             p = -1
         else:
-            p = int(self.p)
-            if p < 0:
-                raise ValueError(f"p must be >= 0, got {self.p}.")
+            p = _validate_order(self.p, "p")
             limit = (n - 1) // 2 if method == 2 else n - 1
             if p > limit:
                 raise ValueError(
@@ -245,6 +241,13 @@ class ARForecaster(BaseForecaster, IterativeForecastingMixin):
             {"p": 2, "method": "ols"},
             {"max_p": 3, "method": "yule_walker", "criterion": "bic", "horizon": 2},
         ]
+
+
+def _validate_order(value, name):
+    """Validate an explicitly supplied AR order or order limit."""
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer, got {value!r}.")
+    return int(value)
 
 
 @njit(cache=True)

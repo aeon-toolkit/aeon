@@ -66,7 +66,7 @@ def test_ar_predict_uses_new_series(method):
 def test_ar_fixed_order_ols_matches_least_squares():
     """OLS with a fixed order matches a direct least squares fit."""
     y = np.asarray(load_airline(), dtype=np.float64).squeeze()
-    f = ARForecaster(p=2, method="ols").fit(y)
+    f = ARForecaster(p=np.int64(2), method="ols").fit(y)
     X = np.column_stack([np.ones(len(y) - 2), y[1:-1], y[:-2]])
     beta = np.linalg.lstsq(X, y[2:], rcond=None)[0]
     np.testing.assert_allclose(np.r_[f.intercept_, f.coef_], beta, rtol=1e-8)
@@ -92,19 +92,21 @@ def test_ar_iterative_forecast_matches_base_mixin():
 
 
 def test_ar_constant_series():
-    """A constant series gives order 0 and the constant as forecast."""
-    y = np.full(40, 3.0)
+    """A constant fit forecasts the training level even from new input."""
+    constant = 0.1
+    y = np.full(30, constant)
     for method in METHODS:
         f = ARForecaster(method=method).fit(y)
         assert f.p_ == 0
-        assert f.forecast_ == pytest.approx(3.0)
+        assert f.forecast_ == pytest.approx(constant)
+        assert f.predict(np.array([2.0])) == pytest.approx(constant)
 
 
 def test_ar_max_p_reduced_for_short_series():
     """max_p is reduced when the series is too short for it."""
     y = np.random.default_rng(3).normal(size=12)
     assert ARForecaster(max_p=50, method="ols").fit(y).p_ <= (12 - 2) // 2
-    assert ARForecaster(max_p=50).fit(y).p_ <= 11
+    assert ARForecaster(max_p=np.int64(50)).fit(y).p_ <= 11
 
 
 @pytest.mark.parametrize("method", METHODS)
@@ -144,3 +146,12 @@ def test_ar_invalid_parameters():
         f.predict(y[:3])
     with pytest.raises(NotImplementedError):
         f.iterative_forecast(y, 2, exog=y)
+
+
+@pytest.mark.parametrize("parameter", ["p", "max_p"])
+@pytest.mark.parametrize("value", [-0.5, 1.9, True])
+def test_ar_rejects_non_integer_orders(parameter, value):
+    """Invalid orders are rejected before coercion."""
+    y = np.arange(10.0)
+    with pytest.raises(ValueError):
+        ARForecaster(**{parameter: value}).fit(y)

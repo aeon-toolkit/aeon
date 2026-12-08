@@ -111,6 +111,20 @@ def test_burg_and_yule_walker_are_stationary(estimator):
     assert np.all(sigma2 > 0)
 
 
+@pytest.mark.parametrize("noise_scale", [0.0, 1e-8])
+def test_burg_stays_stationary_for_alternating_series(noise_scale):
+    """Exact and noisy alternating series both give stationary Burg fits."""
+    y = np.tile([-1.0, 1.0], 16)
+    y += np.random.default_rng(23).normal(scale=noise_scale, size=y.shape)
+    order = 8
+    coefs, sigma2, pacf = burg(y, order)
+    assert np.all(np.abs(pacf[1:]) < 1)
+    assert np.all(sigma2 > 0)
+    assert np.all(np.diff(sigma2) <= 0)
+    if noise_scale == 0.0:
+        np.testing.assert_array_equal(coefs[2:], np.tile(coefs[1], (order - 1, 1)))
+
+
 def test_estimators_recover_ar2():
     """All estimators recover AR(2) coefficients on a long series."""
     y = _simulate_ar([0.6, -0.3], 5000)
@@ -120,13 +134,16 @@ def test_estimators_recover_ar2():
 
 def test_estimators_on_constant_series():
     """A constant series gives zero coefficients and variance."""
-    y = np.full(30, 5.0)
-    for coefs, sigma2 in [burg(y, 3)[:2], yule_walker(y, 3)[:2]]:
+    constant = 0.1
+    y = np.full(30, constant)
+    order = 3
+    for estimator in (burg, yule_walker):
+        coefs, sigma2, _ = estimator(y, order)
         assert np.all(coefs == 0)
         assert np.all(sigma2 == 0)
-    coefs, intercepts, rss = ar_ols(y, 3, 3)
+    coefs, intercepts, rss = ar_ols(y, order, order)
     assert np.all(coefs == 0)
-    np.testing.assert_allclose(intercepts, 5.0)
+    np.testing.assert_allclose(intercepts, constant)
     np.testing.assert_allclose(rss, 0.0, atol=1e-20)
 
 
