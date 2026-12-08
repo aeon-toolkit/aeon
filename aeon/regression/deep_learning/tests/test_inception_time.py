@@ -32,8 +32,17 @@ def test_save_load_inceptiontime():
             regression_target=True,
         )
 
+        n_regressors = 2
         model = InceptionTimeRegressor(
-            n_epochs=1, random_state=42, save_best_model=True, file_path=temp_dir
+            n_regressors=n_regressors,
+            depth=1,
+            kernel_size=4,
+            use_residual=False,
+            batch_size=4,
+            n_epochs=1,
+            random_state=42,
+            save_best_model=True,
+            file_path=temp_dir,
         )
         model.fit(X, y)
 
@@ -44,6 +53,7 @@ def test_save_load_inceptiontime():
         loaded_model = InceptionTimeRegressor.load_model(model_path=model_file)
 
         assert isinstance(loaded_model, InceptionTimeRegressor)
+        assert loaded_model.n_regressors == n_regressors
 
         preds = loaded_model.predict(X)
         assert isinstance(preds, np.ndarray)
