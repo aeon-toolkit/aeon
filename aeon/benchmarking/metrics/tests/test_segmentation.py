@@ -1,5 +1,6 @@
 """Test segmentation metrics."""
 
+import numpy as np
 import pytest
 
 from aeon.benchmarking.metrics.segmentation import (
@@ -60,11 +61,28 @@ def test_prediction_ratio(different_lengths):
 
 def test_empty_predicted_change_points():
     """Test count metrics when no change points are predicted."""
-    assert count_error([50], []) == 1
-    assert prediction_ratio([50], []) == 0.0
+    assert count_error(np.array([50]), np.array([])) == 1
+    assert prediction_ratio(np.array([50]), np.array([])) == 0.0
 
 
 def test_count_error_empty_true_change_points():
     """Test count_error when there are no true change points."""
-    assert count_error([], [50]) == 1
-    assert count_error([], []) == 0
+    assert count_error(np.array([]), np.array([50])) == 1
+    assert count_error(np.array([]), np.array([])) == 0
+
+
+def test_prediction_ratio_empty_true_change_points():
+    """Test prediction_ratio raises when there are no true change points."""
+    with pytest.raises(ValueError, match="no true change points"):
+        prediction_ratio(np.array([]), np.array([50]))
+    with pytest.raises(ValueError, match="no true change points"):
+        prediction_ratio(np.array([]), np.array([]))
+
+
+@pytest.mark.parametrize("metric", [count_error, prediction_ratio])
+def test_scalar_change_points_rejected(metric):
+    """Test count metrics reject scalar inputs."""
+    with pytest.raises(TypeError, match="scalar"):
+        metric(5, np.array([50]))
+    with pytest.raises(TypeError, match="scalar"):
+        metric(np.array([50]), 5)
