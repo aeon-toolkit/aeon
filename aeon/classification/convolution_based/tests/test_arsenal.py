@@ -4,10 +4,12 @@ import re
 
 import numpy as np
 import pytest
+from sklearn.linear_model import RidgeClassifierCV
 
 from aeon.classification.convolution_based import Arsenal
 from aeon.classification.convolution_based._arsenal import (
     _aggregate_class_votes,
+    _fit_ridge_classifier,
     _get_oob_indices,
     _normalise_oob_probabilities,
 )
@@ -416,3 +418,42 @@ def test_parallel_verbose_fit_preserves_predictions(capsys):
     output = capsys.readouterr().out
     assert "[Arsenal] Estimator 1/4:" in output
     assert "[Arsenal] Estimator 4/4:" in output
+
+
+
+def _raise_on_loo_fit(monkeypatch):
+    """Make the leave-one-out ridge fit raise as on SVD non-convergence."""
+    original_fit = RidgeClassifierCV.fit
+
+    def flaky_fit(self, X, y, sample_weight=None):
+        if self.cv is None:
+            raise np.linalg.LinAlgError("SVD did not converge")
+        return original_fit(self, X, y, sample_weight=sample_weight)
+
+    monkeypatch.setattr(RidgeClassifierCV, "fit", flaky_fit)
+
+
+@pytest.mark.parametrize("n_classes", [2, 3])
+def test_fit_ridge_classifier_falls_back_on_svd_failure(monkeypatch, n_classes):
+    """SVD non-convergence in LOO alpha selection retries with explicit CV (#3738)."""
+    _raise_on_loo_fit(monkeypatch)
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(60, 20))
+    y = np.arange(60) % n_classes
+
+    ridge = _fit_ridge_classifier(X, y, class_weight=None)
+
+    assert ridge.cv == 5
+    assert 0 <= ridge.best_score_ <= 1
+    assert np.isin(ridge.predict(X), np.unique(y)).all()
+
+
+def test_fit_ridge_classifier_reraises_for_singleton_class(monkeypatch):
+    """With no valid CV split the original LinAlgError propagates (#3738)."""
+    _raise_on_loo_fit(monkeypatch)
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(21, 20))
+    y = np.array([0] * 20 + [1])
+
+    with pytest.raises(np.linalg.LinAlgError, match="SVD did not converge"):
+        _fit_ridge_classifier(X, y, class_weight=None)
