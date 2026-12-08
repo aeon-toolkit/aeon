@@ -114,6 +114,10 @@ def test_aedrnnnetwork_exceptions():
         aedrnn.build_network((150, 5))
 
 
+@pytest.mark.skipif(
+    not _check_soft_dependencies(["tensorflow"], severity="none"),
+    reason="Tensorflow soft dependency unavailable.",
+)
 def test_default_values():
     """Test whether AEDRNNNetwork initializes correctly with default values."""
     aedrnn = AEDRNNNetwork()

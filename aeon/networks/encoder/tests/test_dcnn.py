@@ -52,6 +52,10 @@ def test_dcnnnetwork_activations(activation):
     assert model is not None
 
 
+@pytest.mark.skipif(
+    not _check_soft_dependencies(["tensorflow"], severity="none"),
+    reason="Tensorflow soft dependency unavailable.",
+)
 def test_default_values():
     """Test whether DCNNNetwork initializes correctly with default values."""
     dc = DCNNNetwork()
