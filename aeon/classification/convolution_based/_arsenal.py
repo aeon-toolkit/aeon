@@ -47,12 +47,28 @@ def _fit_ridge_classifier(X, y, class_weight):
     therefore take the predicted class from the sign of the stored leave-one-out
     decision values and refit at the best alpha. Multiclass is unchanged.
     """
-    ridge = RidgeClassifierCV(
-        alphas=_ALPHAS,
-        class_weight=class_weight,
-        scoring="accuracy",
-        store_cv_results=len(np.unique(y)) == 2,
-    ).fit(X, y)
+    try:
+        ridge = RidgeClassifierCV(
+            alphas=_ALPHAS,
+            class_weight=class_weight,
+            scoring="accuracy",
+            store_cv_results=len(np.unique(y)) == 2,
+        ).fit(X, y)
+    except np.linalg.LinAlgError:
+        # The efficient leave-one-out SVD does not converge on some
+        # ill-conditioned feature matrices. Retry alpha selection with
+        # explicit cross-validation instead of aborting the ensemble fit.
+        # See https://github.com/aeon-toolkit/aeon/issues/3738.
+        _, class_counts = np.unique(y, return_counts=True)
+        n_splits = min(5, int(class_counts.min()))
+        if n_splits < 2:
+            raise
+        return RidgeClassifierCV(
+            alphas=_ALPHAS,
+            class_weight=class_weight,
+            scoring="accuracy",
+            cv=n_splits,
+        ).fit(X, y)
     cv_results = getattr(ridge, "cv_results_", None)
     if cv_results is None or cv_results.ndim != 3 or cv_results.shape[1] != 1:
         return ridge
