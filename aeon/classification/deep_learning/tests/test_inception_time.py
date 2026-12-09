@@ -25,8 +25,17 @@ def test_save_load_inceptiontime():
             n_cases=10, n_channels=1, n_timepoints=12, return_y=True
         )
 
+        n_classifiers = 2
         model = InceptionTimeClassifier(
-            n_epochs=1, random_state=42, save_best_model=True, file_path=temp_dir
+            n_classifiers=n_classifiers,
+            depth=1,
+            kernel_size=4,
+            use_residual=False,
+            batch_size=4,
+            n_epochs=1,
+            random_state=42,
+            save_best_model=True,
+            file_path=temp_dir,
         )
         model.fit(X, y)
 
@@ -39,6 +48,7 @@ def test_save_load_inceptiontime():
         )
 
         assert isinstance(loaded_model, InceptionTimeClassifier)
+        assert loaded_model.n_classifiers == n_classifiers
 
         preds = loaded_model.predict(X)
         assert isinstance(preds, np.ndarray)
