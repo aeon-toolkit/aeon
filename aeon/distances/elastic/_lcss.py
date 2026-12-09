@@ -29,6 +29,18 @@ def _warn_bounding_deprecated(stacklevel=2):
 
 
 @njit(cache=True, fastmath=True)
+def _check_lcss_epsilon(epsilon: float) -> None:
+    """Validate the matching threshold ``epsilon``.
+
+    ``epsilon`` is a distance threshold, so it must be non-negative; a
+    negative value makes even identical series maximally distant, and NaN
+    makes every pair match.
+    """
+    if epsilon < 0 or epsilon != epsilon:  # epsilon != epsilon catches NaN
+        raise ValueError("epsilon must be non-negative")
+
+
+@njit(cache=True, fastmath=True)
 def lcss_distance(
     x: np.ndarray,
     y: np.ndarray,
@@ -120,6 +132,7 @@ def lcss_distance(
     >>> y = np.array([[11, 12, 13, 14, 15, 16, 17, 18, 19, 20]])
     >>> dist = lcss_distance(x, y)
     """
+    _check_lcss_epsilon(epsilon)
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -206,6 +219,7 @@ def lcss_cost_matrix(
            [ 0.,  1.,  2.,  3.,  4.,  5.,  6.,  7.,  8.,  9.,  9.],
            [ 0.,  1.,  2.,  3.,  4.,  5.,  6.,  7.,  8.,  9., 10.]])
     """
+    _check_lcss_epsilon(epsilon)
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -394,6 +408,8 @@ def lcss_pairwise_distance(
            [0.66666667, 0.        , 0.75      ],
            [1.        , 0.75      , 0.        ]])
     """
+    if epsilon < 0 or epsilon != epsilon:  # epsilon != epsilon catches NaN
+        raise ValueError("epsilon must be non-negative")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)
 
@@ -541,6 +557,7 @@ def lcss_alignment_path(
     """
     x_size = x.shape[-1]
     y_size = y.shape[-1]
+    _check_lcss_epsilon(epsilon)
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
