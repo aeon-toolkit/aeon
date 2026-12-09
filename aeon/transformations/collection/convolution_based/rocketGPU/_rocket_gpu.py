@@ -195,7 +195,7 @@ class ROCKETGPU(BaseROCKETGPU):
                 _output_convolution = tf.nn.conv1d(
                     input=X[batch_indices],
                     stride=1,
-                    filters=self._list_of_kernels[f],
+                    filters=self._list_of_kernels[f].astype(X.dtype, copy=False),
                     dilations=self._list_of_dilations[f],
                     padding=self._list_of_paddings[f],
                 )
