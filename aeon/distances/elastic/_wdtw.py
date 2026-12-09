@@ -35,7 +35,9 @@ def _check_wdtw_g(g: float) -> None:
     ``g`` controls how strongly larger warpings are penalised, so it must be
     non-negative; a negative value rewards larger warpings instead.
     """
-    if g < 0 or g != g:  # g != g catches NaN
+    # `not >=` also rejects NaN; a `!= itself` check is optimised away
+    # under fastmath on some platforms.
+    if not g >= 0:
         raise ValueError("g must be non-negative")
 
 
@@ -459,7 +461,9 @@ def wdtw_pairwise_distance(
            [ 20.25043711,   0.        ,  39.64543037],
            [139.70656066,  39.64543037,   0.        ]])
     """
-    if g < 0 or g != g:  # g != g catches NaN
+    # `not >=` also rejects NaN; a `!= itself` check is optimised away
+    # under fastmath on some platforms.
+    if not g >= 0:
         raise ValueError("g must be non-negative")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)
