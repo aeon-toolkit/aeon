@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from aeon.segmentation import PELTSegmenter
+from aeon.segmentation._pelt import _estimate_noise_std
 from aeon.testing.data_generation import make_example_segment_series
 
 
@@ -46,7 +47,7 @@ def test_pelt_variance_shift():
 
 
 def test_pelt_multivariate():
-    """PELT detects changepoints in multivariate input."""
+    """PELT recovers both changepoints in multivariate input."""
     n_timepoints = 300
     n_channels = 3
     series, true_cps = make_example_segment_series(
@@ -61,8 +62,7 @@ def test_pelt_multivariate():
     cps = pelt.fit_predict(series, axis=1)
 
     assert isinstance(cps, np.ndarray)
-    assert len(cps) >= 1
-    assert any(abs(cp - true_cps[0]) <= 5 for cp in cps), f"No cp near {true_cps[0]}"
+    np.testing.assert_array_equal(cps, true_cps)
 
 
 def test_pelt_no_changepoint():
@@ -76,8 +76,9 @@ def test_pelt_no_changepoint():
 
 
 def test_pelt_bic_vs_manual_penalty():
-    """BIC auto-penalty and equivalent manual penalty yield identical CPs."""
+    """L2 BIC equals (d + 1) * log(n) applied to MAD-standardised data."""
     n_timepoints = 300
+    n_channels = 1
     series, _ = make_example_segment_series(
         n_timepoints=n_timepoints,
         shift_type="mean",
@@ -86,14 +87,15 @@ def test_pelt_bic_vs_manual_penalty():
     )
     diff = np.diff(series)
     mad = float(np.median(np.abs(diff - np.median(diff))))
-    sigma = 1.4826 * mad / np.sqrt(2.0)
-    manual_pen = float(2.0 * (sigma**2) * np.log(len(series)))
+    noise_std = 1.4826 * mad / np.sqrt(2.0)
+    scaled_series = series / noise_std
+    manual_pen = float((n_channels + 1) * np.log(n_timepoints))
 
     pelt_bic = PELTSegmenter(cost="l2", penalty="bic")
     pelt_manual = PELTSegmenter(cost="l2", penalty=manual_pen)
 
     cps_bic = pelt_bic.fit_predict(series)
-    cps_manual = pelt_manual.fit_predict(series)
+    cps_manual = pelt_manual.fit_predict(scaled_series)
 
     np.testing.assert_array_equal(cps_bic, cps_manual)
 
@@ -138,93 +140,68 @@ def test_pelt_none_and_zero_penalty():
 
 
 def test_pelt_aic_penalty():
-    """AIC penalty matches exact manual penalty formula."""
+    """AIC matches 2*(d+1) on standardised L2 data and 2*(2d+1) on normal."""
+    n_timepoints = 300
+    n_channels = 1
     series, _ = make_example_segment_series(
-        n_timepoints=300, shift_type="mean", return_changepoints=True, random_state=42
+        n_timepoints=n_timepoints,
+        shift_type="mean",
+        return_changepoints=True,
+        random_state=42,
     )
     diff = np.diff(series)
     mad = float(np.median(np.abs(diff - np.median(diff))))
-    sigma = 1.4826 * mad / np.sqrt(2.0)
-    manual_pen_l2 = float(4.0 * (sigma**2))
+    noise_std = 1.4826 * mad / np.sqrt(2.0)
+    scaled_series = series / noise_std
+    manual_pen_l2 = 2.0 * (n_channels + 1)
 
     pelt_aic = PELTSegmenter(cost="l2", penalty="aic")
     pelt_manual = PELTSegmenter(cost="l2", penalty=manual_pen_l2)
     np.testing.assert_array_equal(
-        pelt_aic.fit_predict(series), pelt_manual.fit_predict(series)
+        pelt_aic.fit_predict(series), pelt_manual.fit_predict(scaled_series)
     )
 
     pelt_norm_aic = PELTSegmenter(cost="normal", penalty="aic", min_size=10)
-    pelt_norm_manual = PELTSegmenter(cost="normal", penalty=6.0, min_size=10)
+    pelt_norm_manual = PELTSegmenter(
+        cost="normal", penalty=2.0 * (2 * n_channels + 1), min_size=10
+    )
     np.testing.assert_array_equal(
         pelt_norm_aic.fit_predict(series), pelt_norm_manual.fit_predict(series)
     )
 
 
-@pytest.mark.parametrize("d", [2, 3, 5])
-def test_pelt_penalty_multivariate_param_count(d):
-    """Verify multivariate parameter count scaling for L2 and normal costs."""
-    rng = np.random.default_rng(42)
+@pytest.mark.parametrize("n_channels", [2, 3, 5])
+def test_pelt_penalty_scales_with_channel_count(n_channels):
+    """Penalty grows with the parameter count: d + 1 (l2), 2d + 1 (normal)."""
     n_timepoints = 100
-    channel = rng.normal(size=n_timepoints)
-    data_1 = channel[np.newaxis, :]
-    data_d = np.tile(channel, (d, 1))
-
-    # L2 cost: p = d + 1, so beta_d / beta_1 == (d + 1) / 2
-    pelt_l2 = PELTSegmenter(cost="l2", penalty="bic")
-    beta_l2_1 = pelt_l2._compute_penalty(n_timepoints, 1, data_1)
-    beta_l2_d = pelt_l2._compute_penalty(n_timepoints, d, data_d)
-    np.testing.assert_allclose(beta_l2_d / beta_l2_1, (d + 1) / 2.0)
-
-    # Normal cost: p = 2d + 1, so beta_d / beta_1 == (2d + 1) / 3
-    pelt_norm = PELTSegmenter(cost="normal", penalty="bic")
-    beta_norm_1 = pelt_norm._compute_penalty(n_timepoints, 1, data_1)
-    beta_norm_d = pelt_norm._compute_penalty(n_timepoints, d, data_d)
-    np.testing.assert_allclose(beta_norm_d / beta_norm_1, (2 * d + 1) / 3.0)
+    l2 = PELTSegmenter(cost="l2", penalty="bic")
+    normal = PELTSegmenter(cost="normal", penalty="bic")
+    assert l2._compute_penalty(n_timepoints, n_channels) / l2._compute_penalty(
+        n_timepoints, 1
+    ) == pytest.approx((n_channels + 1) / 2.0)
+    assert normal._compute_penalty(n_timepoints, n_channels) / normal._compute_penalty(
+        n_timepoints, 1
+    ) == pytest.approx((2 * n_channels + 1) / 3.0)
 
 
-def test_pelt_penalty_multivariate_exact_formula():
-    """Verify exact formula for multivariate penalty at d=3."""
-    rng = np.random.default_rng(123)
+@pytest.mark.parametrize(
+    "cost,penalty,n_params,is_bic",
+    [
+        ("l2", "bic", 4, True),
+        ("l2", "aic", 4, False),
+        ("normal", "bic", 7, True),
+        ("normal", "aic", 7, False),
+    ],
+)
+def test_pelt_penalty_exact_formula(cost, penalty, n_params, is_bic):
+    """Verify exact BIC and AIC penalty formulas for l2 and normal costs."""
     n_timepoints = 120
-    d = 3
-    data = rng.normal(size=(d, n_timepoints)) * np.array([[1.0], [2.0], [0.5]])
-
-    # Independently compute channel noise variances via MAD of first differences
-    variances = []
-    for c in range(d):
-        diff = np.diff(data[c])
-        mad = float(np.median(np.abs(diff - np.median(diff))))
-        sigma = 1.4826 * mad / np.sqrt(2.0)
-        variances.append(sigma**2)
-
-    sum_var = sum(variances)
-    mean_var = sum_var / d
-    scaled_p_l2 = sum_var + mean_var
-
-    expected_l2_bic = scaled_p_l2 * np.log(n_timepoints)
-    expected_l2_aic = 2.0 * scaled_p_l2
-
-    expected_norm_bic = (2 * d + 1) * np.log(n_timepoints)
-    expected_norm_aic = 2.0 * (2 * d + 1)
-
-    pelt_l2_bic = PELTSegmenter(cost="l2", penalty="bic")
+    n_channels = 3
+    # Parameter count with shared location: p = d + 1 for l2, p = 2d + 1 for normal.
+    expected = n_params * np.log(n_timepoints) if is_bic else 2.0 * n_params
+    pelt = PELTSegmenter(cost=cost, penalty=penalty)
     np.testing.assert_allclose(
-        pelt_l2_bic._compute_penalty(n_timepoints, d, data), expected_l2_bic
-    )
-
-    pelt_l2_aic = PELTSegmenter(cost="l2", penalty="aic")
-    np.testing.assert_allclose(
-        pelt_l2_aic._compute_penalty(n_timepoints, d, data), expected_l2_aic
-    )
-
-    pelt_norm_bic = PELTSegmenter(cost="normal", penalty="bic")
-    np.testing.assert_allclose(
-        pelt_norm_bic._compute_penalty(n_timepoints, d, data), expected_norm_bic
-    )
-
-    pelt_norm_aic = PELTSegmenter(cost="normal", penalty="aic")
-    np.testing.assert_allclose(
-        pelt_norm_aic._compute_penalty(n_timepoints, d, data), expected_norm_aic
+        pelt._compute_penalty(n_timepoints, n_channels), expected
     )
 
 
@@ -431,13 +408,104 @@ def test_pelt_against_brute_force(cost, min_size, jump, axis):
         )
 
 
-def test_pelt_penalty_data_none_fallback():
-    """Without data, L2 assumes unit variance: p = d + 1."""
-    d = 2
-    pelt_bic = PELTSegmenter(cost="l2", penalty="bic")
-    pelt_aic = PELTSegmenter(cost="l2", penalty="aic")
-    np.testing.assert_allclose(
-        pelt_bic._compute_penalty(100, d, None), (d + 1) * np.log(100)
+def test_l2_bic_recovers_both_changepoints_across_scales():
+    """Standardising mixed-scale channels matches manual standardisation."""
+    n_timepoints = 300
+    n_channels = 3
+    channel_scales = np.array([[1.0], [100.0], [0.01]])
+    base_series, true_cps = make_example_segment_series(
+        n_timepoints=n_timepoints,
+        n_channels=n_channels,
+        shift_type="mean",
+        axis=1,
+        return_changepoints=True,
+        random_state=42,
     )
-    np.testing.assert_allclose(pelt_bic._compute_penalty(1, d, None), 0.0)
-    np.testing.assert_allclose(pelt_aic._compute_penalty(100, d, None), 2.0 * (d + 1))
+    scaled_input = base_series * channel_scales
+
+    noise_stds = np.empty((n_channels, 1), dtype=np.float64)
+    for c in range(n_channels):
+        diff = np.diff(scaled_input[c])
+        mad = float(np.median(np.abs(diff - np.median(diff))))
+        noise_stds[c, 0] = 1.4826 * mad / np.sqrt(2.0)
+
+    manual_standardised = scaled_input / noise_stds
+    n_params = n_channels + 1
+    manual_pen = float(n_params * np.log(n_timepoints))
+
+    cps_auto = PELTSegmenter(cost="l2", penalty="bic").fit_predict(scaled_input, axis=1)
+    cps_manual = PELTSegmenter(cost="l2", penalty=manual_pen).fit_predict(
+        manual_standardised, axis=1
+    )
+
+    np.testing.assert_array_equal(cps_auto, cps_manual)
+    np.testing.assert_array_equal(cps_auto, true_cps)
+
+
+def test_l2_constant_and_noisy_channels_no_nan_or_warnings():
+    """Constant channel alongside noisy channels runs cleanly without warnings."""
+    n_timepoints = 300
+    n_noisy_channels = 2
+    noisy_series, true_cps = make_example_segment_series(
+        n_timepoints=n_timepoints,
+        n_channels=n_noisy_channels,
+        shift_type="mean",
+        axis=1,
+        return_changepoints=True,
+        random_state=42,
+    )
+    constant_channel = np.full((1, n_timepoints), 5.0)
+    mixed_series = np.vstack([noisy_series, constant_channel])
+
+    noise_std = _estimate_noise_std(
+        mixed_series - mixed_series.mean(axis=1, keepdims=True)
+    )
+    assert noise_std[n_noisy_channels] == 1.0
+    assert np.all(np.isfinite(noise_std))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        cps = PELTSegmenter(cost="l2", penalty="bic").fit_predict(mixed_series, axis=1)
+
+    assert np.issubdtype(cps.dtype, np.integer)
+    np.testing.assert_array_equal(cps, true_cps)
+
+
+@pytest.mark.parametrize("scale", [0.01, 1.0, 100.0, 1e-5])
+def test_l2_zero_mad_step_series_scale_invariant(scale):
+    """Noiseless step series uses a scale-invariant floor proportional to std."""
+    seg_len = 40
+    true_cps = np.array([seg_len, 2 * seg_len], dtype=np.intp)
+    step_pattern = np.concatenate(
+        [np.zeros(seg_len), np.full(seg_len, 5.0), np.zeros(seg_len)]
+    )
+    scaled_series = step_pattern * scale
+
+    centered = scaled_series[np.newaxis, :] - np.mean(scaled_series)
+    noise_std = _estimate_noise_std(centered)
+    expected_floor = 1e-4 * float(np.std(centered[0]))
+    np.testing.assert_allclose(noise_std, [expected_floor])
+
+    cps = PELTSegmenter(cost="l2", penalty="bic").fit_predict(scaled_series)
+    np.testing.assert_array_equal(cps, true_cps)
+
+
+def test_manual_float_penalty_unstandardised():
+    """Numeric penalty applies to raw cost units without per-channel standardisation."""
+    seg_len = 20
+    step_series = np.concatenate([np.zeros(seg_len), np.ones(seg_len)])
+    # Raw L2 cost with no split is 40 * 0.25 = 10.0; split cost at index 20 is 0.0.
+    manual_pen = 12.0
+    scale_factor = 10.0
+
+    cps_unit = PELTSegmenter(cost="l2", penalty=manual_pen).fit_predict(step_series)
+    cps_scaled_raw = PELTSegmenter(cost="l2", penalty=manual_pen).fit_predict(
+        step_series * scale_factor
+    )
+    cps_scaled_pen = PELTSegmenter(
+        cost="l2", penalty=manual_pen * (scale_factor**2)
+    ).fit_predict(step_series * scale_factor)
+
+    np.testing.assert_array_equal(cps_unit, np.array([], dtype=np.intp))
+    np.testing.assert_array_equal(cps_scaled_raw, np.array([seg_len], dtype=np.intp))
+    np.testing.assert_array_equal(cps_scaled_pen, np.array([], dtype=np.intp))

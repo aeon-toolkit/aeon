@@ -1,9 +1,10 @@
 """PELT (Pruned Exact Linear Time) Segmenter.
 
-Optimal changepoint detection via dynamic programming with an exact pruning
-rule that yields expected O(n) complexity. Supports L2 (mean change) and
-Gaussian log-likelihood (mean + variance change) cost functions, automatic
-penalty selection (BIC / AIC), and multivariate time series.
+Changepoint detection via dynamic programming with an exact pruning rule.
+Expected complexity is O(n) when the number of changepoints grows linearly
+with series length n. Supports L2 (mean change) and Gaussian log-likelihood
+(mean + variance change) cost functions, BIC/AIC penalties, and multivariate
+time series.
 
 Notes
 -----
@@ -17,7 +18,7 @@ References
    https://doi.org/10.1080/01621459.2012.737745
 """
 
-__maintainer__ = []
+__maintainer__ = ["shivamkumxr"]
 __all__ = ["PELTSegmenter"]
 
 import numpy as np
@@ -149,15 +150,39 @@ def _pelt_dp_loop(
     return changepoints
 
 
+def _estimate_noise_std(X: np.ndarray) -> np.ndarray:
+    """Estimate per-channel noise standard deviation via MAD of differences."""
+    n_channels, n_timepoints = X.shape
+    if n_timepoints < 2:
+        return np.ones(n_channels, dtype=np.float64)
+    noise_std = np.empty(n_channels, dtype=np.float64)
+    for c in range(n_channels):
+        channel_std = float(np.std(X[c]))
+        if channel_std == 0.0:
+            # Constant channel: cost is 0 for any scale. Use 1.0 to avoid zero division.
+            noise_std[c] = 1.0
+            continue
+        diff = np.diff(X[c])
+        mad = float(np.median(np.abs(diff - np.median(diff))))
+        # Consistent Gaussian noise std estimator from first differences.
+        sigma = 1.4826 * mad / np.sqrt(2.0)
+        # Relative floor avoids extreme rescaled values when MAD(diff) == 0.
+        noise_std[c] = max(sigma, 1e-4 * channel_std)
+    return noise_std
+
+
 class PELTSegmenter(BaseSegmenter):
     r"""PELT (Pruned Exact Linear Time) changepoint detector.
 
     Detects an unknown number of changepoints in a time series by minimising
-    a penalised cost function using dynamic programming with an exact pruning
-    rule that yields expected O(n) complexity [1]_.
+    a penalised cost function via dynamic programming with an exact pruning
+    rule [1]_.
 
-    The algorithm guarantees that the detected changepoints are the globally
-    optimal solution under the chosen cost and penalty.
+    Expected complexity is O(n) only when the number of changepoints grows
+    linearly with series length ``n`` (worst-case O(n^2)). Pruning preserves
+    optimality over the candidate grid defined by ``jump`` and ``min_size``;
+    when ``jump > 1``, optimality holds only over that restricted candidate
+    grid, not over all positions.
 
     Parameters
     ----------
@@ -170,25 +195,24 @@ class PELTSegmenter(BaseSegmenter):
           Detects changes in mean and/or variance.
 
     penalty : str, float, int, or None, default="bic"
-        Penalty added for each additional changepoint.
+        Penalty added for each additional changepoint, where :math:`d` is the
+        number of channels and :math:`n` is the series length.
 
-        - ``"bic"`` : Bayesian Information Criterion. Under Killick et al.
-          (2012, Section 2.1) [1]_, the changepoint location is shared across
-          channels and counts once towards the parameter count :math:`p`:
-          For ``cost="l2"``, :math:`p = d + 1` (:math:`d` segment means plus
-          1 location). Scaled by the channel noise variances
-          :math:`\hat{\sigma}^2_c` (estimated via the MAD of first differences):
-          :math:`\beta = (\sum_c \hat{\sigma}^2_c + \bar{\sigma}^2) \log(n)`
-          where :math:`\bar{\sigma}^2 = \frac{1}{d} \sum_c \hat{\sigma}^2_c`.
-          For ``cost="normal"``, :math:`p = 2d + 1` (:math:`d` means,
-          :math:`d` variances, plus 1 location) in log-likelihood units:
-          :math:`\beta = (2d + 1) \log(n)`.
-        - ``"aic"`` : Akaike Information Criterion:
-          For ``cost="l2"``,
-          :math:`\beta = 2 (\sum_c \hat{\sigma}^2_c + \bar{\sigma}^2)`.
-          For ``cost="normal"``, :math:`\beta = 2 (2d + 1)`.
+        - ``"bic"`` : Bayesian Information Criterion. With ``cost="l2"``, each
+          channel is first standardised by its estimated noise standard
+          deviation (``1.4826 * MAD(diff(X_c)) / sqrt(2)``) and the penalty is
+          :math:`(d + 1) \log(n)` (:math:`d` segment means plus 1 shared
+          location). With ``cost="normal"``, data is unstandardised and the
+          penalty is :math:`(2d + 1) \log(n)` (:math:`d` means, :math:`d`
+          variances, plus 1 shared location).
+        - ``"aic"`` : Akaike Information Criterion.
+          With ``cost="l2"``, channels are standardised as for ``"bic"`` and the
+          penalty is :math:`2(d + 1)`.
+          With ``cost="normal"``, data is unstandardised and the penalty is
+          :math:`2(2d + 1)`.
         - ``float`` or ``int`` : Manual penalty value (must be finite and >= 0).
-        - ``None`` : No penalty (equivalent to 0).
+          Applies to the raw, unstandardised segment costs.
+        - ``None`` : No penalty (equivalent to 0), applied to raw costs.
 
     min_size : int, default=2
         Minimum number of observations between consecutive changepoints.
@@ -197,7 +221,7 @@ class PELTSegmenter(BaseSegmenter):
     jump : int, default=1
         Subsample interval for candidate changepoint positions.
         ``jump=1`` considers every position; ``jump=k`` considers every
-        k-th position. Larger values trade optimality for speed.
+        k-th position, restricting optimality to that candidate grid.
         Must be an integer >= 1.
 
     Notes
@@ -279,13 +303,22 @@ class PELTSegmenter(BaseSegmenter):
         data = X.astype(np.float64)
         data = data - data.mean(axis=1, keepdims=True)
 
+        if (
+            self.cost == "l2"
+            and isinstance(self.penalty, str)
+            and self.penalty in ("bic", "aic")
+        ):
+            noise_std = _estimate_noise_std(data)
+            # Standardising only rescales costs; changepoint indices are unchanged.
+            data = data / noise_std[:, np.newaxis]
+
         data_T = data.T
         S = np.zeros((n_timepoints + 1, n_channels), dtype=np.float64)
         SS = np.zeros((n_timepoints + 1, n_channels), dtype=np.float64)
         np.cumsum(data_T, axis=0, out=S[1:])
         np.cumsum(data_T**2, axis=0, out=SS[1:])
 
-        pen = self._compute_penalty(n_timepoints, n_channels, data)
+        pen = self._compute_penalty(n_timepoints, n_channels)
         cost_type = 0 if self.cost == "l2" else 1
 
         if self.cost == "normal":
@@ -303,71 +336,7 @@ class PELTSegmenter(BaseSegmenter):
         changepoints = _pelt_dp_loop(S, SS, grid, pen, self.min_size, cost_type, eps)
         return changepoints.astype(np.intp)
 
-    @staticmethod
-    def _cost_l2(S: np.ndarray, SS: np.ndarray, start: int, end: int) -> float:
-        r"""L2 cost: sum of squared deviations from segment mean.
-
-        .. math::
-            \mathcal{C} = \sum_{c} \left[
-                (SS_{end,c} - SS_{start,c})
-                - \frac{(S_{end,c} - S_{start,c})^{2}}{L}
-            \right]
-
-        Parameters
-        ----------
-        S : np.ndarray
-            Prefix sums, shape ``(n+1, n_channels)``.
-        SS : np.ndarray
-            Prefix sums of squares, shape ``(n+1, n_channels)``.
-        start : int
-            Segment start (exclusive).
-        end : int
-            Segment end (inclusive).
-
-        Returns
-        -------
-        float
-            Segment cost.
-        """
-        return _cost_l2_numba(S, SS, start, end)
-
-    @staticmethod
-    def _cost_normal(
-        S: np.ndarray, SS: np.ndarray, start: int, end: int, eps: float = 1e-8
-    ) -> float:
-        r"""Gaussian log-likelihood cost (mean + variance change).
-
-        .. math::
-            \mathcal{C} = \sum_{c} L \, \log(\hat{\sigma}^{2}_{c} + \epsilon)
-
-        where :math:`\hat{\sigma}^{2}_{c}` is the MLE variance for channel
-        *c* on the segment :math:`(start, end]`.
-
-        Parameters
-        ----------
-        S : np.ndarray
-            Prefix sums, shape ``(n+1, n_channels)``.
-        SS : np.ndarray
-            Prefix sums of squares, shape ``(n+1, n_channels)``.
-        start : int
-            Segment start (exclusive).
-        end : int
-            Segment end (inclusive).
-        eps : float, default=1e-8
-            Regularization constant.
-
-        Returns
-        -------
-        float
-            Segment cost.
-        """
-        n_channels = S.shape[1]
-        eps_arr = np.full(n_channels, eps, dtype=np.float64)
-        return _cost_normal_numba(S, SS, start, end, eps_arr)
-
-    def _compute_penalty(
-        self, n_timepoints: int, n_channels: int, data: np.ndarray | None = None
-    ) -> float:
+    def _compute_penalty(self, n_timepoints: int, n_channels: int) -> float:
         """Compute the penalty value from *self.penalty*.
 
         Parameters
@@ -376,9 +345,6 @@ class PELTSegmenter(BaseSegmenter):
             Length of the time series.
         n_channels : int
             Number of channels.
-        data : np.ndarray or None, default=None
-            Centered data array of shape ``(n_channels, n_timepoints)`` used to
-            estimate channel noise variance for L2 penalty scaling.
 
         Returns
         -------
@@ -390,34 +356,14 @@ class PELTSegmenter(BaseSegmenter):
         if not isinstance(self.penalty, str):
             return float(self.penalty)
 
-        if self.cost == "l2":
-            if data is not None and n_timepoints > 1:
-                sum_var = 0.0
-                for c in range(n_channels):
-                    diff = np.diff(data[c])
-                    mad = float(np.median(np.abs(diff - np.median(diff))))
-                    sigma = 1.4826 * mad / np.sqrt(2.0)
-                    var_c = sigma**2
-                    if var_c <= 0.0:
-                        chan_var = float(np.var(data[c]))
-                        var_c = max(1e-8 * chan_var, 1e-8)
-                    sum_var += var_c
-            else:
-                sum_var = float(n_channels)
-
-            mean_var = sum_var / n_channels
-            # p = d + 1 (d segment means + 1 changepoint location)
-            # scaled by noise variance: beta_l2 = sum_c sigma2_c + mean_c sigma2_c
-            scaled_p = sum_var + mean_var
-            if self.penalty == "bic":
-                return float(scaled_p * np.log(n_timepoints))
-            return float(2.0 * scaled_p)
-        else:
-            # p = 2d + 1 (d means + d variances + 1 changepoint location)
-            p = 2.0 * n_channels + 1.0
-            if self.penalty == "bic":
-                return float(p * np.log(n_timepoints))
-            return float(2.0 * p)
+        # L2 standardises channels (d means + 1 shared location);
+        # normal uses unstandardised log-likelihood (2d + 1 parameters).
+        n_params = (
+            float(n_channels + 1) if self.cost == "l2" else 2.0 * n_channels + 1.0
+        )
+        if self.penalty == "bic":
+            return float(n_params * np.log(n_timepoints))
+        return float(2.0 * n_params)
 
     def _validate_params(self) -> None:
         """Validate constructor parameters.
