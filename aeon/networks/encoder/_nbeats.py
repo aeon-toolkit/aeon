@@ -80,13 +80,15 @@ class NBeatsNetwork(BaseDeepLearningNetwork):
         self.num_trend_coefficients = num_trend_coefficients
         self.num_seasonal_coefficients = num_seasonal_coefficients
         self.num_generic_coefficients = num_generic_coefficients
+        # TODO: remove num_generic_coefficients in v1.8.0
         if num_generic_coefficients != "deprecated":
-            warn = "The 'num_generic_coefficients' parameter will be removed in v1.7.0."
+            warn = "The 'num_generic_coefficients' parameter will be removed in v1.8.0."
             warnings.warn(warn, FutureWarning)
         self.share_weights = share_weights
         self.share_coefficients = share_coefficients
+        # TODO: remove share_coefficients in v1.8.0
         if share_coefficients != "deprecated":
-            warn = "The 'share_coefficients' parameter will be removed in v1.7.0."
+            warn = "The 'share_coefficients' parameter will be removed in v1.8.0."
             warnings.warn(warn, FutureWarning)
 
     def _build_dense_block(self, units, activation="relu", n_layers=4):
