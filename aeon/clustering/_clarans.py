@@ -9,6 +9,7 @@ from collections.abc import Callable
 
 import numpy as np
 from numpy.random import RandomState
+from sklearn.utils import check_random_state
 
 from aeon.clustering._k_medoids import TimeSeriesKMedoids
 
@@ -125,11 +126,11 @@ class TimeSeriesCLARANS(TimeSeriesKMedoids):
             distance_params=distance_params,
         )
 
-    def _fit_one_init(self, X: np.ndarray, max_neighbours: int):
+    def _fit_one_init(self, X: np.ndarray, max_neighbours: int, rng: RandomState):
         j = 0
         X_indexes = np.arange(X.shape[0], dtype=int)
         if isinstance(self._init, Callable):
-            best_medoids = self._init(X=X)
+            best_medoids = self._init(X=X, random_state=rng)
         else:
             best_medoids = self._init
         best_non_medoids = np.setdiff1d(X_indexes, best_medoids)
@@ -140,8 +141,8 @@ class TimeSeriesCLARANS(TimeSeriesKMedoids):
         while j < max_neighbours:
             new_medoids = best_medoids.copy()
             new_non_medoids = best_non_medoids.copy()
-            to_replace_index = self._random_state.randint(self.n_clusters)
-            replace_with_index = self._random_state.randint(num_non_medoids)
+            to_replace_index = rng.randint(self.n_clusters)
+            replace_with_index = rng.randint(num_non_medoids)
             temp = new_medoids[to_replace_index]
             new_medoids[to_replace_index] = new_non_medoids[replace_with_index]
             new_non_medoids[replace_with_index] = temp
@@ -162,6 +163,7 @@ class TimeSeriesCLARANS(TimeSeriesKMedoids):
 
     def _fit(self, X: np.ndarray, y=None):
         self._check_params(X)
+        rng = check_random_state(self.random_state)
 
         max_neighbours = self.max_neighbours
         if self.max_neighbours is None:
@@ -173,7 +175,7 @@ class TimeSeriesCLARANS(TimeSeriesKMedoids):
         best_cost = np.inf
 
         for _ in range(self.n_init):
-            centers, cost = self._fit_one_init(X, max_neighbours)
+            centers, cost = self._fit_one_init(X, max_neighbours, rng)
             if cost < best_cost:
                 best_centers = centers
                 best_cost = cost

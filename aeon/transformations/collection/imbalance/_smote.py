@@ -93,12 +93,10 @@ class SMOTE(BaseCollectionTransformer):
         self.weights = weights
         self.n_jobs = n_jobs
 
-        self._random_state = None
         self._distance_params = distance_params or {}
         super().__init__()
 
     def _fit(self, X, y=None):
-        self._random_state = check_random_state(self.random_state)
         self._n_jobs = check_n_jobs(self.n_jobs)
 
         # set the additional_neighbor required by SMOTE
@@ -134,6 +132,7 @@ class SMOTE(BaseCollectionTransformer):
         X = np.squeeze(X, axis=1)
         X_resampled = [X.copy()]
         y_resampled = [y.copy()]
+        rng = check_random_state(self.random_state)
 
         # got the minority class label and the number needs to be generated
         for class_sample, n_samples in self.sampling_strategy_.items():
@@ -145,7 +144,7 @@ class SMOTE(BaseCollectionTransformer):
             self.nn_.fit(X_class, y_class)
             nns = self.nn_.kneighbors(X_class, return_distance=False)[:, 1:]
             X_new, y_new = self._make_samples(
-                X_class, y.dtype, class_sample, X_class, nns, n_samples, 1.0
+                X_class, y.dtype, class_sample, X_class, nns, n_samples, 1.0, rng=rng
             )
             X_resampled.append(X_new)
             y_resampled.append(y_new)
@@ -155,7 +154,15 @@ class SMOTE(BaseCollectionTransformer):
         return X_resampled, y_resampled
 
     def _make_samples(
-        self, X, y_dtype, y_type, nn_data, nn_num, n_samples, step_size=1.0
+        self,
+        X,
+        y_dtype,
+        y_type,
+        nn_data,
+        nn_num,
+        n_samples,
+        step_size,
+        rng,
     ):
         """Make artificial samples constructed based on nearest neighbours.
 
@@ -193,12 +200,10 @@ class SMOTE(BaseCollectionTransformer):
         y_new : ndarray
             Target values for synthetic samples of shape (n_samples_new,).
         """
-        samples_indices = self._random_state.randint(
-            low=0, high=nn_num.size, size=n_samples
-        )
+        samples_indices = rng.randint(low=0, high=nn_num.size, size=n_samples)
 
         # np.newaxis for backwards compatibility with random_state
-        steps = step_size * self._random_state.uniform(size=n_samples)[:, np.newaxis]
+        steps = step_size * rng.uniform(size=n_samples)[:, np.newaxis]
         rows = np.floor_divide(samples_indices, nn_num.shape[1])
         cols = np.mod(samples_indices, nn_num.shape[1])
 
