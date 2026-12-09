@@ -95,8 +95,7 @@ def _extract_top_k_from_dist_profile(
 
             # Distances are sorted, so we can break early. Masked candidates
             # are np.inf and are not returned even when threshold is np.inf.
-            d = flat_profile[flat_idx]
-            if d == np.inf or d > threshold:
+            if flat_profile[flat_idx] == np.inf or flat_profile[flat_idx] > threshold:
                 break
 
             top_k_indexes[_current_k, 0] = i_case
@@ -118,8 +117,7 @@ def _extract_top_k_from_dist_profile(
         sorted_indexes = partitioned[np.argsort(flat_profile[partitioned])]
 
         for flat_idx in sorted_indexes:
-            d = flat_profile[flat_idx]
-            if d != np.inf and d <= threshold:
+            if flat_profile[flat_idx] != np.inf and flat_profile[flat_idx] <= threshold:
                 i_case = flat_idx // n_candidates
                 i_ts = flat_idx % n_candidates
                 top_k_indexes[_current_k, 0] = i_case
