@@ -36,10 +36,15 @@ def _check_edr_epsilon(epsilon) -> None:
     negative value makes even identical series maximally distant, and NaN
     makes every pair match.
     """
-    # `not >=` also rejects NaN; a `!= itself` check is optimised away
-    # under fastmath on some platforms.
-    if epsilon is not None and not epsilon >= 0:
-        raise ValueError("epsilon must be non-negative")
+    if epsilon is not None:
+        # Bit-pattern NaN check: fastmath lets the compiler optimise
+        # NaN comparisons away (observed on Windows), integer ops cannot.
+        bits = np.float64(epsilon).view(np.int64)
+        is_nan = (bits & 0x7FF0000000000000) == 0x7FF0000000000000 and (
+            bits & 0x000FFFFFFFFFFFFF
+        ) != 0
+        if epsilon < 0 or is_nan:
+            raise ValueError("epsilon must be non-negative")
 
 
 @njit(cache=True, fastmath=True)
@@ -441,8 +446,7 @@ def edr_pairwise_distance(
            [1., 0., 1.],
            [1., 1., 0.]])
     """
-    # `not >=` also rejects NaN; a `!= itself` check is optimised away
-    # under fastmath on some platforms.
+    # `not >=` also rejects NaN.
     if epsilon is not None and not epsilon >= 0:
         raise ValueError("epsilon must be non-negative")
     if window is not None or itakura_max_slope is not None:
