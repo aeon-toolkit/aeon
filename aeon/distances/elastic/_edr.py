@@ -29,6 +29,20 @@ def _warn_bounding_deprecated(stacklevel=2):
 
 
 @njit(cache=True, fastmath=True)
+def _check_edr_epsilon(epsilon) -> None:
+    """Validate the matching threshold ``epsilon``.
+
+    ``epsilon`` is a distance threshold, so it must be non-negative; a
+    negative value makes even identical series maximally distant, and NaN
+    makes every pair match.
+    """
+    if epsilon is not None and (
+        epsilon < 0 or epsilon != epsilon
+    ):  # epsilon != epsilon catches NaN
+        raise ValueError("epsilon must be non-negative")
+
+
+@njit(cache=True, fastmath=True)
 def edr_distance(
     x: np.ndarray,
     y: np.ndarray,
@@ -114,6 +128,7 @@ def edr_distance(
     >>> edr_distance(x, y)
     1.0
     """
+    _check_edr_epsilon(epsilon)
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -200,6 +215,7 @@ def edr_cost_matrix(
            [8., 7., 6., 5., 4., 3., 2., 1., 0., 1.],
            [9., 8., 7., 6., 5., 4., 3., 2., 1., 0.]])
     """
+    _check_edr_epsilon(epsilon)
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -425,6 +441,10 @@ def edr_pairwise_distance(
            [1., 0., 1.],
            [1., 1., 0.]])
     """
+    if epsilon is not None and (
+        epsilon < 0 or epsilon != epsilon
+    ):  # epsilon != epsilon catches NaN
+        raise ValueError("epsilon must be non-negative")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)
 
