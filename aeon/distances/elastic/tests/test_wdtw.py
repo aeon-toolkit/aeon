@@ -68,3 +68,16 @@ def test_wdtw_pairwise_distance_mixed_dtypes(dtype_y, bounding):
                     -1, -1
                 ]
         assert_allclose(pw, expected, rtol=_mixed_rtol(dtype_y))
+
+
+@pytest.mark.parametrize("g", [-0.05, -1.0, float("nan")])
+def test_wdtw_negative_g_raises(g):
+    """A negative/NaN penalty parameter must raise."""
+    x = np.array([0.0, 1.0, 2.0, 3.0])
+    y = np.array([0.0, 1.0, 2.0, 4.0])
+    with pytest.raises(ValueError, match="g must be non-negative"):
+        wdtw_distance(x, y, g=g)
+    with pytest.raises(ValueError, match="g must be non-negative"):
+        wdtw_cost_matrix(x, y, g=g)
+    with pytest.raises(ValueError, match="g must be non-negative"):
+        wdtw_pairwise_distance(x.reshape(1, 1, -1), g=g)

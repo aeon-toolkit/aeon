@@ -29,6 +29,17 @@ def _warn_bounding_deprecated(stacklevel=2):
 
 
 @njit(cache=True, fastmath=True)
+def _check_wdtw_g(g: float) -> None:
+    """Validate the WDTW penalty parameter ``g``.
+
+    ``g`` controls how strongly larger warpings are penalised, so it must be
+    non-negative; a negative value rewards larger warpings instead.
+    """
+    if g < 0 or g != g:  # g != g catches NaN
+        raise ValueError("g must be non-negative")
+
+
+@njit(cache=True, fastmath=True)
 def wdtw_distance(
     x: np.ndarray,
     y: np.ndarray,
@@ -114,6 +125,7 @@ def wdtw_distance(
     >>> round(wdtw_distance(x, y),1)
     356.5
     """
+    _check_wdtw_g(g)
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -219,6 +231,7 @@ def wdtw_cost_matrix(
              26.87567559,  14.37567559,   6.57563393,   2.30044662,
               0.450166  ,   0.        ]])
     """
+    _check_wdtw_g(g)
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -446,6 +459,8 @@ def wdtw_pairwise_distance(
            [ 20.25043711,   0.        ,  39.64543037],
            [139.70656066,  39.64543037,   0.        ]])
     """
+    if g < 0 or g != g:  # g != g catches NaN
+        raise ValueError("g must be non-negative")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)
 
