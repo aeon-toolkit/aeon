@@ -116,3 +116,16 @@ def test_msm_pairwise_distance_mixed_dtypes(dtype_y, independent, bounding):
                     msm_cost_matrix, a[i], b[j], bounding, independent=independent
                 )[-1, -1]
         assert_allclose(pw, expected, rtol=_mixed_rtol(dtype_y))
+
+
+@pytest.mark.parametrize("c", [-2.0, -0.5, float("nan")])
+def test_msm_negative_c_raises(c):
+    """A negative split/merge cost must raise instead of giving a negative distance."""
+    x = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
+    y = np.array([1.0, 2.0, 4.0, 4.0, 6.0])
+    with pytest.raises(ValueError, match="c must be non-negative"):
+        msm_distance(x, y, c=c)
+    with pytest.raises(ValueError, match="c must be non-negative"):
+        msm_cost_matrix(x, y, c=c)
+    with pytest.raises(ValueError, match="c must be non-negative"):
+        msm_pairwise_distance(x.reshape(1, 1, -1), c=c)

@@ -29,6 +29,17 @@ def _warn_bounding_deprecated(stacklevel=2):
 
 
 @njit(cache=True, fastmath=True)
+def _check_msm_c(c: float) -> None:
+    """Validate the MSM split/merge cost ``c``.
+
+    ``c`` is an operation cost, so it must be non-negative; a negative value
+    makes the "distance" negative, even between a series and itself.
+    """
+    if c < 0 or c != c:  # c != c catches NaN
+        raise ValueError("c must be non-negative")
+
+
+@njit(cache=True, fastmath=True)
 def msm_distance(
     x: np.ndarray,
     y: np.ndarray,
@@ -131,6 +142,7 @@ def msm_distance(
     >>> y = np.array([[11, 12, 13, 14, 15, 16, 17, 18, 19, 20]])
     >>> dist = msm_distance(x, y)
     """
+    _check_msm_c(c)
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -236,6 +248,7 @@ def msm_cost_matrix(
            [16., 14., 12., 10.,  8.,  6.,  4.,  2.,  0.,  2.],
            [18., 16., 14., 12., 10.,  8.,  6.,  4.,  2.,  0.]])
     """
+    _check_msm_c(c)
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -701,6 +714,8 @@ def msm_pairwise_distance(
            [10.,  0., 14.],
            [17., 14.,  0.]])
     """
+    if c < 0 or c != c:  # c != c catches NaN
+        raise ValueError("c must be non-negative")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)
 
