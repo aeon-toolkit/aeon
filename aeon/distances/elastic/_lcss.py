@@ -36,7 +36,7 @@ def _check_lcss_epsilon(epsilon: float) -> None:
     negative value makes even identical series maximally distant, and NaN
     makes every pair match.
     """
-    if epsilon < 0 or epsilon != epsilon:  # epsilon != epsilon catches NaN
+    if not epsilon >= 0:  # `not >=` also rejects NaN (see _edr.py)
         raise ValueError("epsilon must be non-negative")
 
 
@@ -408,7 +408,7 @@ def lcss_pairwise_distance(
            [0.66666667, 0.        , 0.75      ],
            [1.        , 0.75      , 0.        ]])
     """
-    if epsilon < 0 or epsilon != epsilon:  # epsilon != epsilon catches NaN
+    if not epsilon >= 0:  # `not >=` also rejects NaN (see _edr.py)
         raise ValueError("epsilon must be non-negative")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)

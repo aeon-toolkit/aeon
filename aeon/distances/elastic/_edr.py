@@ -36,9 +36,9 @@ def _check_edr_epsilon(epsilon) -> None:
     negative value makes even identical series maximally distant, and NaN
     makes every pair match.
     """
-    if epsilon is not None and (
-        epsilon < 0 or epsilon != epsilon
-    ):  # epsilon != epsilon catches NaN
+    # `not >=` also rejects NaN; a `!= itself` check is optimised away
+    # under fastmath on some platforms.
+    if epsilon is not None and not epsilon >= 0:
         raise ValueError("epsilon must be non-negative")
 
 
@@ -441,9 +441,9 @@ def edr_pairwise_distance(
            [1., 0., 1.],
            [1., 1., 0.]])
     """
-    if epsilon is not None and (
-        epsilon < 0 or epsilon != epsilon
-    ):  # epsilon != epsilon catches NaN
+    # `not >=` also rejects NaN; a `!= itself` check is optimised away
+    # under fastmath on some platforms.
+    if epsilon is not None and not epsilon >= 0:
         raise ValueError("epsilon must be non-negative")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)
