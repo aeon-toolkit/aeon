@@ -36,7 +36,13 @@ def _check_lcss_epsilon(epsilon: float) -> None:
     negative value makes even identical series maximally distant, and NaN
     makes every pair match.
     """
-    if not epsilon >= 0:  # `not >=` also rejects NaN (see _edr.py)
+    # Bit-pattern NaN check: fastmath lets the compiler optimise
+    # NaN comparisons away (observed on Windows), integer ops cannot.
+    bits = np.float64(epsilon).view(np.int64)
+    is_nan = (bits & 0x7FF0000000000000) == 0x7FF0000000000000 and (
+        bits & 0x000FFFFFFFFFFFFF
+    ) != 0
+    if epsilon < 0 or is_nan:
         raise ValueError("epsilon must be non-negative")
 
 
