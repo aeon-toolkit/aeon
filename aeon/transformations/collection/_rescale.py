@@ -9,9 +9,20 @@ from aeon.utils.numba.general import AEON_NUMBA_STD_THRESHOLD
 class Normalizer(BaseCollectionTransformer):
     """Normaliser transformer for collections.
 
-    This transformer applies z-normalization  applied along the timepoints axis (the
-    last axis). For multivariate data, it normalizes each channel independently.
-    Series with a standard deviation of at most 1e-8 are only centred, not scaled.
+    This transformer applies z-normalization applied along the specified timepoints axis
+    (by default, the last axis). For multivariate data, it normalizes each channel
+    independently. Series with a standard deviation of at most 1e-8 are only centred,
+    not scaled.
+
+    Parameters
+    ----------
+    mean: float, default=0.0
+        Mean value to scale to.
+    std: float, default=1.0
+        Standard deviation value to scale to.
+    axis: int, default=-1
+        Axis along which to compute the mean and standard deviation. Default is -1,
+        which corresponds to the last axis (timepoints axis).
 
     Examples
     --------
@@ -27,14 +38,17 @@ class Normalizer(BaseCollectionTransformer):
     """
 
     _tags = {
-        "X_inner_type": ["numpy3D", "np-list"],
+        "X_inner_type": ["numpy2D", "numpy3D", "np-list"],
         "fit_is_empty": True,
         "capability:multivariate": True,
         "capability:unequal_length": True,
     }
 
-    def __init__(self):
+    def __init__(self, mean: float = 0.0, std: float = 1.0, axis: int = -1):
         super().__init__()
+        self.mean = mean
+        self.std = std
+        self.axis = axis
 
     def _transform(self, X, y=None) -> np.ndarray:
         """
@@ -43,9 +57,17 @@ class Normalizer(BaseCollectionTransformer):
         Parameters
         ----------
         X : np.ndarray or list
-            Collection to transform. Either a list of 2D arrays with shape
-            ``(n_channels, n_timepoints_i)`` or a single 3D array of shape
-            ``(n_cases, n_channels, n_timepoints)``.
+            Collection to transform. Either:
+            - a 3D array of shape :
+                + if axis = -1: ``(n_cases, n_channels, n_timepoints)``
+                + if axis = 1: ``(n_cases, n_timepoints, n_channels)``
+            - a list of ``n_cases`` 2D arrays
+                + if axis = -1: ``(n_channels, n_timepoints_i)``
+                + if axis = 0: ``(n_timepoints_i, n_channels)``
+            - a 2D array of shape :
+                + if axis = -1: ``(n_channels, n_timepoints)``
+                    or ``(n_cases, n_timepoints)``
+                + if axis = 0: ``(n_timepoints, n_channels)``
         y : None
             Ignored.
 
@@ -56,22 +78,13 @@ class Normalizer(BaseCollectionTransformer):
         """
         if isinstance(X, np.ndarray):
             # Case 1: X is a single 3D array
-            mean_val = np.mean(X, axis=-1, keepdims=True)
-            std_val = np.std(X, axis=-1, keepdims=True)
+            mean_val = np.nanmean(X, axis=self.axis, keepdims=True)
+            std_val = np.nanstd(X, axis=self.axis, keepdims=True)
             std_val = np.where(std_val <= AEON_NUMBA_STD_THRESHOLD, 1, std_val)
-            X_standardized = (X - mean_val) / std_val
-            return X_standardized
-
+            return (X - mean_val) / std_val * self.std + self.mean
         else:
             # Case 2: X is a list of 2D arrays
-            Xt = []
-            for x in X:
-                mean_val = np.mean(x, axis=-1, keepdims=True)
-                std_val = np.std(x, axis=-1, keepdims=True)
-                std_val = np.where(std_val <= AEON_NUMBA_STD_THRESHOLD, 1, std_val)
-                x_standardized = (x - mean_val) / std_val
-                Xt.append(x_standardized)
-            return Xt
+            return [self._transform(x) for x in X]
 
 
 class MinMaxScaler(BaseCollectionTransformer):
@@ -79,7 +92,8 @@ class MinMaxScaler(BaseCollectionTransformer):
 
     This transformer scales a collection of time series data to a specified range
     [min,max] along the time axis. The default is to [0,1]. For multivariate,
-    it scales each channel independently.
+    it scales each channel independently. When working with unequal length series, axis
+    is relative to the numpy arrays dimensions and could be either 0 or 1.
 
 
     Parameters
@@ -88,6 +102,9 @@ class MinMaxScaler(BaseCollectionTransformer):
         Minimum value of the range to scale to.
     max: float, default=1
         Maximum value of the range to scale to.
+    axis: int, default=-1
+        Axis along which to compute the min and max. Default is -1, which corresponds to
+        the last axis (timepoints axis).
 
     Examples
     --------
@@ -104,16 +121,17 @@ class MinMaxScaler(BaseCollectionTransformer):
     """
 
     _tags = {
-        "X_inner_type": ["numpy3D", "np-list"],
+        "X_inner_type": ["numpy2D", "numpy3D", "np-list"],
         "fit_is_empty": True,
         "capability:multivariate": True,
         "capability:unequal_length": True,
     }
 
-    def __init__(self, min: float = 0, max: float = 1):
+    def __init__(self, min: float = 0, max: float = 1, axis: int = -1):
+        super().__init__()
         self.min = min
         self.max = max
-        super().__init__()
+        self.axis = axis
 
     def _transform(self, X, y=None) -> np.ndarray:
         """
@@ -122,9 +140,17 @@ class MinMaxScaler(BaseCollectionTransformer):
         Parameters
         ----------
         X: np.ndarray or list
-            Collection to transform. Either a list of 2D arrays with shape
-            ``(n_channels, n_timepoints_i)`` or a single 3D array of shape
-            ``(n_cases, n_channels, n_timepoints)``.
+            Collection to transform. Either:
+            - a 3D array of shape :
+                + if axis = -1: ``(n_cases, n_channels, n_timepoints)``
+                + if axis = 1: ``(n_cases, n_timepoints, n_channels)``
+            - a list of ``n_cases`` 2D arrays
+                + if axis = -1: ``(n_channels, n_timepoints_i)``
+                + if axis = 0: ``(n_timepoints_i, n_channels)``
+            - a 2D array of shape :
+                + if axis = -1: ``(n_channels, n_timepoints)``
+                    or ``(n_cases, n_timepoints)``
+                + if axis = 0: ``(n_timepoints, n_channels)``
         y: None
            Ignored.
 
@@ -140,27 +166,15 @@ class MinMaxScaler(BaseCollectionTransformer):
 
         if isinstance(X, np.ndarray):
             # Case 1: Equal length series, X is a single 3D array
-            min_val = np.min(X, axis=-1, keepdims=True)
-            max_val = np.max(X, axis=-1, keepdims=True)
-            range_val = np.where(
-                max_val - min_val == 0, 1, max_val - min_val
-            )  # Prevent division by zero
-            X_scaled = (X - min_val) / range_val
-            X_scaled = self.min + X_scaled * (self.max - self.min)
-            return X_scaled
+            min_val = np.nanmin(X, axis=self.axis, keepdims=True)
+            max_val = np.nanmax(X, axis=self.axis, keepdims=True)
+            # Prevent division by zero
+            delta = max_val - min_val
+            delta = np.where(delta == 0, 1, delta)
+            return (X - min_val) / delta * (self.max - self.min) + self.min
         else:
             # Case 2: Unequal length series, X is a list of 2D arrays
-            Xt = []
-            for x in X:
-                min_val = np.min(x, axis=-1, keepdims=True)
-                max_val = np.max(x, axis=-1, keepdims=True)
-                range_val = np.where(
-                    max_val - min_val == 0, 1, max_val - min_val
-                )  # Prevent division by zero
-                x_scaled = (x - min_val) / range_val
-                x_scaled = self.min + x_scaled * (self.max - self.min)
-                Xt.append(x_scaled)
-            return Xt
+            return [self._transform(x) for x in X]
 
 
 class Centerer(BaseCollectionTransformer):
@@ -168,6 +182,16 @@ class Centerer(BaseCollectionTransformer):
 
     This transformer recentres series to have zero mean, but does not change the
     variance. For multivariate data, it normalizes each channel independently.
+    When working with unequal length series, axis is relative to the numpy arrays
+    dimensions and could be either 0 or 1.
+
+    Parameters
+    ----------
+    mean: float, default=0.0
+        Mean value to scale to.
+    axis: int, default=-1
+        Axis along which to compute the mean. Default is -1, which corresponds to the
+        last axis (timepoints axis).
 
     Examples
     --------
@@ -181,13 +205,15 @@ class Centerer(BaseCollectionTransformer):
     """
 
     _tags = {
-        "X_inner_type": ["numpy3D", "np-list"],
+        "X_inner_type": ["numpy2D", "numpy3D", "np-list"],
         "fit_is_empty": True,
         "capability:multivariate": True,
         "capability:unequal_length": True,
     }
 
-    def __init__(self):
+    def __init__(self, mean: float = 0.0, axis: int = -1):
+        self.mean = mean
+        self.axis = axis
         super().__init__()
 
     def _transform(self, X, y=None) -> np.ndarray:
@@ -197,9 +223,17 @@ class Centerer(BaseCollectionTransformer):
         Parameters
         ----------
         X : np.ndarray or list
-            Collection to transform. Either a list of 2D arrays with shape
-            ``(n_channels, n_timepoints_i)`` or a single 3D array of shape
-            ``(n_cases, n_channels, n_timepoints)``.
+            Collection to transform. Either:
+            - a 3D array of shape :
+                + if axis = -1: ``(n_cases, n_channels, n_timepoints)``
+                + if axis = 1: ``(n_cases, n_timepoints, n_channels)``
+            - a list of ``n_cases`` 2D arrays
+                + if axis = -1: ``(n_channels, n_timepoints_i)``
+                + if axis = 0: ``(n_timepoints_i, n_channels)``
+            - a 2D array of shape :
+                + if axis = -1: ``(n_channels, n_timepoints)``
+                    or ``(n_cases, n_timepoints)``
+                + if axis = 0: ``(n_timepoints, n_channels)``
         y : None
             Ignored.
 
@@ -210,15 +244,8 @@ class Centerer(BaseCollectionTransformer):
         """
         if isinstance(X, np.ndarray):
             # Case 1: X is a single 3D array
-            mean_val = np.mean(X, axis=-1, keepdims=True)
-            Xt = X - mean_val
-            return Xt
+            mean_val = np.nanmean(X, axis=self.axis, keepdims=True)
+            return X - mean_val + self.mean
 
         else:
-            # Case 2: X is a list of 2D arrays
-            Xt = []
-            for x in X:
-                mean_val = np.mean(x, axis=-1, keepdims=True)
-                xt = x - mean_val
-                Xt.append(xt)
-            return Xt
+            return [self._transform(x) for x in X]
