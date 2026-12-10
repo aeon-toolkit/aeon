@@ -807,7 +807,7 @@ eeg2026 = [
     "VisualSpeech",
 ]
 
-# 38 rehab motion [8]
+# 39 rehab motion [8]
 rehab_pile = [
     "IRDS-EFL",
     "IRDS-EFR",
@@ -833,6 +833,7 @@ rehab_pile = [
     "KINECAL-GGFV",
     "KINECAL-QSEC",
     "KINECAL-QSEO",
+    "SPHERE-WUS",
     "UCDHE-MP",
     "UCDHE-MP-MC",
     "UCDHE-Rowing",

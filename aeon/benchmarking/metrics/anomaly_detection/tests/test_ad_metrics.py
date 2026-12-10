@@ -94,11 +94,16 @@ def test_continuous_metric_swapped_arguments(metric):
     rng = np.random.default_rng(0)
     good = rng.uniform(0, 0.3, size=40) + 0.7 * y_true
     inverted = 1.0 - good
+    kwargs = (
+        {"max_buffer_size": 8}
+        if metric in (range_roc_vus_score, range_pr_vus_score)
+        else {}
+    )
 
     for y_score in (good, inverted):
-        expected = metric(y_true, y_score)
+        expected = metric(y_true, y_score, **kwargs)
         with pytest.warns(UserWarning, match="permuted"):
-            swapped = metric(y_score, y_true)
+            swapped = metric(y_score, y_true, **kwargs)
         np.testing.assert_almost_equal(swapped, expected)
 
 
