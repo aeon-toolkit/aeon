@@ -57,3 +57,11 @@ def test_kasba_reproducible_with_random_state():
 
     assert np.array_equal(first.labels_, second.labels_)
     np.testing.assert_allclose(first.cluster_centers_, second.cluster_centers_)
+
+
+def test_kasba_identical_series_raises_clear_error():
+    """Test identical series give a ValueError, not an IndexError."""
+    X, _ = make_example_3d_numpy(n_cases=14, n_channels=1, n_timepoints=30)
+    X = np.ones_like(X)  # identical series: every case joins the same cluster
+    with pytest.raises(ValueError, match="empty clusters kept forming"):
+        KASBA(n_clusters=2, random_state=0).fit(X)
