@@ -3,9 +3,22 @@
 __maintainer__ = []
 __all__ = ["DownsampleTransformer"]
 
+import math
+
 import numpy as np
 
 from aeon.transformations.collection.base import BaseCollectionTransformer
+
+
+def _decimation_step(ratio: float, what: str) -> int:
+    """Return integer decimation step for an exact ratio, or raise ValueError."""
+    step = int(round(ratio))
+    if step < 1 or not math.isclose(ratio, step, rel_tol=1e-9):
+        raise ValueError(
+            f"{what} of {ratio:.6g} is not achievable by decimation: "
+            "use an integer ratio (or proportion of the form 1 - 1/n)."
+        )
+    return step
 
 
 class DownsampleTransformer(BaseCollectionTransformer):
@@ -84,9 +97,11 @@ class DownsampleTransformer(BaseCollectionTransformer):
         self._check_parameters()
 
         if self.downsample_by == "frequency":
-            step = int(self.source_sfreq / self.target_sfreq)
+            step = _decimation_step(
+                self.source_sfreq / self.target_sfreq, "frequency ratio"
+            )
         elif self.downsample_by == "proportion":
-            step = int(1 / (1 - self.proportion))
+            step = _decimation_step(1 / (1 - self.proportion), "proportion")
 
         X_downsampled = []
         for x in X:
@@ -115,6 +130,10 @@ class DownsampleTransformer(BaseCollectionTransformer):
         if self.downsample_by == "frequency":
             if self.source_sfreq is None or self.target_sfreq is None:
                 raise ValueError("source_sfreq and target_sfreq must be provided")
+            if self.source_sfreq <= 0 or self.target_sfreq <= 0:
+                raise ValueError(
+                    "source_sfreq and target_sfreq must be strictly positive."
+                )
             if self.source_sfreq < self.target_sfreq:
                 raise ValueError("source_sfreq must be > target_sfreq")
 
