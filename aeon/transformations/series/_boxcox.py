@@ -136,6 +136,13 @@ class BoxCoxTransformer(SeriesInverseTransformerMixin, BaseSeriesTransformer):
         self: a fitted instance of the estimator
         """
         X = X.squeeze()
+        # Box-Cox has no defined lambda for a constant series: every lambda gives the
+        # same log-likelihood, so the optimisers fail with an unclear error.
+        if np.ptp(X) == 0:
+            raise ValueError(
+                "BoxCoxTransformer cannot be fitted on a constant series, as the "
+                "Box-Cox lambda is not defined for constant data."
+            )
         if self.method == "guerrero":
             self.lambda_ = _guerrero(X, self.sp, self.bounds)
         else:

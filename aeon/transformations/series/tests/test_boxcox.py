@@ -93,3 +93,11 @@ def test_boxcox_invalid_bounds_raises():
     """Fitting rejects bounds that are not a lower-upper pair."""
     with pytest.raises(ValueError, match="tuple of length 2"):
         BoxCoxTransformer(bounds=(1, 2, 3)).fit(load_airline())
+
+
+@pytest.mark.parametrize("method", ["mle", "pearsonr", "guerrero"])
+def test_boxcox_constant_series_raises(method):
+    """Test BoxCoxTransformer raises a clear error on a constant series."""
+    t = BoxCoxTransformer(method=method, sp=4 if method == "guerrero" else None)
+    with pytest.raises(ValueError, match="constant series"):
+        t.fit(np.ones(50))
