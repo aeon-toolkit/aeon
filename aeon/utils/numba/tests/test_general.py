@@ -221,6 +221,7 @@ def test_sliding_mean_std_constant_with_offset(dilation):
     _, _, std = get_subsequence_with_mean_std(X, 0, 32, dilation)
     assert_array_equal(std, 0)
 
+
 def _hard_series(case, n=300):
     """Make a 2 channel series for a hard case of the mean and std computation."""
     rng = np.random.default_rng(42)
@@ -310,6 +311,7 @@ def test_mean_std_below_threshold():
     assert_array_equal(std, 0)
     _, _, std = get_subsequence_with_mean_std(X, 0, 8, 1)
     assert_array_equal(std, 0)
+
 
 @pytest.mark.parametrize("dtype", DATATYPES)
 def test_float_output_dtype_follows_input_precision(dtype):
