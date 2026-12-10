@@ -99,6 +99,18 @@ def test_mass_distance_profile_matches_reference(normalize, n_channels):
     np.testing.assert_allclose(got, expected, atol=1e-6)
 
 
+def test_mass_normalized_is_scale_invariant():
+    """Normalized MASS gives the same profile at scale 1 and scale 1e6."""
+    X = np.random.default_rng(42).normal(0, 2.5e-5, size=(3, 2, 64))
+    query = X[1, :, 10:18].copy()
+    expected = _reference_distance_profile(X, query, 8, True)
+
+    for scale in [1, 1e6]:
+        est = MASS(length=8, normalize=True).fit(X * scale)
+        got = est.compute_distance_profile(query * scale)
+        np.testing.assert_allclose(got, expected, atol=1e-6)
+
+
 @pytest.mark.parametrize("normalize", [False, True])
 def test_mass_predict_finds_self_match(normalize):
     """A query taken from the fitted collection is recovered at distance ~0."""

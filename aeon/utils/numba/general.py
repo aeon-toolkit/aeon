@@ -432,6 +432,26 @@ def get_subsequence(
 
 
 @njit(fastmath=True, cache=True)
+def _centred_window_sums(x, i_start, length, dilation):
+    """Return the first value of a window and the sums of its centred values.
+
+    The values are centred on the first value of the window. A shift does not change
+    the variance, and small centred values give a small rounding error. A constant
+    window gives sums of exactly zero.
+    """
+    shift = np.float64(x[i_start])
+    _sum = 0.0
+    _sum2 = 0.0
+    idx = i_start
+    for _ in range(length):
+        _d = x[idx] - shift
+        _sum += _d
+        _sum2 += _d * _d
+        idx += dilation
+    return shift, _sum, _sum2
+
+
+@njit(fastmath=True, cache=True)
 def get_subsequence_with_mean_std(
     X: np.ndarray, i_start: int, length: int, dilation: int
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -463,24 +483,17 @@ def get_subsequence_with_mean_std(
     means = np.zeros(n_channels, dtype=output_dtype)
     stds = np.zeros(n_channels, dtype=output_dtype)
     for i_channel in prange(n_channels):
-        _sum = 0
-        _sum2 = 0
-        _is_constant = True
         idx = i_start
         for i_length in prange(length):
-            _v = X[i_channel, idx]
-
-            _sum += _v
-            _sum2 += _v * _v
-
-            values[i_channel, i_length] = _v
-            if _v != X[i_channel, i_start]:
-                _is_constant = False
+            values[i_channel, i_length] = X[i_channel, idx]
             idx += dilation
 
-        means[i_channel] = _sum / length
-        _s = (_sum2 / length) - (means[i_channel] ** 2)
-        if not _is_constant and _s > AEON_NUMBA_STD_THRESHOLD**2:
+        _shift, _sum, _sum2 = _centred_window_sums(
+            X[i_channel], i_start, length, dilation
+        )
+        means[i_channel] = _shift + _sum / length
+        _s = (_sum2 - _sum * _sum / length) / length
+        if _s > AEON_NUMBA_STD_THRESHOLD**2:
             stds[i_channel] = _s**0.5
 
     return values, means, stds
@@ -526,51 +539,55 @@ def sliding_mean_std_one_series(
         for i_length in prange(length):
             _idx_sub[i_length] = (i_length * dilation) + i_mod_dil
 
+        _shift = np.zeros(n_channels)
         _sum = np.zeros(n_channels)
         _sum2 = np.zeros(n_channels)
-        # Number of consecutive equal values before the last one in the window
-        _n_equal = np.zeros(n_channels, dtype=np.intp)
+        # Largest sum of squares since the last direct computation
+        _scale = np.zeros(n_channels)
 
         # Initialize first subsequence if it is valid
         if np.all(_idx_sub < n_timepoints):
-            for i_length in prange(length):
-                _idx_sub[i_length] = (i_length * dilation) + i_mod_dil
-                for i_channel in prange(n_channels):
-                    _v = X[i_channel, _idx_sub[i_length]]
-                    _sum[i_channel] += _v
-                    _sum2[i_channel] += _v * _v
-                    if i_length > 0:
-                        if _v == X[i_channel, _idx_sub[i_length] - dilation]:
-                            _n_equal[i_channel] += 1
-                        else:
-                            _n_equal[i_channel] = 0
-
-            # Compute means and stds
             for i_channel in prange(n_channels):
-                mean[i_channel, i_mod_dil] = _sum[i_channel] / length
-                _s = (_sum2[i_channel] / length) - (mean[i_channel, i_mod_dil] ** 2)
-                _is_constant = _n_equal[i_channel] >= length - 1
-                if not _is_constant and _s > AEON_NUMBA_STD_THRESHOLD**2:
+                _sh, _s1, _s2 = _centred_window_sums(
+                    X[i_channel], i_mod_dil, length, dilation
+                )
+                _shift[i_channel] = _sh
+                _sum[i_channel] = _s1
+                _sum2[i_channel] = _s2
+                _scale[i_channel] = _s2
+
+                mean[i_channel, i_mod_dil] = _sh + _s1 / length
+                _s = (_s2 - _s1 * _s1 / length) / length
+                if _s > AEON_NUMBA_STD_THRESHOLD**2:
                     std[i_channel, i_mod_dil] = _s**0.5
 
         _idx_sub += dilation
         # As long as subsequences further subsequences are valid
         while np.all(_idx_sub < n_timepoints):
-            # Update sums and mean stds arrays
             for i_channel in prange(n_channels):
-                _v_new = X[i_channel, _idx_sub[-1]]
-                _v_old = X[i_channel, _idx_sub[0] - dilation]
-                _sum[i_channel] += _v_new - _v_old
-                _sum2[i_channel] += (_v_new * _v_new) - (_v_old * _v_old)
-                if _v_new == X[i_channel, _idx_sub[-1] - dilation]:
-                    _n_equal[i_channel] += 1
-                else:
-                    _n_equal[i_channel] = 0
+                _d_new = X[i_channel, _idx_sub[-1]] - _shift[i_channel]
+                _d_old = X[i_channel, _idx_sub[0] - dilation] - _shift[i_channel]
+                _sum[i_channel] += _d_new - _d_old
+                _sum2[i_channel] += (_d_new * _d_new) - (_d_old * _d_old)
+                _scale[i_channel] = max(_scale[i_channel], _sum2[i_channel])
 
-                mean[i_channel, _idx_sub[0]] = _sum[i_channel] / length
-                _s = (_sum2[i_channel] / length) - (mean[i_channel, _idx_sub[0]] ** 2)
-                _is_constant = _n_equal[i_channel] >= length - 1
-                if not _is_constant and _s > AEON_NUMBA_STD_THRESHOLD**2:
+                _s = (_sum2[i_channel] - _sum[i_channel] ** 2 / length) / length
+                # Most digits cancelled, so the updated sums are not reliable.
+                # Compute them again directly from the window.
+                if _s * length < 1e-6 * _scale[i_channel]:
+                    _sh, _s1, _s2 = _centred_window_sums(
+                        X[i_channel], _idx_sub[0], length, dilation
+                    )
+                    _shift[i_channel] = _sh
+                    _sum[i_channel] = _s1
+                    _sum2[i_channel] = _s2
+                    _scale[i_channel] = _s2
+                    _s = (_s2 - _s1 * _s1 / length) / length
+
+                mean[i_channel, _idx_sub[0]] = (
+                    _shift[i_channel] + _sum[i_channel] / length
+                )
+                if _s > AEON_NUMBA_STD_THRESHOLD**2:
                     std[i_channel, _idx_sub[0]] = _s**0.5
             _idx_sub += dilation
 
