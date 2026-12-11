@@ -7,7 +7,13 @@ import numpy as np
 from numba import njit
 
 from aeon.forecasting.base import BaseForecaster, IterativeForecastingMixin
-from aeon.forecasting.utils._ar import ar_forecast, ar_ols, burg, yule_walker
+from aeon.forecasting.utils._ar import (
+    VARIANCE_FLOOR,
+    ar_forecast,
+    ar_ols,
+    burg,
+    yule_walker,
+)
 
 _METHODS = {"burg": 0, "yule_walker": 1, "ols": 2}
 _CRITERIA = {"aic": 0, "bic": 1, "aicc": 2}
@@ -42,6 +48,13 @@ class ARForecaster(BaseForecaster, IterativeForecastingMixin):
     the order costs little more than fitting one model. With ``"ols"``, all
     orders are scored on the same observations, those after ``max_p``, and the
     selected order is then refitted on all the observations it can use.
+
+    The model is fitted to the series divided by its largest deviation from its
+    first value, so the selected order does not depend on its scale. Innovation
+    variances below ``VARIANCE_FLOOR`` (1e-10) times the order 0 variance are
+    treated as equal: on a noiseless series (a trend, a fixed pattern or a
+    sinusoid) the criterion would otherwise reward orders that only fit
+    round-off, and with Burg those fits can be explosive.
 
     ``predict(y)`` uses the fitted coefficients on the last ``p`` values of the
     series passed to it, with no refit, so it can forecast from new data.
@@ -138,11 +151,13 @@ class ARForecaster(BaseForecaster, IterativeForecastingMixin):
                 f"criterion must be one of {list(_CRITERIA)}, got {self.criterion!r}."
             )
         criterion = _CRITERIA[self.criterion]
+        if self.max_p is not None:
+            _validate_order(self.max_p, "max_p")
         if self.p is None:
             max_p = (
                 min(n - 1, int(np.floor(10 * np.log10(n))))
                 if self.max_p is None
-                else _validate_order(self.max_p, "max_p")
+                else int(self.max_p)
             )
             limit = (n - 2) // 2 if method == 2 else n - 1
             max_p = max(0, min(max_p, limit))
@@ -156,13 +171,21 @@ class ARForecaster(BaseForecaster, IterativeForecastingMixin):
                     f"with method={self.method!r}."
                 )
             max_p = p
-        order, intercept, coef, sigma2, aic = _fit_ar(y, p, max_p, method, criterion)
+        # Fit on a unit scale: the coefficients do not depend on the scale, and
+        # the squared values of a very small or large series under- or overflow.
+        scale = float(np.max(np.abs(y - y[0])))
+        if not (np.isfinite(scale) and scale > 0.0):
+            scale = 1.0
+        order, intercept, coef, sigma2, aic = _fit_ar(
+            y / scale, p, max_p, method, criterion
+        )
+        n_eff = n - order if method == 2 else n
         self.p_ = int(order)
-        self.intercept_ = float(intercept)
+        self.intercept_ = float(intercept) * scale
         self.coef_ = coef
-        self.sigma2_ = float(sigma2)
-        self.aic_ = float(aic)
-        self.forecast_ = float(ar_forecast(y, intercept, coef, self.horizon)[-1])
+        self.sigma2_ = float(sigma2) * scale * scale
+        self.aic_ = float(aic) + 2.0 * n_eff * np.log(scale)
+        self.forecast_ = float(ar_forecast(y, self.intercept_, coef, self.horizon)[-1])
         return self
 
     def _predict(self, y, exog=None):
@@ -251,10 +274,16 @@ def _validate_order(value, name):
 
 
 @njit(cache=True)
-def _ic(n_eff, sigma2, p, criterion):
-    """Information criterion of an AR(p) model; criterion 0 AIC, 1 BIC, 2 AICc."""
-    if sigma2 < 1e-300:
-        sigma2 = 1e-300
+def _ic(n_eff, sigma2, p, criterion, sigma2_0):
+    """Information criterion of an AR(p) model; criterion 0 AIC, 1 BIC, 2 AICc.
+
+    ``sigma2_0`` is the order 0 variance. Variances below ``VARIANCE_FLOOR`` times
+    it are treated as equal, so that the criterion does not reward fitting
+    round-off and the selected order does not depend on the scale of the series.
+    """
+    floor = max(VARIANCE_FLOOR * sigma2_0, 1e-300)
+    if sigma2 < floor:
+        sigma2 = floor
     k = p + 1
     fit = n_eff * np.log(sigma2)
     if criterion == 1:
@@ -283,9 +312,9 @@ def _fit_ar(y, p, max_p, method, criterion):
         if p < 0:
             # Start from order 0, whose criterion is always finite.
             order = 0
-            best = _ic(rows, rss[0] / rows, 0, criterion)
+            best = _ic(rows, rss[0] / rows, 0, criterion, rss[0] / rows)
             for k in range(1, max_p + 1):
-                a = _ic(rows, rss[k] / rows, k, criterion)
+                a = _ic(rows, rss[k] / rows, k, criterion, rss[0] / rows)
                 if a < best:
                     best = a
                     order = k
@@ -299,7 +328,7 @@ def _fit_ar(y, p, max_p, method, criterion):
             intercepts[order],
             coefs[order, :order].copy(),
             sigma2,
-            _ic(rows, sigma2, order, 0),
+            _ic(rows, sigma2, order, 0, rss[0] / rows),
         )
     if method == 0:
         coefs, sigma2s, _ = burg(y, max_p)
@@ -308,12 +337,18 @@ def _fit_ar(y, p, max_p, method, criterion):
     order = max_p
     if p < 0:
         order = 0
-        best = _ic(n, sigma2s[0], 0, criterion)
+        best = _ic(n, sigma2s[0], 0, criterion, sigma2s[0])
         for k in range(1, max_p + 1):
-            a = _ic(n, sigma2s[k], k, criterion)
+            a = _ic(n, sigma2s[k], k, criterion, sigma2s[0])
             if a < best:
                 best = a
                 order = k
     coef = coefs[order, :order].copy()
     intercept = np.mean(y) * (1.0 - np.sum(coef))
-    return order, intercept, coef, sigma2s[order], _ic(n, sigma2s[order], order, 0)
+    return (
+        order,
+        intercept,
+        coef,
+        sigma2s[order],
+        _ic(n, sigma2s[order], order, 0, sigma2s[0]),
+    )

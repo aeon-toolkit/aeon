@@ -24,6 +24,12 @@ __all__ = [
 import numpy as np
 from numba import njit
 
+# Relative innovation variance (to the order 0 variance) below which a fit is treated
+# as exact: the residuals are then dominated by round-off, and higher orders only fit
+# that round-off. ``levinson_durbin`` and ``burg`` stop at the first such order and
+# carry its fit forward, and order selection treats smaller variances as equal.
+VARIANCE_FLOOR = 1e-10
+
 
 @njit(cache=True)
 def autocovariance(y, max_lag):
@@ -64,6 +70,10 @@ def autocovariance(y, max_lag):
 def levinson_durbin(r, order):
     r"""Solve the Yule-Walker equations for every order up to ``order``.
 
+    The partial autocorrelations are kept in ``(-1, 1)``, which round-off could
+    otherwise breach. Once the innovation variance falls below ``VARIANCE_FLOOR``
+    times ``r[0]``, that fit is carried forward to the higher orders.
+
     Parameters
     ----------
     r : np.ndarray
@@ -88,16 +98,22 @@ def levinson_durbin(r, order):
     pacf = np.zeros(order + 1)
     pacf[0] = 1.0
     sigma2[0] = r[0]
+    floor = VARIANCE_FLOOR * r[0]
+    reflection_limit = 1.0 - np.finfo(np.float64).eps
     for k in range(1, order + 1):
-        if sigma2[k - 1] <= 0.0:
-            # Perfectly predictable at order k - 1: higher orders add nothing.
-            for j in range(k - 1):
-                coefs[k, j] = coefs[k - 1, j]
-            continue
+        if sigma2[k - 1] <= floor:
+            # Exact (to round-off) at order k - 1: carry that fit forward.
+            for higher in range(k, order + 1):
+                coefs[higher, : k - 1] = coefs[k - 1, : k - 1]
+                sigma2[higher] = sigma2[k - 1]
+            break
         acc = r[k]
         for j in range(1, k):
             acc -= coefs[k - 1, j - 1] * r[k - j]
         phi_kk = acc / sigma2[k - 1]
+        # Round-off can put |phi_kk| at or above 1; keep the fit stationary.
+        if abs(phi_kk) > reflection_limit:
+            phi_kk = np.copysign(reflection_limit, phi_kk)
         for j in range(1, k):
             coefs[k, j - 1] = coefs[k - 1, j - 1] - phi_kk * coefs[k - 1, k - j - 1]
         coefs[k, k - 1] = phi_kk
@@ -138,8 +154,10 @@ def burg(y, order):
     the squared forward and backward prediction errors. The fitted model is
     stationary. The series is demeaned first. The coefficients match
     ``statsmodels`` ``burg`` and R's ``ar.burg`` away from the stationarity boundary.
-    At the boundary, the reflection coefficient is kept in ``(-1, 1)`` and the
-    fit is carried forward to higher orders.
+    At the boundary, or once the innovation variance falls below
+    ``VARIANCE_FLOOR`` times the order 0 variance (a numerically exact fit, such
+    as a noiseless trend or sinusoid), the reflection coefficient is kept in
+    ``(-1, 1)`` and the fit is carried forward to higher orders.
 
     The innovation variance is updated as
     :math:`\sigma^2_k = \sigma^2_{k-1}(1 - \kappa_k^2)` from
@@ -187,6 +205,7 @@ def burg(y, order):
     pacf = np.zeros(order + 1)
     pacf[0] = 1.0
     sigma2[0] = ss / n
+    floor = VARIANCE_FLOOR * sigma2[0]
     length = n
     reflection_limit = 1.0 - np.finfo(np.float64).eps
     for m in range(1, order + 1):
@@ -206,8 +225,9 @@ def burg(y, order):
             coefs[m, j - 1] = coefs[m - 1, j - 1] - k * coefs[m - 1, m - j - 1]
         coefs[m, m - 1] = k
         sigma2[m] = sigma2[m - 1] * (1.0 - k * k)
-        if at_boundary:
-            # The residuals after a numerically exact fit are dominated by round-off.
+        if at_boundary or sigma2[m] <= floor:
+            # The residuals after a numerically exact fit are dominated by round-off,
+            # and further reflection coefficients near +-1 give explosive models.
             for higher in range(m + 1, order + 1):
                 coefs[higher, :m] = coefs[m, :m]
                 sigma2[higher] = sigma2[m]

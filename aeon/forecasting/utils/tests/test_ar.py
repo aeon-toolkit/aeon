@@ -5,6 +5,7 @@ import pytest
 
 from aeon.datasets import load_airline
 from aeon.forecasting.utils._ar import (
+    VARIANCE_FLOOR,
     ar_forecast,
     ar_ols,
     autocovariance,
@@ -123,6 +124,30 @@ def test_burg_stays_stationary_for_alternating_series(noise_scale):
     assert np.all(np.diff(sigma2) <= 0)
     if noise_scale == 0.0:
         np.testing.assert_array_equal(coefs[2:], np.tile(coefs[1], (order - 1, 1)))
+
+
+@pytest.mark.parametrize("estimator", [burg, yule_walker])
+@pytest.mark.parametrize(
+    "y",
+    [np.arange(100.0), np.tile([1.0, 2.0, 3.0, 0.0], 50), np.sin(0.3 * np.arange(200))],
+    ids=["trend", "period4", "sinusoid"],
+)
+def test_exact_fits_are_carried_forward(estimator, y):
+    """Once the variance reaches round-off, higher orders repeat that fit."""
+    order = 40
+    coefs, sigma2, pacf = estimator(y, order)
+    assert np.all(np.abs(pacf[1:]) < 1)
+    stop = np.flatnonzero(sigma2 <= VARIANCE_FLOOR * sigma2[0])
+    if estimator is burg:  # Burg's variance reaches the floor on all three
+        assert stop.size > 0
+    if stop.size:
+        m = stop[0]
+        assert m < order
+        np.testing.assert_array_equal(sigma2[m:], sigma2[m])
+        np.testing.assert_array_equal(
+            coefs[m + 1 :, :m], np.tile(coefs[m, :m], (order - m, 1))
+        )
+        np.testing.assert_array_equal(coefs[m + 1 :, m:], 0.0)
 
 
 def test_estimators_recover_ar2():

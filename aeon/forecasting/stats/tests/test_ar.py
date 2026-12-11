@@ -53,6 +53,50 @@ def test_ar_selection_is_scale_invariant(method):
 
 
 @pytest.mark.parametrize("method", METHODS)
+@pytest.mark.parametrize("scale", [1e-160, 1e-80, 1e80])
+def test_ar_selection_is_scale_invariant_at_extreme_scales(method, scale):
+    """The selected order does not collapse at very small or large scales."""
+    y = _simulate_ar([0.6, -0.3], 500, seed=6)
+    assert (
+        ARForecaster(method=method).fit(y * scale).p_
+        == ARForecaster(method=method).fit(y).p_
+    )
+
+
+def _max_root(coef):
+    if len(coef) == 0:
+        return 0.0
+    companion = np.eye(len(coef), k=-1)
+    companion[0] = coef
+    return np.max(np.abs(np.linalg.eigvals(companion)))
+
+
+@pytest.mark.parametrize("method", ["burg", "yule_walker"])
+@pytest.mark.parametrize("max_p", [None, 40])
+@pytest.mark.parametrize(
+    "y",
+    [
+        np.arange(100.0),
+        np.arange(100.0) ** 2,
+        np.tile([1.0, 2.0, 3.0, 0.0], 50),
+        np.sin(0.3 * np.arange(200)),
+    ],
+    ids=["trend", "quadratic", "period4", "sinusoid"],
+)
+def test_ar_noiseless_series_give_stationary_bounded_forecasts(method, max_p, y):
+    """A numerically exact fit is not extended by fitting round-off.
+
+    Without a relative variance floor, AIC rewarded every further order on these
+    series, and Burg selected the largest order with an explosive fit.
+    """
+    f = ARForecaster(method=method, max_p=max_p).fit(y)
+    assert _max_root(f.coef_) < 1
+    forecasts = f.iterative_forecast(y, 500)
+    assert np.all(np.isfinite(forecasts))
+    assert np.max(np.abs(forecasts)) <= 2 * np.max(np.abs(y))
+
+
+@pytest.mark.parametrize("method", METHODS)
 def test_ar_predict_uses_new_series(method):
     """Predict forecasts from the series passed to it, without refitting."""
     y = np.asarray(load_airline(), dtype=np.float64).squeeze()
@@ -126,7 +170,11 @@ def test_ar_aicc_on_short_series():
     """AICc stays finite for the orders a short series supports."""
     y = np.random.default_rng(5).normal(size=8)
     f = ARForecaster(max_p=7, criterion="aicc").fit(y)
-    assert np.isfinite(f.aic_)
+    # aic_ is plain AIC whatever the criterion, so check the AICc itself
+    k = f.p_ + 1
+    assert len(y) - k - 1 > 0
+    aicc = len(y) * np.log(f.sigma2_) + 2 * k + 2 * k * (k + 1) / (len(y) - k - 1)
+    assert np.isfinite(aicc)
     assert f.p_ < 7
 
 
@@ -141,6 +189,11 @@ def test_ar_invalid_parameters():
         ARForecaster(p=-1).fit(y)
     with pytest.raises(ValueError, match="too short"):
         ARForecaster(p=10, method="ols").fit(y)
+    with pytest.raises(ValueError, match="max_p must be"):
+        ARForecaster(p=2, max_p=-1).fit(y)
+    for kwargs in ({}, {"max_p": 3}):
+        with pytest.raises(ValueError):
+            ARForecaster(**kwargs).fit(np.array([]))
     f = ARForecaster(p=5).fit(y)
     with pytest.raises(ValueError, match="at least"):
         f.predict(y[:3])
