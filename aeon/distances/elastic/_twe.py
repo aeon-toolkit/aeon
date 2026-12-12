@@ -552,9 +552,10 @@ def twe_pairwise_distance(
         return _twe_pairwise_distance(
             _X, window, nu, lmbda, itakura_max_slope, unequal_length
         )
-    _y, unequal_length = _convert_collection_to_numba_list(
+    _y, y_unequal_length = _convert_collection_to_numba_list(
         y, "y", multivariate_conversion
     )
+    unequal_length = unequal_length or y_unequal_length
     return _twe_from_multiple_to_multiple_distance(
         _X, _y, window, nu, lmbda, itakura_max_slope, unequal_length
     )
@@ -597,7 +598,7 @@ def _twe_pairwise_distance(
             x1, x2 = padded_X[i], padded_X[j]
             if unequal_length:
                 bounding_matrix = create_bounding_matrix(
-                    x1.shape[1], x2.shape[1], window, itakura_max_slope
+                    X[i].shape[1], X[j].shape[1], window, itakura_max_slope
                 )
             distances[i, j] = _twe_distance(x1, x2, bounding_matrix, nu, lmbda)
             distances[j, i] = distances[i, j]
@@ -646,7 +647,7 @@ def _twe_from_multiple_to_multiple_distance(
             x1, y1 = padded_x[i], padded_y[j]
             if unequal_length:
                 bounding_matrix = create_bounding_matrix(
-                    x1.shape[1], y1.shape[1], window, itakura_max_slope
+                    x[i].shape[1], y[j].shape[1], window, itakura_max_slope
                 )
             distances[i, j] = _twe_distance(x1, y1, bounding_matrix, nu, lmbda)
     return distances
