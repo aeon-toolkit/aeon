@@ -111,6 +111,46 @@ def test_fallback_dft_constant_windows_with_rounding_std():
         assert np.abs(dft).max() < 1e-10
 
 
+@pytest.mark.parametrize("norm", [True, False])
+def test_nyquist_imaginary_coefficient_is_exactly_zero(norm):
+    """Test the imaginary part of the Nyquist coefficient is exactly 0.
+
+    When word_length reaches window_size, the DFT includes the Nyquist frequency,
+    where sin(pi * n) is exactly 0. math.sin returns rounding noise of about 1e-16
+    instead, and the sign of that noise decided the SFA letter, so the words could
+    change between numba JIT on and off.
+    """
+    window_size = 10
+    word_length = 10 if norm else 12
+    nyquist_imag = 9 if norm else 11
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(6, 1, 40))
+    y = np.array([0, 1] * 3)
+
+    sfa = SFA(
+        word_length=word_length,
+        window_size=window_size,
+        norm=norm,
+        alphabet_size=4,
+        lower_bounding=False,
+        bigrams=False,
+    ).fit(X, y)
+    assert sfa._use_fallback_dft
+
+    for series in X[:, 0]:
+        dft = SFA._discrete_fourier_transform(
+            series[:window_size],
+            word_length,
+            norm,
+            sfa.inverse_sqrt_win_size,
+            False,
+        )
+        assert dft[nyquist_imag] == 0
+        assert (sfa._mft(series)[:, nyquist_imag] == 0).all()
+
+    assert SFA._get_phis(window_size, 12)[11] == 0
+
+
 @pytest.mark.parametrize("binning_method", ["equi-depth", "information-gain"])
 def test_sfa_anova(binning_method):
     """Test the SFA transformer with ANOVA one-sided test."""
