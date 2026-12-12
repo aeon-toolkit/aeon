@@ -142,6 +142,31 @@ def test_hc2_contract_allocation_is_logged(capsys):
     assert "per-component allocation = 0.0017 minutes" in output
 
 
+def test_hc2_contract_does_not_modify_component_params():
+    """HC2 contracting must not write into the component parameter dicts.
+
+    The contract time used to be added to the user's ``*_params`` dicts, so it
+    showed up in ``get_params`` and kept contracting the components after
+    ``time_limit_in_minutes`` was set back to 0.
+    """
+    params = HIVECOTEV2._get_test_params()
+    params["time_limit_in_minutes"] = 0.01
+    component_keys = ["stc_params", "drcif_params", "arsenal_params", "tde_params"]
+    original_keys = {key: set(params[key]) for key in component_keys}
+    X, y = make_example_3d_numpy(
+        n_cases=20, n_timepoints=24, n_labels=2, random_state=0
+    )
+
+    hc2 = HIVECOTEV2(random_state=0, **params).fit(X, y)
+    for key in component_keys:
+        assert set(params[key]) == original_keys[key]
+        assert set(hc2.get_params()[key]) == original_keys[key]
+
+    hc2.set_params(time_limit_in_minutes=0).fit(X, y)
+    for est in hc2.fitted_estimators_:
+        assert not est.time_limit_in_minutes
+
+
 def test_get_component_weights_after_fit():
     """get_component_weights returns one weight per component, all in [0, 1]."""
     X, y = make_example_3d_numpy(n_cases=20, n_timepoints=24, n_labels=2)
