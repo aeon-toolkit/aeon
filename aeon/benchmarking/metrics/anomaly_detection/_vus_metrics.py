@@ -54,7 +54,7 @@ def _extend_anomaly_labels(
     length = y_true_cont.shape[0]
     for s, e in zip(starts, ends):
         e -= 1
-        x1 = np.arange(e, min(e + slope_length, length))
+        x1 = np.arange(e + 1, min(e + slope_length + 1, length))
         y_true_cont[x1] += np.sqrt(1 - (x1 - e) / buffer_size)
         x2 = np.arange(max(s - slope_length, 0), s)
         y_true_cont[x2] += np.sqrt(1 - (s - x2) / buffer_size)
