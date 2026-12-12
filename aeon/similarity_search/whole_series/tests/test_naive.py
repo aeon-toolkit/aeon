@@ -82,6 +82,19 @@ def test_naive_wss_exclude_self():
     assert 0 not in indexes
 
 
+def test_naive_wss_exclude_self_k_inf():
+    """With k=np.inf, the series excluded by X_index must not be returned."""
+    n_cases = 5
+    X = make_example_3d_numpy(
+        n_cases=n_cases, n_channels=1, n_timepoints=20, return_y=False
+    )
+    searcher = NaiveSeriesSearch(normalize=False).fit(X)
+    indexes, distances = searcher.predict(X[2], k=np.inf, X_index=2)
+    assert 2 not in indexes
+    assert len(indexes) == n_cases - 1
+    assert np.all(np.isfinite(distances))
+
+
 def test_naive_wss_normalize():
     """Test NaiveSeriesSearch with normalization."""
     X = np.array(
