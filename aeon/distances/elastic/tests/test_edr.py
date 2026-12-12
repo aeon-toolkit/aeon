@@ -4,7 +4,14 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
-from aeon.distances import edr_cost_matrix, edr_distance, edr_pairwise_distance
+from aeon.distances import (
+    edr_cost_matrix,
+    edr_distance,
+    edr_pairwise_distance,
+    lcss_cost_matrix,
+    lcss_distance,
+    lcss_pairwise_distance,
+)
 
 
 def _edr_reference(x, y, epsilon):
@@ -57,3 +64,20 @@ def test_edr_leading_and_trailing_gaps_cost_the_same():
     y = np.array([[5.0]])
     assert edr_distance(x, y, epsilon=0.5) == 0.8
     assert edr_distance(x[:, ::-1], y, epsilon=0.5) == 0.8
+
+
+@pytest.mark.parametrize("epsilon", [-0.5, float("nan")])
+def test_edr_lcss_negative_epsilon_raises(epsilon):
+    """A negative/NaN matching threshold must raise."""
+    x = np.array([0.0, 1.0, 2.0, 3.0])
+    y = np.array([0.0, 1.0, 2.0, 4.0])
+    for distance, cost_matrix, pairwise in [
+        (edr_distance, edr_cost_matrix, edr_pairwise_distance),
+        (lcss_distance, lcss_cost_matrix, lcss_pairwise_distance),
+    ]:
+        with pytest.raises(ValueError, match="epsilon must be non-negative"):
+            distance(x, y, epsilon=epsilon)
+        with pytest.raises(ValueError, match="epsilon must be non-negative"):
+            cost_matrix(x, y, epsilon=epsilon)
+        with pytest.raises(ValueError, match="epsilon must be non-negative"):
+            pairwise(x.reshape(1, 1, -1), epsilon=epsilon)
