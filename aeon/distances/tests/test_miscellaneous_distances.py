@@ -57,3 +57,31 @@ def test_shift_scale_invariant_distance_float32():
         x.astype(np.float32), y.astype(np.float32)
     )
     assert shifted32.dtype == np.float32
+
+
+def test_sbd_constant_series():
+    """SBD of constant/zero series must not be NaN.
+
+    Two constant series are identical up to shift and scale (distance 0);
+    a constant series has zero normalized cross-correlation with a
+    non-constant series (distance 1).
+    """
+    from aeon.distances import sbd_distance, sbd_pairwise_distance
+
+    const = np.ones(5)
+    other_const = np.full(5, 2.0)
+    varying = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
+    zeros = np.zeros(5)
+
+    assert sbd_distance(const, const) == 0.0
+    assert sbd_distance(const, other_const) == 0.0
+    assert sbd_distance(const, varying) == 1.0
+    assert sbd_distance(varying, const) == 1.0
+    assert sbd_distance(zeros, zeros, standardize=False) == 0.0
+    assert sbd_distance(zeros, varying, standardize=False) == 1.0
+
+    X = np.array([[const], [other_const], [varying]])
+    distances = sbd_pairwise_distance(X)
+    assert not np.isnan(distances).any()
+    assert distances[0, 1] == 0.0
+    assert distances[0, 2] == 1.0
