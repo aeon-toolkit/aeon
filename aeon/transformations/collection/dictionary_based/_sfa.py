@@ -710,13 +710,17 @@ class SFA(BaseCollectionTransformer):
 
         dft = np.zeros(output_length - start)
         for i in range(c, int(output_length / 2)):
+            # at multiples of the Nyquist frequency sin(pi * n * k) is exactly 0,
+            # but math.sin returns rounding noise, so leave the imaginary part at 0
+            exact_zero_imag = (2 * i) % len(series) == 0
             for n in range(len(series)):
                 dft[(i - c) * 2] += series[n] * math.cos(
                     2 * math.pi * n * i / len(series)
                 )
-                dft[(i - c) * 2 + 1] += -series[n] * math.sin(
-                    2 * math.pi * n * i / len(series)
-                )
+                if not exact_zero_imag:
+                    dft[(i - c) * 2 + 1] += -series[n] * math.sin(
+                        2 * math.pi * n * i / len(series)
+                    )
 
         if apply_normalising_factor:
             if lower_bounding:
@@ -786,7 +790,9 @@ class SFA(BaseCollectionTransformer):
         phis = np.zeros(length)
         for i in range(int(length / 2)):
             phis[i * 2] += math.cos(2 * math.pi * (-i) / window_size)
-            phis[i * 2 + 1] += -math.sin(2 * math.pi * (-i) / window_size)
+            if (2 * i) % window_size != 0:
+                # sin is exactly 0 at multiples of pi, math.sin returns ~1e-16
+                phis[i * 2 + 1] += -math.sin(2 * math.pi * (-i) / window_size)
         return phis
 
     @staticmethod
