@@ -345,10 +345,8 @@ def _stl_core_nb(
     inner_loops = max(inner_iter, 1)
 
     for outer in range(outer_loops):
-        # reset buffers
-        for i in range(n):
-            seasonal_buf[i] = 0.0
-            trend_buf[i] = 0.0
+        # the trend and seasonal buffers are deliberately not reset here: each
+        # robustness pass starts from the previous pass's fit
 
         for _ in range(inner_loops):
             # seasonal update
