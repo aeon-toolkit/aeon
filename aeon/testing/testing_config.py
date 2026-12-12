@@ -58,9 +58,6 @@ EXCLUDED_TESTS = {
     # Requires y to be passed in inverse_transform,
     # but this is not currently enabled/supported
     "DifferenceTransformer": ["check_transform_inverse_transform_equivalent"],
-    # broken by 0.63.0 numba update, see #3307 attempt to fix
-    "HIVECOTEV2": ["check_classifier_against_expected_results"],
-    "TemporalDictionaryEnsemble": ["check_classifier_against_expected_results"],
     # broken by 0.67.0 numba update on CardanoSentiment, float32 predictions lose
     # precision so small feature changes alter results
     "MultiRocketRegressor": ["check_regressor_against_expected_results"],
@@ -77,10 +74,7 @@ EXCLUDED_TESTS = {
 
 # Exclude specific tests for estimators here only when numba is disabled
 EXCLUDED_TESTS_NO_NUMBA = {
-    # See issue #622
-    "HIVECOTEV2": ["check_classifier_against_expected_results"],
     # Other failures
-    "TemporalDictionaryEnsemble": ["check_classifier_against_expected_results"],
     "OrdinalTDE": ["check_classifier_against_expected_results"],
     "MultiRocketRegressor": ["check_regressor_against_expected_results"],
     "MultiRocketHydraRegressor": ["check_regressor_against_expected_results"],
