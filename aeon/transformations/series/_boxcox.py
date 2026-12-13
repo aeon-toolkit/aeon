@@ -89,6 +89,10 @@ class BoxCoxTransformer(SeriesInverseTransformerMixin, BaseSeriesTransformer):
     constant is added to the series prior to applying the transformation. But
     that is not the case here.
 
+    The data passed to `fit` must also be non-constant, since lambda cannot be
+    estimated from a constant series. Fitting on a constant series raises a
+    ``ValueError``.
+
     References
     ----------
     .. [1] Box, G. E. P. & Cox, D. R. (1964) An analysis of transformations,
@@ -136,9 +140,8 @@ class BoxCoxTransformer(SeriesInverseTransformerMixin, BaseSeriesTransformer):
         self: a fitted instance of the estimator
         """
         X = X.squeeze()
-        # Box-Cox has no defined lambda for a constant series: every lambda gives the
-        # same log-likelihood, so the optimisers fail with an unclear error.
-        if np.ptp(X) == 0:
+        # Lambda cannot be estimated from constant data.
+        if np.all(X == X[0]):
             raise ValueError(
                 "BoxCoxTransformer cannot be fitted on a constant series, as the "
                 "Box-Cox lambda is not defined for constant data."
