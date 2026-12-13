@@ -306,6 +306,20 @@ def test_reverse_windowing_reductions(reduction, force):
     assert scores.shape[0] == 10
 
 
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+@pytest.mark.parametrize("reduction", [np.nanmean, np.nanmax, np.nanmin])
+def test_reverse_windowing_with_gaps(reduction):
+    """Gaps between windows and trailing padding should both stay zero."""
+    scores = reverse_windowing(
+        np.array([10.0, 20.0]),
+        window_size=2,
+        stride=3,
+        padding_length=1,
+        reduction=reduction,
+    )
+    np.testing.assert_array_equal(scores, [10, 10, 0, 20, 20, 0])
+
+
 def test_reverse_windowing_custom_reduction():
     """Test the reverse windowing function with a custom reduction function."""
 
