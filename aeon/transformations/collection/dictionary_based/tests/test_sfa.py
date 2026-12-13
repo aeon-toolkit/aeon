@@ -243,6 +243,32 @@ def test_typed_dict():
     assert word_list == word_list2
 
 
+def test_sfa_fast_fit_does_not_change_parameters():
+    """Test SFAFast keeps its parameters, so set_params and refits behave."""
+    X, y = load_unit_test(split="train")
+    X_long = np.random.default_rng(0).normal(size=(10, 1, 50))
+    y_long = np.array([0, 1] * 5)
+    params = dict(word_length=4, alphabet_size=4, random_state=0)
+
+    # window_size=None means whole series, also when refitting on longer series
+    sfa = SFAFast(window_size=None, **params).fit(X, y)
+    assert sfa.get_params()["window_size"] is None
+    refit = sfa.fit_transform(X_long, y_long)
+    fresh = SFAFast(window_size=None, **params).fit_transform(X_long, y_long)
+    assert (refit != fresh).nnz == 0
+
+    # changing the feature selection with set_params takes effect
+    sfa = SFAFast(window_size=12, feature_selection_strategy="anova", **params)
+    sfa.fit(X, y)
+    sfa.set_params(feature_selection_strategy="variance")
+    assert sfa.get_params()["anova"] is False
+    changed = sfa.fit_transform(X, y)
+    fresh = SFAFast(
+        window_size=12, feature_selection_strategy="variance", **params
+    ).fit_transform(X, y)
+    assert changed.shape == fresh.shape and (changed != fresh).nnz == 0
+
+
 def test_sfa_fast_transform_after_fit():
     """Test transform called after fit returns the same result as fit_transform()."""
     X_train, y_train = load_unit_test(split="train")
