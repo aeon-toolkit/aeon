@@ -11,6 +11,7 @@ from numba.typed import List as NumbaList
 
 from aeon.distances.elastic._alignment_paths import compute_lcss_return_path
 from aeon.distances.elastic._bounding_matrix import create_bounding_matrix
+from aeon.distances.elastic._validation import _check_non_negative
 from aeon.distances.pointwise._euclidean import _univariate_euclidean_distance
 from aeon.utils.conversion._convert_collection import _convert_collection_to_numba_list
 from aeon.utils.decorators.numba_threading import numba_thread_handler
@@ -26,24 +27,6 @@ def _warn_bounding_deprecated(stacklevel=2):
         FutureWarning,
         stacklevel=stacklevel,
     )
-
-
-@njit(cache=True, fastmath=True)
-def _check_lcss_epsilon(epsilon: float) -> None:
-    """Validate the matching threshold ``epsilon``.
-
-    ``epsilon`` is a distance threshold, so it must be non-negative; a
-    negative value makes even identical series maximally distant, and NaN
-    makes every pair match.
-    """
-    # Bit-pattern NaN check: fastmath lets the compiler optimise
-    # NaN comparisons away (observed on Windows), integer ops cannot.
-    bits = np.float64(epsilon).view(np.int64)
-    is_nan = (bits & 0x7FF0000000000000) == 0x7FF0000000000000 and (
-        bits & 0x000FFFFFFFFFFFFF
-    ) != 0
-    if epsilon < 0 or is_nan:
-        raise ValueError("epsilon must be non-negative")
 
 
 @njit(cache=True, fastmath=True)
@@ -106,7 +89,8 @@ def lcss_distance(
         part of the standard LCSS algorithm.
     epsilon : float, default=1.
         Matching threshold to determine if two subsequences are considered close
-        enough to be considered 'common'. The default is 1.
+        enough to be considered 'common'. The default is 1. Must be
+        non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -122,7 +106,7 @@ def lcss_distance(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if epsilon is negative or NaN.
 
     References
     ----------
@@ -138,7 +122,7 @@ def lcss_distance(
     >>> y = np.array([[11, 12, 13, 14, 15, 16, 17, 18, 19, 20]])
     >>> dist = lcss_distance(x, y)
     """
-    _check_lcss_epsilon(epsilon)
+    _check_non_negative(epsilon, "epsilon")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -188,7 +172,8 @@ def lcss_cost_matrix(
         part of the standard LCSS algorithm.
     epsilon : float, default=1.
         Matching threshold to determine if two subsequences are considered close
-        enough to be considered 'common'. The default is 1.
+        enough to be considered 'common'. The default is 1. Must be
+        non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -204,7 +189,7 @@ def lcss_cost_matrix(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if epsilon is negative or NaN.
 
     Examples
     --------
@@ -225,7 +210,7 @@ def lcss_cost_matrix(
            [ 0.,  1.,  2.,  3.,  4.,  5.,  6.,  7.,  8.,  9.,  9.],
            [ 0.,  1.,  2.,  3.,  4.,  5.,  6.,  7.,  8.,  9., 10.]])
     """
-    _check_lcss_epsilon(epsilon)
+    _check_non_negative(epsilon, "epsilon")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -358,7 +343,8 @@ def lcss_pairwise_distance(
         part of the standard LCSS algorithm.
     epsilon : float, default=1.
         Matching threshold to determine if two subsequences are considered close
-        enough to be considered 'common'. The default is 1.
+        enough to be considered 'common'. The default is 1. Must be
+        non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -379,7 +365,8 @@ def lcss_pairwise_distance(
     ------
     ValueError
         If X is not 2D or 3D array when only passing X.
-        If X and y are not 1D, 2D or 3D arrays when passing both X and y.
+        If X and y are not 1D, 2D or 3D arrays when passing both X and y,
+        or if epsilon is negative or NaN.
 
     Examples
     --------
@@ -414,8 +401,7 @@ def lcss_pairwise_distance(
            [0.66666667, 0.        , 0.75      ],
            [1.        , 0.75      , 0.        ]])
     """
-    if not epsilon >= 0:  # `not >=` also rejects NaN (see _edr.py)
-        raise ValueError("epsilon must be non-negative")
+    _check_non_negative(epsilon, "epsilon")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)
 
@@ -529,7 +515,8 @@ def lcss_alignment_path(
         part of the standard LCSS algorithm.
     epsilon : float, default=1.
         Matching threshold to determine if two subsequences are considered close
-        enough to be considered 'common'. The default is 1.
+        enough to be considered 'common'. The default is 1. Must be
+        non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -549,7 +536,7 @@ def lcss_alignment_path(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if epsilon is negative or NaN.
 
     Examples
     --------
@@ -563,7 +550,7 @@ def lcss_alignment_path(
     """
     x_size = x.shape[-1]
     y_size = y.shape[-1]
-    _check_lcss_epsilon(epsilon)
+    _check_non_negative(epsilon, "epsilon")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
