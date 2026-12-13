@@ -95,6 +95,22 @@ def test_dft_mft(use_fallback_dft, norm):
 test_dft_mft(True, True)
 
 
+def test_fallback_dft_constant_windows_with_rounding_std():
+    """Test fallback DFT treats constant windows as constant, like the FFT path.
+
+    The mean of a constant window is often not exactly its value, so its std is
+    about 1e-17 rather than 0. Dividing by that std turned near-zero
+    coefficients into values of order one.
+    """
+    window_size = 10
+    inverse_sqrt = 1 / np.sqrt(window_size)
+    for value in np.random.default_rng(0).uniform(-10, 10, 50):
+        dft = SFA._discrete_fourier_transform(
+            np.full(window_size, value), 8, True, inverse_sqrt, True
+        )
+        assert np.abs(dft).max() < 1e-10
+
+
 @pytest.mark.parametrize("binning_method", ["equi-depth", "information-gain"])
 def test_sfa_anova(binning_method):
     """Test the SFA transformer with ANOVA one-sided test."""

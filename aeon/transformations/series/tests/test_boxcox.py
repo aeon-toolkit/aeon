@@ -72,23 +72,11 @@ def test_boxcox_inverse_transform_roundtrip():
     )
 
 
-def test_boxcox_all_method():
-    """``method='all'`` returns the Pearson and MLE estimates in that order."""
+@pytest.mark.parametrize("method", ["bogus", "all"])
+def test_boxcox_invalid_method_raises(method):
+    """Test fitting rejects methods that do not give a single lambda."""
     y = load_airline()
-    expected = np.array(
-        [
-            BoxCoxTransformer(method="pearsonr").fit(y).lambda_,
-            BoxCoxTransformer(method="mle").fit(y).lambda_,
-        ]
-    )
-    actual = BoxCoxTransformer(method="all").fit(y).lambda_
-    np.testing.assert_allclose(actual, expected)
-
-
-def test_boxcox_invalid_method_raises():
-    """Test fitting rejects unknown lambda-optimization methods."""
-    y = load_airline()
-    t = BoxCoxTransformer(method="bogus")
+    t = BoxCoxTransformer(method=method)
     with pytest.raises(ValueError, match="not recognized"):
         t.fit(y)
 
@@ -105,3 +93,11 @@ def test_boxcox_invalid_bounds_raises():
     """Fitting rejects bounds that are not a lower-upper pair."""
     with pytest.raises(ValueError, match="tuple of length 2"):
         BoxCoxTransformer(bounds=(1, 2, 3)).fit(load_airline())
+
+
+@pytest.mark.parametrize("method", ["mle", "pearsonr", "guerrero"])
+def test_boxcox_constant_series_raises(method):
+    """Test BoxCoxTransformer raises a clear error on a constant series."""
+    t = BoxCoxTransformer(method=method, sp=4 if method == "guerrero" else None)
+    with pytest.raises(ValueError, match="constant series"):
+        t.fit(np.ones(50))

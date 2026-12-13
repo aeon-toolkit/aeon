@@ -118,21 +118,17 @@ def test_valid_parameters():
         imputer.fit_transform(X)
 
 
-def test_callable():
-    """Test SimpleImputer with callable strategy."""
-    X, _ = make_example_3d_numpy(
-        n_cases=10, n_channels=2, n_timepoints=50, random_state=42
-    )
-    X[2, 1, 10] = np.nan
-    X[5, 0, 20] = np.nan
+@pytest.mark.parametrize("unequal_length", [False, True])
+def test_callable(unequal_length):
+    """The callable receives observed values from the channel being imputed."""
+    first = np.array([[1, np.nan, 5], [10, 20, np.nan]])
+    second = np.array([[4, 6, 8], [2, 3, 7]])
+    X = [first, second[:, :2]] if unequal_length else np.stack([first, second])
+    original = [case.copy() for case in X]
 
-    def dummy_strategy(x):
-        return 0
+    Xt = SimpleImputer(strategy=np.max).fit_transform(X)
 
-    imputer = SimpleImputer(strategy=dummy_strategy)
-    Xt = imputer.fit_transform(X)
-
-    assert not np.isnan(Xt).any()
-    assert Xt.shape == X.shape
-    assert np.allclose(Xt[2, 1, 10], 0)
-    assert np.allclose(Xt[5, 0, 20], 0)
+    np.testing.assert_array_equal(Xt[0], [[1, 5, 5], [10, 20, 20]])
+    np.testing.assert_array_equal(Xt[1], original[1])
+    for case, before in zip(X, original):
+        np.testing.assert_array_equal(case, before)

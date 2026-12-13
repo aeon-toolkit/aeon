@@ -807,7 +807,7 @@ eeg2026 = [
     "VisualSpeech",
 ]
 
-# 38 rehab motion [8]
+# 39 rehab motion [8]
 rehab_pile = [
     "IRDS-EFL",
     "IRDS-EFR",
@@ -833,6 +833,7 @@ rehab_pile = [
     "KINECAL-GGFV",
     "KINECAL-QSEC",
     "KINECAL-QSEO",
+    "SPHERE-WUS",
     "UCDHE-MP",
     "UCDHE-MP-MC",
     "UCDHE-Rowing",
@@ -927,8 +928,8 @@ multivariate_unequal_length = [
 # All TSC datasets stored on the TSML zenodo group and keys
 tsc_zenodo = {
     "ACSF1": 11184893,
-    "AconityMINIPrinterLarge": 11217986,
-    "AconityMINIPrinterSmall": 11217988,
+    "AconityMINIPrinterLarge": 24305012,
+    "AconityMINIPrinterSmall": 24304987,
     "Adiac": 11179788,
     "AllGestureWiimoteX": 11185036,
     "AllGestureWiimoteY": 11185107,
@@ -1113,7 +1114,7 @@ tsc_zenodo = {
     "PAMAP2": 18499363,
     "PEMS-SF": 11206252,
     "PLAID": 11197936,
-    "PPGDalia_disc": 18499660,
+    "PPGDalia_disc": 24354112,
     "PenDigits": 11206259,
     "PhalangesOutlinesCorrect": 11197875,
     "PhoneHeartbeatSound": 11218017,

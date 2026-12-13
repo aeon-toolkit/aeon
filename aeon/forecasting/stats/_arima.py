@@ -222,7 +222,7 @@ class ARIMA(BaseForecaster, IterativeForecastingMixin):
         float
             Prediction 1 step ahead of the last value in y.
         """
-        y = y.squeeze()
+        y = np.asarray(y.squeeze(), dtype=np.float64)
         p, q, d = self.p, self.q, self.d
         phi, theta = self.phi_, self.theta_
         c = 0.0
@@ -291,9 +291,7 @@ class ARIMA(BaseForecaster, IterativeForecastingMixin):
         if self.d == 0:
             return forecast_diff
         else:
-            return _undifference(np.array([forecast_diff]), self._series[-self.d :])[
-                self.d
-            ]
+            return _undifference(np.array([forecast_diff]), y[-self.d :])[self.d]
 
     def _forecast(self, y, exog=None):
         """Forecast one ahead for time series y."""
