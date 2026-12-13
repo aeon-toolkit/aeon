@@ -6,10 +6,13 @@ __all__ = [
     "get_available_estimators",
     "get_estimator_results",
     "get_estimator_results_as_array",
+    "write_estimator_results",
 ]
 
 
+import os
 from http.client import IncompleteRead, RemoteDisconnected
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 import numpy as np
@@ -407,6 +410,111 @@ def get_estimator_results_as_array(
         datasets = set(datasets)
 
     return _results_dict_to_array(res_dict, estimators, datasets, include_missing)
+
+
+def write_estimator_results(
+    results: dict[str, dict[str, float | np.ndarray | list[float]]],
+    path: str | os.PathLike,
+    task: str = "classification",
+    measure: str = "accuracy",
+    use_estimator_alias: bool = True,
+) -> list[Path]:
+    """Write estimator results to CSV files in aeon's reference results format.
+
+    Writes one CSV file per estimator under ``{path}/{task}/{measure}/`` using the
+    layout expected by :func:`get_estimator_results` and
+    :func:`get_estimator_results_as_array`::
+
+        Resamples:,0,1,...
+        DatasetA,0.95,0.94,...
+        DatasetB,0.82,0.81,...
+
+    Parameters
+    ----------
+    results : dict
+        Dictionary mapping estimator names to dictionaries mapping dataset names to
+        either a single score (float) or a 1D sequence of per-resample scores.
+    path : str or os.PathLike
+        Root output directory. Files are written to
+        ``{path}/{task}/{measure}/{estimator}_{measure}.csv``.
+    task : str, default="classification"
+        Learning task name; must be one of ``VALID_TASK_TYPES``.
+    measure : str, default="accuracy"
+        Evaluation measure name; must be one of ``VALID_RESULT_MEASURES[task]``.
+    use_estimator_alias : bool, default=True
+        If True, resolve each estimator name through :func:`estimator_alias` when
+        naming the output CSV file. Set to False for custom estimators not listed in
+        ``NAME_ALIASES``.
+
+    Returns
+    -------
+    written_files : list of pathlib.Path
+        Paths to the CSV files that were written.
+
+    Examples
+    --------
+    >>> import tempfile
+    >>> from aeon.benchmarking.results_loaders import (
+    ...     get_estimator_results,
+    ...     write_estimator_results,
+    ... )
+    >>> results = {"HC2": {"Chinatown": [0.98, 0.97], "Adiac": [0.81, 0.80]}}
+    >>> with tempfile.TemporaryDirectory() as tmpdir:
+    ...     _ = write_estimator_results(results, path=tmpdir)
+    ...     loaded = get_estimator_results(
+    ...         estimators=["HC2"],
+    ...         datasets=["Chinatown", "Adiac"],
+    ...         num_resamples=2,
+    ...         path=tmpdir,
+    ...     )
+    >>> loaded["HC2"]["Chinatown"].tolist()
+    [0.98, 0.97]
+    """
+    task = task.lower()
+    measure = measure.lower()
+    if task not in VALID_TASK_TYPES:
+        raise ValueError(
+            f"Error in write_estimator_results, {task} is not a valid task"
+        )
+    if measure not in VALID_RESULT_MEASURES[task]:
+        raise ValueError(
+            f"Error in write_estimator_results, {measure} is not a valid type of "
+            f"results for task {task}"
+        )
+
+    out_dir = Path(path) / task / measure
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    written_files = []
+    for est, dataset_scores in results.items():
+        est_name = estimator_alias(est) if use_estimator_alias else est
+
+        normalized = {}
+        for dataset, scores in dataset_scores.items():
+            arr = np.atleast_1d(np.asarray(scores, dtype=float))
+            if arr.ndim != 1:
+                raise ValueError(
+                    f"Scores for estimator '{est}' on dataset '{dataset}' must be a "
+                    f"scalar or 1D sequence, got shape {arr.shape}."
+                )
+            normalized[dataset] = arr
+
+        n_resamples = max((len(arr) for arr in normalized.values()), default=0)
+        rows = []
+        for dataset, arr in normalized.items():
+            if len(arr) < n_resamples:
+                padded = np.full(n_resamples, np.nan, dtype=float)
+                padded[: len(arr)] = arr
+                arr = padded
+            rows.append([dataset, *arr.tolist()])
+
+        columns = ["Resamples:", *[str(i) for i in range(n_resamples)]]
+        df = pd.DataFrame(rows, columns=columns)
+        file_path = out_dir / f"{est_name}_{measure}.csv"
+        df.to_csv(file_path, index=False, lineterminator="\n")
+        written_files.append(file_path)
+
+    return written_files
 
 
 def _load_to_dict(

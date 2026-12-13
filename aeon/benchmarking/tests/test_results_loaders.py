@@ -16,6 +16,7 @@ from aeon.benchmarking.results_loaders import (
     get_available_estimators,
     get_estimator_results,
     get_estimator_results_as_array,
+    write_estimator_results,
 )
 from aeon.testing.testing_config import PR_TESTING
 from aeon.testing.utils.deep_equals import deep_equals
@@ -201,3 +202,83 @@ def test_load_all_estimator_results(task):
             )
             assert res.shape[0] > 25
             assert res.shape[1] == 1
+
+
+def test_write_estimator_results_round_trip(tmp_path):
+    """Write single- and multi-resample results and read them back unchanged."""
+    single = {
+        "HIVECOTEV2": {"Chinatown": 0.9825, "Adiac": 0.8107},
+        "FreshPRINCE": {"Chinatown": 0.9710, "Adiac": 0.8414},
+    }
+    written = write_estimator_results(single, path=tmp_path)
+    assert len(written) == 2
+    assert (tmp_path / "classification" / "accuracy" / "HC2_accuracy.csv").exists()
+    assert (
+        tmp_path / "classification" / "accuracy" / "FreshPRINCE_accuracy.csv"
+    ).exists()
+
+    loaded = get_estimator_results(
+        estimators=["HIVECOTEV2", "FreshPRINCE"],
+        datasets=["Chinatown", "Adiac"],
+        num_resamples=1,
+        path=str(tmp_path),
+    )
+    assert loaded.keys() == single.keys()
+    for est, scores in single.items():
+        assert loaded[est].keys() == scores.keys()
+        for dataset, expected in scores.items():
+            assert loaded[est][dataset] == pytest.approx(expected)
+
+    multi = {
+        "HC2": {
+            "Chinatown": np.array([0.98, 0.97, 0.99]),
+            "Adiac": np.array([0.81, 0.80, 0.82]),
+        }
+    }
+    write_estimator_results(
+        multi, path=tmp_path, task="classification", measure="balacc"
+    )
+    loaded_multi = get_estimator_results(
+        estimators=["HC2"],
+        datasets=["Chinatown", "Adiac"],
+        num_resamples=None,
+        task="classification",
+        measure="balacc",
+        path=str(tmp_path),
+    )
+    assert deep_equals(loaded_multi, multi)
+
+    arr, names = get_estimator_results_as_array(
+        estimators=["HC2"],
+        datasets=["Chinatown", "Adiac"],
+        num_resamples=None,
+        task="classification",
+        measure="balacc",
+        path=str(tmp_path),
+    )
+    assert names == ["Chinatown", "Adiac"]
+    np.testing.assert_allclose(arr.ravel(), [0.98, 0.81])
+
+
+def test_write_estimator_results_custom_name_and_validation(tmp_path):
+    """Test custom estimator names without aliasing and invalid argument errors."""
+    results = {"CustomEstimator": {"DatasetA": [1.0, 2.0]}}
+    written = write_estimator_results(
+        results,
+        path=tmp_path,
+        task="regression",
+        measure="mse",
+        use_estimator_alias=False,
+    )
+    assert written == [tmp_path / "regression" / "mse" / "CustomEstimator_mse.csv"]
+
+    with pytest.raises(ValueError, match="not a valid task"):
+        write_estimator_results(results, path=tmp_path, task="invalid")
+    with pytest.raises(ValueError, match="not a valid type"):
+        write_estimator_results(results, path=tmp_path, measure="invalid")
+    with pytest.raises(ValueError, match="scalar or 1D sequence"):
+        write_estimator_results(
+            {"CustomEstimator": {"DatasetA": np.zeros((2, 2))}},
+            path=tmp_path,
+            use_estimator_alias=False,
+        )
