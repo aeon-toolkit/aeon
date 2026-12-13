@@ -3133,6 +3133,15 @@
         "code",
         "test"
       ]
+    },
+    {
+      "login": "RahulAdyaa",
+      "name": "Rahul Adya",
+      "avatar_url": "https://avatars.githubusercontent.com/u/113305175?v=4",
+      "profile": "https://github.com/RahulAdyaa",
+      "contributions": [
+        "test"
+      ]
     }
   ],
   "commitType": "docs"
