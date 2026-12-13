@@ -31,6 +31,7 @@ Inherited Methods:
 __maintainer__ = ["TonyBagnall", "MatthewMiddlehurst"]
 __all__ = ["BaseSeriesEstimator"]
 
+import warnings
 from abc import abstractmethod
 
 import numpy as np
@@ -38,6 +39,8 @@ import pandas as pd
 
 from aeon.base._base import BaseAeonEstimator
 from aeon.utils.data_types import VALID_SERIES_INNER_TYPES
+from aeon.utils.numba.general import AEON_LOW_VARIANCE_THRESHOLD
+from aeon.utils.validation.series import check_series_variance
 
 
 class BaseSeriesEstimator(BaseAeonEstimator):
@@ -146,6 +149,7 @@ class BaseSeriesEstimator(BaseAeonEstimator):
             Metadata about ``X``, with flags:
             ``metadata["multivariate"]``: whether ``X`` has more than one channel or not
             ``metadata["n_channels"]``: number of channels in ``X``
+            ``metadata["n_timepoints"]``: length of the time series
             ``metadata["missing_values"]``: whether ``X`` has missing values or not
         """
         if axis > 1 or axis < 0:
@@ -186,6 +190,10 @@ class BaseSeriesEstimator(BaseAeonEstimator):
 
         metadata["n_channels"] = X.shape[channel_idx] if X.ndim > 1 else 1
 
+        # Check n_timepoints
+        timepoint_idx = 1 if axis == 1 else 0
+        metadata["n_timepoints"] = X.shape[timepoint_idx] if X.ndim > 1 else X.shape[0]
+
         # check if has missing values
         if isinstance(X, np.ndarray):
             metadata["missing_values"] = np.isnan(X).any()
@@ -208,6 +216,18 @@ class BaseSeriesEstimator(BaseAeonEstimator):
         if not metadata["multivariate"] and not allow_univariate:
             raise ValueError(
                 f"Univariate data not supported by {self.__class__.__name__}"
+            )
+
+        if not check_series_variance(X, axis=axis, raise_error=False):
+            warnings.warn(
+                f"Data seen by instance of {type(self).__name__} has one or more "
+                "channels with very little variation "
+                f"(std <= {AEON_LOW_VARIANCE_THRESHOLD}). "
+                "Some aeon methods may treat these series as effectively constant. "
+                "If this is unintended, rescale (e.g., multiply by a constant) or "
+                "normalise your data.",
+                UserWarning,
+                stacklevel=2,
             )
 
         return metadata

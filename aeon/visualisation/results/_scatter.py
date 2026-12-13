@@ -60,7 +60,8 @@ def plot_pairwise_scatter(
     lower_better : bool, default = False
         If True, lower values are considered better, i.e. errors.
     statistic_tests : bool, default = True
-        If True, paired ttest and wilcoxon p-values are shown in the bottom of the plot.
+        If True, paired t-test and wilcoxon p-values are shown in the bottom of the
+        plot.
     title : str, default = None
         Title to be shown in the top of the plot.
     figsize : tuple, default = (10, 6)
@@ -272,7 +273,7 @@ def plot_pairwise_scatter(
         if np.all(results_a == results_b):
             # raise warning
             warnings.warn(
-                f"Estimators {method_a} and {method_b} have the same performance"
+                f"Estimators {method_a} and {method_b} have the same performance "
                 "on all datasets. This may cause problems when forming cliques.",
                 stacklevel=2,
             )

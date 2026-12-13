@@ -12,6 +12,7 @@ __all__ = [
 
 from inspect import isclass
 
+import numpy as np
 from sklearn.base import (
     BaseEstimator,
     ClassifierMixin,
@@ -21,6 +22,7 @@ from sklearn.base import (
 )
 from sklearn.model_selection import GridSearchCV, RandomizedSearchCV
 from sklearn.pipeline import Pipeline
+from sklearn.utils.class_weight import compute_sample_weight
 
 from aeon.base import BaseAeonEstimator
 
@@ -78,6 +80,12 @@ def sklearn_estimator_identifier(obj, var_name="obj"):
     """
     if not is_sklearn_estimator(obj):
         raise TypeError(f"{var_name} is not an sklearn estimator, has type {type(obj)}")
+    # an object that inherits a sklearn mixin has a definite type and is not unwrapped,
+    # e.g. SelectFromModel has an ``estimator`` attribute but is a transformer
+    own_class = obj if isclass(obj) else type(obj)
+    for mx, identifier in mixin_to_identifier.items():
+        if issubclass(own_class, mx):
+            return identifier
     # deal with sklearn pipelines: type is determined by the last element
     if isinstance(obj, Pipeline) or hasattr(obj, "steps"):
         obj = obj.steps[-1][1]
@@ -163,3 +171,58 @@ def is_sklearn_clusterer(obj):
     return (
         is_sklearn_estimator(obj) and sklearn_estimator_identifier(obj) == "clusterer"
     )
+
+
+def _resolve_balanced_class_weight(class_weight, y):
+    """Translate ``class_weight="balanced"`` into equivalent sample weights.
+
+    scikit-learn 1.9 coerces string class labels that parse as integers when it
+    builds the ``"balanced"`` weight dictionary, so the dictionary no longer
+    matches the actual classes and ``fit`` raises ``ValueError: The classes,
+    [1, 2], are not in class_weight``. This affects the ``"1"``/``"2"`` labels
+    used by many of the UCR/UEA datasets. Computing the equivalent sample
+    weights up front bypasses the faulty lookup.
+
+    Reported upstream as
+    https://github.com/scikit-learn/scikit-learn/issues/34883
+
+    Only ``"balanced"`` is translated. ``"balanced_subsample"`` reweights within
+    each bootstrap sample and has no ``sample_weight`` equivalent, so it is
+    passed through unchanged.
+
+    Parameters
+    ----------
+    class_weight : str, dict, list of dict or None
+        The ``class_weight`` value requested by the user.
+    y : 1D np.ndarray of shape (n_cases)
+        The class labels being fitted.
+
+    Returns
+    -------
+    class_weight : str, dict, list of dict or None
+        The value to pass to the estimator constructor.
+    fit_kwargs : dict
+        Extra keyword arguments to pass to the estimator's ``fit`` method.
+    """
+    if isinstance(class_weight, str) and class_weight == "balanced":
+        return None, {"sample_weight": compute_sample_weight("balanced", y)}
+    return class_weight, {}
+
+
+def _replace_float32_nonfinite(X, value):
+    """Replace values in X that are not finite after a cast to float32, in place.
+
+    scikit-learn trees cast their input to float32, so finite float64 values above
+    the float32 maximum are treated as infinite.
+
+    Parameters
+    ----------
+    X : np.ndarray
+        Float feature array.
+    value : float
+        The value to replace NaN and infinite values with.
+    """
+    with np.errstate(over="ignore"):
+        nonfinite = ~np.isfinite(X.astype(np.float32))
+    X[nonfinite] = value
+    return X

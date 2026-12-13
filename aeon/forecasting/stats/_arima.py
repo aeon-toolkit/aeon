@@ -7,14 +7,27 @@ including automatic hyperparameter tuning version
 __maintainer__ = ["alexbanwell1", "TonyBagnall"]
 __all__ = ["ARIMA", "AutoARIMA"]
 
+import time
+
 import numpy as np
 from numba import njit
 
 from aeon.forecasting.base import BaseForecaster, IterativeForecastingMixin
 from aeon.forecasting.utils._extract_paras import _extract_arma_params
 from aeon.forecasting.utils._hypo_tests import kpss_test
-from aeon.forecasting.utils._nelder_mead import nelder_mead
+from aeon.forecasting.utils._loss_functions import _arima_css_aic, _is_stationary_ar
+from aeon.forecasting.utils._nelder_mead import _fit_arima_parameters
 from aeon.forecasting.utils._undifference import _undifference
+
+
+def _exog_as_timepoint_rows(exog):
+    """Convert exog to ``(n_timepoints, n_features)`` rows."""
+    exog = np.asarray(exog)
+    if exog.ndim == 0:
+        raise ValueError("exog must be one- or two-dimensional.")
+    if exog.ndim == 1:
+        exog = exog.reshape(-1, 1)
+    return exog
 
 
 class ARIMA(BaseForecaster, IterativeForecastingMixin):
@@ -22,6 +35,15 @@ class ARIMA(BaseForecaster, IterativeForecastingMixin):
 
     ARIMA with fixed model structure and fitted parameters found with an
     Nelder Mead optimizer to minimise the AIC.
+
+    If exogenous variables are provided, they are used as target-time regressors
+    aligned with each observation in ``y``. The forecaster fits a linear
+    regression of ``y`` on the exogenous variables (with an intercept) and
+    models the residuals with the ARIMA process. Historical exogenous effects
+    should be represented by explicitly lagging exogenous variables before
+    passing them in; exogenous variables are not used as additional AR lags.
+    ``predict`` requires the exogenous values for the forecast time, supplied
+    either as a single row or as a series aligned with the prediction context.
 
     Parameters
     ----------
@@ -33,9 +55,10 @@ class ARIMA(BaseForecaster, IterativeForecastingMixin):
         Moving average (q) order of the ARIMA model
     use_constant : bool = False,
         Presence of a constant/intercept term in the model.
-    grid : int: 0
     iterations : int, default = 200
-        Maximum number of iterations to use in the Nelder-Mead parameter search.
+        Maximum number of Nelder-Mead iterations per optimisation run. The
+        parameters are fitted with three runs, from the series mean, from
+        Hannan-Rissanen estimates and from the best of those, keeping the best.
 
     Attributes
     ----------
@@ -59,6 +82,7 @@ class ARIMA(BaseForecaster, IterativeForecastingMixin):
 
     _tags = {
         "capability:horizon": False,  # cannot fit to a horizon other than 1
+        "capability:exogenous": True,  # can handle exogenous variables
     }
 
     def __init__(
@@ -84,6 +108,9 @@ class ARIMA(BaseForecaster, IterativeForecastingMixin):
         self.aic_ = 0
         self._model = []
         self._parameters = []
+        self.exog_ = None
+        self.beta_ = None
+        self.exog_n_features_ = None
         super().__init__(horizon=1, axis=1)
 
     def _fit(self, y, exog=None):
@@ -94,31 +121,60 @@ class ARIMA(BaseForecaster, IterativeForecastingMixin):
         y : np.ndarray
             A time series on which to learn a forecaster to predict horizon ahead
         exog : np.ndarray, default =None
-            Not allowed for this forecaster
+            Optional exogenous time series data aligned with y. If provided, an
+            OLS regression (with intercept) is fit and the ARIMA model is fit on
+            the residual series (y - X beta).
 
         Returns
         -------
         self
             Fitted ARIMA.
         """
+        return self._fit_with_parameters(y, exog)
+
+    def _fit_with_parameters(self, y, exog=None, parameters=None):
+        """Fit as ``_fit``, optionally with ARMA parameters already estimated.
+
+        ``parameters``, laid out as in ``_extract_arma_params``, must have been
+        estimated on this ``y`` differenced ``d`` times, with no exogenous
+        variables. If None they are estimated here.
+        """
         self._series = np.array(y.squeeze(), dtype=np.float64)
+        series_for_arima = self._series
+
+        if exog is not None:
+            exog = np.asarray(exog)
+            if exog.ndim == 1:
+                exog = exog.reshape(-1, 1)
+            if len(exog) != len(self._series):
+                raise ValueError("exog must have the same number of rows as y")
+            self.exog_ = exog
+            self.exog_n_features_ = exog.shape[1]
+            X = np.column_stack([np.ones(len(self._series)), exog])
+            self.beta_ = np.linalg.lstsq(X, self._series, rcond=None)[0]
+            series_for_arima = self._series - X @ self.beta_
+        else:
+            self.beta_ = None
+            self.exog_ = None
+            self.exog_n_features_ = None
+
         # Model is an array of the (c,p,q)
         self._model = np.array(
             (1 if self.use_constant else 0, self.p, self.q), dtype=np.int32
         )
-        self._differenced_series = np.diff(self._series, n=self.d)
-        s = 0.1 / (np.sum(self._model) + 1)  # Randomise
-        # Nelder Mead returns the parameters in a single array
-        (self._parameters, self.aic_) = nelder_mead(
-            0,
-            np.sum(self._model[:3]),
-            self._differenced_series,
-            self._model,
-            max_iter=self.iterations,
-            simplex_init=s,
-        )
+        self._differenced_series = np.diff(series_for_arima, n=self.d)
+        if parameters is None:
+            s = 0.1 / (np.sum(self._model) + 1)
+            self._parameters, self.aic_ = _fit_arima_parameters(
+                self._differenced_series,
+                self._model,
+                max_iter=self.iterations,
+                simplex_init=s,
+            )
+        else:
+            self._parameters = np.asarray(parameters, dtype=np.float64)
         #
-        (self.aic_, self.residuals_, self.fitted_values_) = _arima_model(
+        self.aic_, self.residuals_, self.fitted_values_ = _arima_model(
             self._parameters,
             self._differenced_series,
             self._model,
@@ -152,14 +208,21 @@ class ARIMA(BaseForecaster, IterativeForecastingMixin):
             A time series to predict the value of. y can be independent of the series
             seen in fit.
         exog : np.ndarray, default =None
-            Optional exogenous time series data assumed to be aligned with y
+            Optional exogenous time series data. If the model was fit with exogenous
+            variables, a regression contribution will be added to the ARIMA forecast.
+            For one-step forecasting, `exog` may be:
+              - a 1D array representing the single future exog row (n_features,)
+              - a 2D array with shape (n_obs, n_features), in which case the last row
+                will be used as the future exog row.
+              - a 2D array aligned with `y` (same number of rows);
+                last row will be used.
 
         Returns
         -------
         float
             Prediction 1 step ahead of the last value in y.
         """
-        y = y.squeeze()
+        y = np.asarray(y.squeeze(), dtype=np.float64)
         p, q, d = self.p, self.q, self.d
         phi, theta = self.phi_, self.theta_
         c = 0.0
@@ -194,30 +257,92 @@ class ARIMA(BaseForecaster, IterativeForecastingMixin):
 
         forecast_diff = c + ar_forecast + ma_forecast
 
+        reg_component = 0.0
+        if self.beta_ is not None:
+            if exog is None:
+                raise ValueError(
+                    "exog must be provided for prediction "
+                    "when model was fit with exogenous variables"
+                )
+            exog_arr = np.asarray(exog)
+            if exog_arr.ndim == 1:
+                if exog_arr.shape[0] == len(y):
+                    exog_row = np.atleast_1d(exog_arr[-1])
+                elif exog_arr.shape[0] == 1:
+                    exog_row = np.atleast_1d(exog_arr.reshape(1, -1)[0])
+                else:
+                    exog_row = np.atleast_1d(exog_arr.reshape(-1, 1)[-1])
+            else:
+                exog_row = exog_arr[-1]
+            exog_row = np.asarray(exog_row).reshape(-1)
+            if (
+                self.exog_n_features_ is not None
+                and exog_row.shape[0] != self.exog_n_features_
+            ):
+                raise ValueError(
+                    f"exog must have {self.exog_n_features_} features,"
+                    f" got {exog_row.shape[0]}"
+                )
+            Xf = np.concatenate(([1.0], exog_row), axis=0)
+            reg_component = float(Xf @ self.beta_)
+        forecast_diff = forecast_diff + reg_component
+
         # Undifference the forecast
         if self.d == 0:
             return forecast_diff
         else:
-            return _undifference(np.array([forecast_diff]), self._series[-self.d :])[
-                self.d
-            ]
+            return _undifference(np.array([forecast_diff]), y[-self.d :])[self.d]
 
     def _forecast(self, y, exog=None):
         """Forecast one ahead for time series y."""
         self._fit(y, exog)
         return float(self.forecast_)
 
-    def iterative_forecast(self, y, prediction_horizon):
-        self.fit(y)
-        n = len(self._differenced_series)
-        p, q = self.p, self.q
-        phi, theta = self.phi_, self.theta_
-        h = prediction_horizon
-        c = 0.0
-        if self.use_constant:
-            c = self.c_
+    def iterative_forecast(
+        self,
+        y,
+        prediction_horizon,
+        exog=None,
+        *,
+        future_exog=None,
+    ):
+        """Fit once on y and recursively forecast multiple steps ahead."""
+        y, exog, future_exog = self._check_iterative_forecast_inputs(
+            y, prediction_horizon, exog, future_exog
+        )
+        if exog is not None:
+            exog = _exog_as_timepoint_rows(exog)
+            future_exog = _exog_as_timepoint_rows(future_exog)
+        self.fit(y, exog=exog)
+        return self._iterative_forecast_from_fitted(
+            prediction_horizon=prediction_horizon,
+            exog=future_exog,
+        )
 
-        # Start with a copy of the original series and residuals
+    def _iterative_forecast_from_fitted(self, prediction_horizon, exog=None):
+        """Recursively forecast from the fitted ARIMA state without refitting."""
+        if prediction_horizon < 1:
+            raise ValueError("prediction_horizon must be greater than or equal to 1.")
+        self._check_is_fitted()
+
+        h = prediction_horizon
+        p, q, d = self.p, self.q, self.d
+        phi, theta = self.phi_, self.theta_
+        c = self.c_ if self.use_constant else 0.0
+        future_exog = None
+        if exog is not None:
+            exog = _exog_as_timepoint_rows(exog)
+            if exog.shape[0] != h:
+                raise ValueError(
+                    f"Future exog must have {h} rows (matching prediction_horizon)."
+                )
+            future_exog = exog
+        if self.beta_ is not None and future_exog is not None:
+            if future_exog.shape[1] != self.exog_n_features_:
+                raise ValueError(
+                    f"Future exog must have {self.exog_n_features_} columns."
+                )
+        n = len(self._differenced_series)
         residuals = np.zeros(len(self.residuals_) + h)
         residuals[: len(self.residuals_)] = self.residuals_
         forecast_series = np.zeros(n + h)
@@ -233,16 +358,17 @@ class ARIMA(BaseForecaster, IterativeForecastingMixin):
             if q > 0:
                 ma_term = np.dot(theta, residuals[t - np.arange(1, q + 1)])
             next_value = c + ar_term + ma_term
-            # Append prediction and a zero residual (placeholder)
-            forecast_series[n + i] = next_value
-            # Can't compute real residual during prediction, leave as zero
 
+            if self.beta_ is not None and future_exog is not None:
+                Xf = np.concatenate(([1.0], future_exog[i]))
+                next_value += float(Xf @ self.beta_)
+            forecast_series[t] = next_value
         # Correct differencing using forecast values
         y_forecast_diff = forecast_series[n : n + h]
-        if self.d == 0:
+        if d == 0:
             return y_forecast_diff
         else:
-            return _undifference(y_forecast_diff, self._series[-self.d :])[self.d :]
+            return _undifference(y_forecast_diff, self._series[-d:])[d:]
 
 
 class AutoARIMA(BaseForecaster, IterativeForecastingMixin):
@@ -264,6 +390,15 @@ class AutoARIMA(BaseForecaster, IterativeForecastingMixin):
         Maximum order of the moving-average (MA) component to consider when
         searching for the best ARIMA model.
 
+    Notes
+    -----
+    The order is selected on ``y`` alone. Without exogenous variables the final
+    model keeps the parameters of the selected candidate, so
+    ``final_model_.aic_`` equals ``fit_aic_``. With exogenous variables the
+    selected order is refitted by :class:`ARIMA` on the residuals of a
+    regression of ``y`` on them, so ``final_model_.aic_`` differs from
+    ``fit_aic_`` and the refit is not checked for near unit roots.
+
     References
     ----------
     .. [1] R. J. Hyndman and G. Athanasopoulos,
@@ -277,8 +412,13 @@ class AutoARIMA(BaseForecaster, IterativeForecastingMixin):
     >>> y = load_airline()
     >>> forecaster = AutoARIMA()
     >>> forecaster.forecast(y)
-    481.87157356139943
+    432.1737591310444
     """
+
+    _tags = {
+        "capability:exogenous": True,
+        "capability:horizon": False,
+    }
 
     def __init__(self, max_p=3, max_d=3, max_q=2):
         self.max_p = max_p
@@ -311,7 +451,19 @@ class AutoARIMA(BaseForecaster, IterativeForecastingMixin):
         series = np.array(y.squeeze(), dtype=np.float64)
         differenced_series = series.copy()
         self.d_ = 0
-        while not kpss_test(differenced_series)[1] and self.d_ <= self.max_d:
+        # Stop before exceeding max_d: with `<=`, the loop could enter when
+        # ``self.d_ == self.max_d`` and apply one more difference, pushing the
+        # selected order past the configured maximum (e.g. max_d=0 -> d_=1).
+        # KPSS with trunc(3 sqrt(n) / 13) lags, as R's forecast::ndiffs and
+        # statsforecast. kpss_test's default of sqrt(n) lags inflates the
+        # long-run variance, so trending series were often left undifferenced.
+        while (
+            not kpss_test(
+                differenced_series,
+                lags=int(3 * np.sqrt(len(differenced_series)) / 13),
+            )[1]
+            and self.d_ < self.max_d
+        ):
             differenced_series = np.diff(differenced_series, n=1)
             self.d_ += 1
         include_constant = 1 if self.d_ == 0 else 0
@@ -326,7 +478,7 @@ class AutoARIMA(BaseForecaster, IterativeForecastingMixin):
         parameter_limits = np.array([self.max_p, self.max_q])
         (
             model,
-            _,
+            parameters,
             self.fit_aic_,
         ) = _auto_arima(differenced_series, 0, model_parameters, 3, parameter_limits)
         (
@@ -336,7 +488,21 @@ class AutoARIMA(BaseForecaster, IterativeForecastingMixin):
         ) = model
         self.constant_term_ = constant_term_int == 1
         self.final_model_ = ARIMA(self.p_, self.d_, self.q_, self.constant_term_)
-        self.final_model_.fit(y)
+        if exog is None:
+            # Keep the parameters found in the search rather than refitting, so
+            # the final model is the one that was scored and checked for near
+            # unit roots. The search did not use exog, so refit when it is given.
+            # This mirrors BaseForecaster.fit (and its fit timer) for the final
+            # model: keep in step if fit records anything else.
+            start = time.perf_counter()
+            self.final_model_._fit_with_parameters(y, parameters=parameters)
+            self.final_model_.fit_time_millis_ = int(
+                (time.perf_counter() - start) * 1000
+            )
+            self.final_model_.metadata_ = dict(self.metadata_)
+            self.final_model_.is_fitted = True
+        else:
+            self.final_model_.fit(y, exog=exog)
         self.forecast_ = self.final_model_.forecast_
         return self
 
@@ -357,15 +523,22 @@ class AutoARIMA(BaseForecaster, IterativeForecastingMixin):
         float
             Prediction 1 step ahead of the last value in y.
         """
-        return self.final_model_.predict(y, exog)
+        return self.final_model_.predict(y, exog=exog)
 
     def _forecast(self, y, exog=None):
         """Forecast one ahead for time series y."""
         self._fit(y, exog)
         return float(self.final_model_.forecast_)
 
-    def iterative_forecast(self, y, prediction_horizon):
-        """Forecast ``prediction_horizon`` prediction using a single model fit on `y`.
+    def iterative_forecast(
+        self,
+        y,
+        prediction_horizon,
+        exog=None,
+        *,
+        future_exog=None,
+    ):
+        """Fit once on y and recursively forecast multiple steps ahead.
 
         This function implements the iterative forecasting strategy (also called
         recursive or iterated). This involves a single model fit on ``y`` which is then
@@ -390,21 +563,23 @@ class AutoARIMA(BaseForecaster, IterativeForecastingMixin):
         Raises
         ------
         ValueError
-            if prediction_horizon` less than 1.
+            If ``prediction_horizon`` is less than 1.
         """
-        return self.final_model_.iterative_forecast(y, prediction_horizon)
-
-
-@njit(cache=True, fastmath=True)
-def _aic(residuals, num_params):
-    """Calculate the log-likelihood of a model."""
-    variance = np.mean(residuals**2)
-    likelihood = len(residuals) * (np.log(2 * np.pi) + np.log(variance) + 1)
-    return likelihood + 2 * num_params
+        y, exog, future_exog = self._check_iterative_forecast_inputs(
+            y, prediction_horizon, exog, future_exog
+        )
+        if exog is not None:
+            exog = _exog_as_timepoint_rows(exog)
+            future_exog = _exog_as_timepoint_rows(future_exog)
+        self.fit(y, exog=exog)
+        return self.final_model_._iterative_forecast_from_fitted(
+            prediction_horizon=prediction_horizon,
+            exog=future_exog,
+        )
 
 
 # Define the ARIMA(p, d, q) likelihood function
-@njit(cache=True, fastmath=True)
+@njit(cache=True, fastmath={"contract"})
 def _arima_model(params, data, model):
     """Calculate the log-likelihood of an ARIMA model given the parameters."""
     formatted_params = _extract_arma_params(params, model)  # Extract parameters
@@ -422,10 +597,11 @@ def _arima_model(params, data, model):
         if t != num_predictions - 1:
             # Only calculate residuals for the predictions we have data for
             residuals[t] = data[t] - fitted_values[t]
-    return _aic(residuals, len(params)), residuals, fitted_values
+    aic = _arima_css_aic(residuals, max(model[1], model[2]), len(params))
+    return aic, residuals, fitted_values
 
 
-@njit(cache=True, fastmath=True)
+@njit(cache=True, fastmath={"contract"})
 def _in_sample_forecast(data, model, t, formatted_params, residuals):
     """Efficient ARMA one-step forecast at time t for fitted model."""
     p = model[1]
@@ -443,7 +619,43 @@ def _in_sample_forecast(data, model, t, formatted_params, residuals):
     return c + ar_term + ma_term
 
 
-@njit(cache=True, fastmath=True)
+@njit(cache=True, fastmath={"contract"})
+def _roots_clear_of_unit_circle(params, model, margin=1.01):
+    """Check that all AR and MA roots have modulus greater than ``margin``.
+
+    The roots of ``1 - sum(a_i z^i)`` all lie outside radius ``margin`` exactly
+    when ``1 - sum(a_i margin^i w^i)`` is stationary in ``w``.
+    """
+    formatted = _extract_arma_params(params, model)
+    p, q = model[1], model[2]
+    ar = np.empty(p)
+    for i in range(p):
+        ar[i] = formatted[1, i] * margin ** (i + 1)
+    ma = np.empty(q)
+    for i in range(q):
+        ma[i] = -formatted[2, i] * margin ** (i + 1)
+    return _is_stationary_ar(ar) and _is_stationary_ar(ma)
+
+
+@njit(cache=True, fastmath={"contract"})
+def _fit_candidate(differenced_data, model, max_iter):
+    """Fit one AutoARIMA candidate, rejecting near unit roots.
+
+    As in R's forecast::auto.arima, a fit with an AR or MA root within 1.01 of
+    the unit circle scores ``inf``. Such fits typically have near-cancelling AR
+    and MA roots and are not identified, but a better optimiser finds them and
+    their AIC looks deceptively good.
+    """
+    s = 0.1 / (np.sum(model) + 1)
+    points, aic = _fit_arima_parameters(
+        differenced_data, model, max_iter=max_iter, simplex_init=s
+    )
+    if not _roots_clear_of_unit_circle(points, model):
+        aic = np.inf
+    return points, aic
+
+
+@njit(cache=True, fastmath={"contract"})
 def _auto_arima(
     differenced_data,
     loss_id,
@@ -460,43 +672,43 @@ def _auto_arima(
     best_model = initial_model_parameters[0]
     best_points = None
     for model in initial_model_parameters:
-        s = 0.1 / (np.sum(model) + 1)
-        points, aic = nelder_mead(
-            loss_id,
-            np.sum(model[:num_model_params]),
-            differenced_data,
-            model,
-            max_iter=200,
-            simplex_init=s,
-        )
+        points, aic = _fit_candidate(differenced_data, model, 200)
         if (aic < best_score) or (best_score == -1):
             best_score = aic
             best_model = model
             best_points = points
 
+    # Neighbours of (p, q): one order changed by one, or both, as in R's
+    # auto.arima. With single moves only, swapping an MA term for an AR term,
+    # e.g. (0, 0, 1) -> (1, 0, 0), needed two steps through a possibly worse
+    # model, and the search could stop short.
+    moves = np.array(
+        [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]]
+    )
     while True:
+        # first improvement: move to the first better neighbour and search
+        # again from there, as R's auto.arima does
         better_model = False
-        for param_no in range(1, num_model_params):
-            for adjustment in [-1, 1]:
-                if (best_model[param_no] + adjustment) < 0 or (
-                    best_model[param_no] + adjustment
-                ) > parameter_limits[param_no - 1]:
-                    continue
-                model = best_model.copy()
-                model[param_no] += adjustment
-                for constant_term in [0, 1]:
-                    model[0] = constant_term
-                    points, aic = nelder_mead(
-                        loss_id,
-                        np.sum(model[:num_model_params]),
-                        differenced_data,
-                        model,
-                    )
-                    if aic < best_score:
-                        best_model = model.copy()
-                        best_points = points
-                        best_score = aic
-                        better_model = True
+        centre = best_model.copy()
+        for m in range(len(moves)):
+            p = centre[1] + moves[m, 0]
+            q = centre[2] + moves[m, 1]
+            if p < 0 or q < 0 or p > parameter_limits[0] or q > parameter_limits[1]:
+                continue
+            model = centre.copy()
+            model[1] = p
+            model[2] = q
+            for constant_term in [0, 1]:
+                model[0] = constant_term
+                points, aic = _fit_candidate(differenced_data, model, 500)
+                if aic < best_score:
+                    best_model = model.copy()
+                    best_points = points
+                    best_score = aic
+                    better_model = True
+                    break
+            if better_model:
+                break
         if not better_model:
             break
     return (

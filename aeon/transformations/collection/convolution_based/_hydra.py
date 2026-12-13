@@ -5,6 +5,7 @@ __all__ = ["HydraTransformer"]
 
 import numpy as np
 import pandas as pd
+from sklearn.utils import check_random_state
 
 from aeon.transformations.collection import BaseCollectionTransformer
 from aeon.utils.validation import check_n_jobs
@@ -101,12 +102,24 @@ class HydraTransformer(BaseCollectionTransformer):
         super().__init__()
 
     def _fit(self, X, y=None):
+        n_timepoints = X.shape[2]
+        if n_timepoints < 6:
+            raise ValueError(
+                f"n_timepoints must be >= 6, but found {n_timepoints};"
+                " zero-pad shorter series to 6 timepoints before fitting"
+            )
         self._n_jobs = check_n_jobs(self.n_jobs)
 
         import torch
 
-        if isinstance(self.random_state, int):
-            torch.manual_seed(self.random_state)
+        rng = check_random_state(self.random_state)
+        seed = (
+            rng.randint(np.iinfo(np.int32).max)
+            if isinstance(self.random_state, np.random.RandomState)
+            else self.random_state
+        )
+        if seed is not None:
+            torch.manual_seed(seed)
 
         torch.set_num_threads(self._n_jobs)
 
@@ -119,7 +132,7 @@ class HydraTransformer(BaseCollectionTransformer):
         )
 
     def _transform(self, X, y=None):
-        transformed = self._hydra(torch.tensor(X).float())
+        transformed = self._hydra.batch(torch.tensor(X).float())
         if (self.output_type == "numpy") or (self.output_type == "dataframe"):
             transformed = transformed.detach().numpy()
         if self.output_type == "dataframe":

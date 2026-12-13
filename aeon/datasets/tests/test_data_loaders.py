@@ -5,8 +5,9 @@ __maintainer__ = ["TonyBagnall"]
 import os
 import shutil
 import tempfile
+from inspect import signature
 from urllib.error import URLError
-from zipfile import BadZipFile
+from zipfile import BadZipFile, ZipFile
 
 import numpy as np
 import pandas as pd
@@ -27,13 +28,23 @@ from aeon.datasets._data_loaders import (
     _alias_datatype_check,
     _download_and_extract,
     _get_channel_strings,
+    _load_collection,
     _load_data,
     _load_header_info,
     _load_saved_dataset,
     _load_tsc_dataset,
+    download_archive,
     download_dataset,
 )
 from aeon.testing.testing_config import PR_TESTING
+
+
+def test_collection_loader_defaults():
+    """Test collection loaders default to original archive data."""
+    for loader in [load_classification, load_regression]:
+        parameters = signature(loader).parameters
+        assert parameters["load_equal_length"].default is False
+        assert parameters["load_no_missing"].default is False
 
 
 @pytest.mark.skipif(
@@ -45,7 +56,7 @@ def test_load_forecasting_from_repo():
     """Test load forecasting from repo."""
     name = "FOO"
     with pytest.raises(
-        ValueError, match=f"File name {name} is not in the list of " f"valid files"
+        ValueError, match=f"File name {name} is not in the list of valid files"
     ):
         load_forecasting(name)
     name = "m1_quarterly_dataset"
@@ -70,21 +81,21 @@ def test_load_classification_from_repo():
     name = "FOO"
     with pytest.raises(ValueError):
         load_classification(name)
-    name = "SonyAIBORobotSurface1"
-    X, y, meta = load_classification(name, return_metadata=True)
-    assert isinstance(X, np.ndarray)
-    assert isinstance(y, np.ndarray)
-    assert isinstance(meta, dict)
-    assert len(X) == len(y)
-    assert X.shape == (621, 1, 70)
-    assert meta["problemname"] == "sonyaiborobotsurface1"
-    assert not meta["timestamps"]
-    assert meta["univariate"]
-    assert meta["equallength"]
-    assert meta["classlabel"]
-    assert not meta["targetlabel"]
-    assert meta["class_values"] == ["1", "2"]
-    shutil.rmtree(os.path.dirname(__file__) + "/../local_data")
+    with tempfile.TemporaryDirectory() as tmp:
+        name = "SonyAIBORobotSurface1"
+        X, y, meta = load_classification(name, return_metadata=True, extract_path=tmp)
+        assert isinstance(X, np.ndarray)
+        assert isinstance(y, np.ndarray)
+        assert isinstance(meta, dict)
+        assert len(X) == len(y)
+        assert X.shape == (621, 1, 70)
+        assert meta["problemname"] == "sonyaiborobotsurface1"
+        assert not meta["timestamps"]
+        assert meta["univariate"]
+        assert meta["equallength"]
+        assert meta["classlabel"]
+        assert not meta["targetlabel"]
+        assert meta["class_values"] == ["1", "2"]
 
 
 @pytest.mark.skipif(
@@ -96,7 +107,7 @@ def test_load_regression_from_repo():
     """Test load regression from repo."""
     name = "FOO"
     with pytest.raises(
-        ValueError, match=f"File name {name} is not in the list of " f"valid files"
+        ValueError, match=f"File name {name} is not in the list of valid files"
     ):
         load_regression(name)
     name = "FloodModeling1"
@@ -423,11 +434,11 @@ def test_load_classification():
     assert isinstance(y, np.ndarray)
     assert X.shape == (42, 1, 24)
     assert y.shape == (42,)
-    # Try load covid, should work
-    X, y, meta = load_classification("Covid3Month", return_metadata=True)
-
+    # Try load discrete version of covid
+    load_classification("Covid3Month_disc", return_metadata=True)
+    # Regression version should not work
     with pytest.raises(ValueError, match="You have tried to load a regression problem"):
-        X, y = load_classification("CardanoSentiment")
+        load_classification("Covid3Month")
 
 
 @pytest.mark.skipif(
@@ -442,6 +453,8 @@ def test_load_from_ucr_tsv():
         "datasets/data/GunPoint/GunPoint_TRAIN.tsv",
     )
     X2, y2 = load_from_tsv_file(data_path)
+    assert X2.flags.writeable
+    assert y2.flags.writeable
     y = y.astype(float)
     np.testing.assert_array_almost_equal(X, X2, decimal=4)
     assert np.array_equal(y, y2)
@@ -542,6 +555,41 @@ def test_download_dataset():
             download_dataset("BAR")
 
 
+def test_download_archive_eeg_raises(tmp_path, monkeypatch):
+    """Test download_archive("EEG") raises before creating or downloading anything."""
+
+    def _fail_urlretrieve(url, filename):
+        raise AssertionError(f"Unexpected download of {url}")
+
+    monkeypatch.setattr("urllib.request.urlretrieve", _fail_urlretrieve)
+    extract_path = tmp_path / "eeg"
+    with pytest.raises(ValueError, match="load_classification"):
+        download_archive("EEG", extract_path=str(extract_path))
+    assert not extract_path.exists()
+
+
+def test_load_collection_zip_only_record(tmp_path, monkeypatch):
+    """Test _load_collection extracts a record that only holds <name>.zip."""
+    data_dir = os.path.join(os.path.dirname(aeon.__file__), "datasets/data/UnitTest")
+
+    def _download_zip(record_id, target_dir):
+        os.makedirs(target_dir, exist_ok=True)
+        with ZipFile(os.path.join(target_dir, "UnitTest.zip"), "w") as z:
+            for split in ("TRAIN", "TEST"):
+                z.write(
+                    os.path.join(data_dir, f"UnitTest_{split}.ts"),
+                    f"UnitTest_{split}.ts",
+                )
+        return {"UnitTest.zip"}
+
+    monkeypatch.setattr(
+        "aeon.datasets._data_loaders._download_all_zenodo_files", _download_zip
+    )
+    X, y = _load_collection("UnitTest", {"UnitTest": 0}, extract_path=str(tmp_path))
+    assert X.shape == (42, 1, 24)
+    assert not (tmp_path / "UnitTest" / "UnitTest.zip").exists()
+
+
 @pytest.mark.skipif(
     PR_TESTING,
     reason="Only run on overnights because of intermittent fail for read/write",
@@ -568,7 +616,7 @@ def test_download_and_extract():
     with tempfile.TemporaryDirectory() as tmp:
         extract_path = os.path.join(tmp, name)
         os.makedirs(extract_path)
-        url = "https://timeseriesclassification.com/aeon-toolkit/%s.zip" % name
+        url = f"https://timeseriesclassification.com/aeon-toolkit/{name}.zip"
         try:
             _download_and_extract(url, extract_path=extract_path)
         except BadZipFile:

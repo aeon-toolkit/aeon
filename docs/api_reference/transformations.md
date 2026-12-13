@@ -25,8 +25,10 @@ all_tags_for_estimator`` function with the argument ``"transformer"``.
     Centerer
     DownsampleTransformer
     DWTTransformer
+    GlobalCenterer
+    GlobalMinMaxScaler
+    GlobalNormalizer
     HOG1DTransformer
-    MatrixProfile
     MinMaxScaler
     Normalizer
     PeriodogramTransformer
@@ -49,6 +51,7 @@ all_tags_for_estimator`` function with the argument ``"transformer"``.
     ElbowClassPairwise
     ElbowClassSum
     RandomChannelSelector
+    TSelect
 ```
 
 ### Compose
@@ -77,6 +80,7 @@ all_tags_for_estimator`` function with the argument ``"transformer"``.
     MiniRocket
     MultiRocket
     HydraTransformer
+    KGMTP
 ```
 
 ```{eval-rst}
@@ -99,6 +103,7 @@ all_tags_for_estimator`` function with the argument ``"transformer"``.
     :template: class.rst
 
     SAX
+    OneDSAX
     PAA
     SFA
     SFAFast
@@ -134,6 +139,7 @@ all_tags_for_estimator`` function with the argument ``"transformer"``.
     ESMOTE
     SMOTE
     OHIT
+    RandomOverSampler
 ```
 
 ### Interval based
@@ -214,17 +220,18 @@ all_tags_for_estimator`` function with the argument ``"transformer"``.
     :template: class.rst
 
     AutoCorrelationSeriesTransformer
+    CollectionToSeriesWrapper
     ClaSPTransformer
     DifferenceTransformer
     Dobin
-    MatrixProfileSeriesTransformer
     MatrixProfileTransformer
     LogTransformer
     PLASeriesTransformer
-    StatsModelsACF
-    StatsModelsPACF
+    STLSeriesTransformer
+    MSTLSeriesTransformer
     BKFilter
     BoxCoxTransformer
+    YeoJohnsonTransformer
     ScaledLogitSeriesTransformer
     PCASeriesTransformer
     WarpingSeriesTransformer
@@ -256,6 +263,7 @@ all_tags_for_estimator`` function with the argument ``"transformer"``.
     ExponentialSmoothing
     GaussianFilter
     MovingAverage
+    LOWESS
     SavitzkyGolayFilter
     RecursiveMedianSieve
 ```

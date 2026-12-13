@@ -3,6 +3,7 @@
 __maintainer__ = []
 __all__ = []
 
+import numpy as np
 import pytest
 
 from aeon.datasets import load_airline
@@ -41,42 +42,69 @@ def test_deepar_forecaster(horizon, window, epochs):
     not _check_soft_dependencies(["tensorflow"], severity="none"),
     reason="Tensorflow soft dependency unavailable.",
 )
-@pytest.mark.parametrize(
-    "loader,is_univariate",
-    [
-        (load_airline, True),  # univariate dataset
-        # (load_longley, False),  # multivariate dataset
-    ],
-)
-def test_deepar_forecaster_uni_mutli(loader, is_univariate):
-    """Test DeepARForecaster on univariate (airline) and multivariate (longley) data."""
-    y = loader()
+def test_deepar_forecasting_strategies():
+    """Check DeepAR produces finite forecasts on the univariate airline series."""
+    y = load_airline()[:24]
+    prediction_horizon = 2
 
     forecaster = DeepARForecaster(
         horizon=1,
         window=10,
-        n_epochs=2,
+        n_epochs=1,
         batch_size=16,
         verbose=0,
+        random_state=0,
     )
 
-    # fit
-    forecaster.fit(y)
+    assert np.isfinite(forecaster.forecast(y))
+    assert np.isfinite(forecaster.predict(y))
 
-    # predict
-    prediction = forecaster.predict(y)
-    assert prediction is not None
+    for forecast in (forecaster.iterative_forecast, forecaster.direct_forecast):
+        predictions = forecast(y, prediction_horizon)
+        assert predictions.shape == (prediction_horizon,)
+        assert np.isfinite(predictions).all()
 
-    # forecast
-    prediction = forecaster.forecast(y)
-    assert prediction is not None
 
-    # iterative forecasting
-    prediction = forecaster.iterative_forecast(y, 3)
-    assert prediction is not None
-    assert len(prediction) == 3
+@pytest.mark.skipif(
+    not _check_soft_dependencies(["tensorflow"], severity="none"),
+    reason="Tensorflow soft dependency unavailable.",
+)
+def test_deepar_save_options_and_predict_paths():
+    """Save flags, checkpoint removal, and the _predict input variants."""
+    import os
+    import tempfile
 
-    # direct forecasting (additional function for DeepAR)
-    prediction = forecaster.direct_forecast(y, 3)
-    assert prediction is not None
-    assert len(prediction) == 3
+    y = np.sin(np.arange(40.0) / 4.0) + 2.0
+
+    with pytest.raises(ValueError, match="insufficient for window"):
+        DeepARForecaster(window=50, n_epochs=1).fit(y)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = os.path.join(tmp, "")
+        f = DeepARForecaster(
+            window=6,
+            n_epochs=1,
+            batch_size=8,
+            metrics=["mae"],
+            save_init_model=True,
+            save_last_model=True,
+            file_path=tmp_dir,
+            random_state=0,
+        )
+        f.fit(y)
+        assert os.path.exists(tmp_dir + f.init_file_name + ".keras")
+        assert os.path.exists(tmp_dir + f.last_file_name + ".keras")
+        assert not os.path.exists(tmp_dir + f.file_name_ + ".keras")
+
+        assert isinstance(f._predict(None), float)
+        assert isinstance(f._predict(np.ones(6)), float)
+        with pytest.raises(ValueError, match="less than the window size"):
+            f._predict(np.ones(3))
+
+        # probabilistic prediction returns both mu and sigma
+        f.use_probabilistic = True
+        prob = f._predict(None)
+        assert np.asarray(prob).size == 2
+
+    with pytest.raises(ValueError, match="No fitted data available"):
+        DeepARForecaster(window=4)._predict(None)

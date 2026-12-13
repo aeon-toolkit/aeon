@@ -8,11 +8,14 @@ from scipy import optimize, special, stats
 from scipy.special import boxcox, inv_boxcox
 from scipy.stats import boxcox_llf, distributions, variation
 
-from aeon.transformations.series.base import BaseSeriesTransformer
+from aeon.transformations.series.base import (
+    BaseSeriesTransformer,
+    SeriesInverseTransformerMixin,
+)
 
 
 # copy-pasted from scipy 1.7.3 since it moved in 1.8.0 and broke this estimator
-def _calc_uniform_order_statistic_medians(n):
+def _calc_uniform_order_statistic_medians(n: int) -> np.ndarray:
     """Approximations of uniform order statistic medians.
 
     Parameters
@@ -38,7 +41,7 @@ def _calc_uniform_order_statistic_medians(n):
     return v
 
 
-class BoxCoxTransformer(BaseSeriesTransformer):
+class BoxCoxTransformer(SeriesInverseTransformerMixin, BaseSeriesTransformer):
     r"""Box-Cox power transform.
 
     Box-Cox transformation is a power transformation that is used to
@@ -55,7 +58,7 @@ class BoxCoxTransformer(BaseSeriesTransformer):
     bounds : tuple
         Lower and upper bounds used to restrict the feasible range
         when solving for the value of lambda.
-    method : {"pearsonr", "mle", "all", "guerrero"}, default="mle"
+    method : {"pearsonr", "mle", "guerrero"}, default="mle"
         The optimization approach used to determine the lambda value used
         in the Box-Cox transformation.
     sp : int
@@ -68,8 +71,8 @@ class BoxCoxTransformer(BaseSeriesTransformer):
         Lower and upper bounds used to restrict the feasible range when
         solving for lambda.
     method : str
-        Optimization approach used to solve for lambda. One of "personr",
-        "mle", "all", "guerrero".
+        Optimization approach used to solve for lambda. One of "pearsonr",
+        "mle", "guerrero".
     sp : int
         Seasonal periodicity of the data in integer form.
     lambda_ : float
@@ -106,7 +109,6 @@ class BoxCoxTransformer(BaseSeriesTransformer):
         "X_inner_type": "np.ndarray",
         "fit_is_empty": False,
         "capability:multivariate": False,
-        "capability:inverse_transform": True,
     }
 
     def __init__(self, bounds=None, method="mle", sp=None):
@@ -116,7 +118,7 @@ class BoxCoxTransformer(BaseSeriesTransformer):
         self.sp = sp
         super().__init__(axis=1)
 
-    def _fit(self, X, y=None):
+    def _fit(self, X: np.ndarray, y=None) -> "BoxCoxTransformer":
         """
         Fit transformer to X and y.
 
@@ -141,7 +143,7 @@ class BoxCoxTransformer(BaseSeriesTransformer):
 
         return self
 
-    def _transform(self, X, y=None):
+    def _transform(self, X: np.ndarray, y=None) -> np.ndarray:
         """Transform X and return a transformed version.
 
         private _transform containing the core logic, called from transform
@@ -162,7 +164,7 @@ class BoxCoxTransformer(BaseSeriesTransformer):
         Xt = boxcox(X, self.lambda_)
         return Xt
 
-    def _inverse_transform(self, X, y=None):
+    def _inverse_transform(self, X: np.ndarray, y=None) -> np.ndarray:
         """Inverse transform X and return an inverse transformed version.
 
         core logic
@@ -183,7 +185,7 @@ class BoxCoxTransformer(BaseSeriesTransformer):
         return Xt
 
 
-def _make_boxcox_optimizer(bounds=None, brack=(-2.0, 2.0)):
+def _make_boxcox_optimizer(bounds=None, brack: tuple = (-2.0, 2.0)):
     # bounds is None, use simple Brent optimisation
     if bounds is None:
 
@@ -204,7 +206,12 @@ def _make_boxcox_optimizer(bounds=None, brack=(-2.0, 2.0)):
     return optimizer
 
 
-def _boxcox_normmax(x, bounds=None, brack=(-2.0, 2.0), method="pearsonr"):
+def _boxcox_normmax(
+    x: np.ndarray,
+    bounds=None,
+    brack: tuple = (-2.0, 2.0),
+    method: str = "pearsonr",
+):
     optimizer = _make_boxcox_optimizer(bounds, brack)
 
     def _pearsonr(x):
@@ -226,21 +233,15 @@ def _boxcox_normmax(x, bounds=None, brack=(-2.0, 2.0), method="pearsonr"):
 
         return optimizer(_eval_mle, args=(x,))
 
-    def _all(x):
-        maxlog = np.zeros(2, dtype=float)
-        maxlog[0] = _pearsonr(x)
-        maxlog[1] = _mle(x)
-        return maxlog
-
-    methods = {"pearsonr": _pearsonr, "mle": _mle, "all": _all}
+    methods = {"pearsonr": _pearsonr, "mle": _mle}
     if method not in methods.keys():
-        raise ValueError("Method %s not recognized." % method)
+        raise ValueError(f"Method {method} not recognized.")
 
     optimfunc = methods[method]
     return optimfunc(x)
 
 
-def _guerrero(x, sp, bounds=None):
+def _guerrero(x: np.ndarray, sp: int, bounds=None):
     """Estimate lambda using the Guerrero method as described in [1]_.
 
     Parameters

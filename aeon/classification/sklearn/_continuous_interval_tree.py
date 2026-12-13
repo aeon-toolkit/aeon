@@ -309,8 +309,8 @@ class ContinuousIntervalTree(ClassifierMixin, BaseEstimator):
 
     See Also
     --------
-    CanonicalIntervalForest
-    DrCIF
+    CanonicalIntervalForestClassifier
+    DrCIFClassifier
 
     Notes
     -----
@@ -377,7 +377,7 @@ class ContinuousIntervalTree(ClassifierMixin, BaseEstimator):
             X=X,
             y=y,
             ensure_min_samples=2,
-            force_all_finite="allow-nan",
+            ensure_all_finite="allow-nan",
             accept_sparse=False,
         )
         check_classification_targets(y)
@@ -464,7 +464,7 @@ class ContinuousIntervalTree(ClassifierMixin, BaseEstimator):
         # data processing
         X = self._check_X(X)
         X = validate_data(
-            self, X=X, reset=False, force_all_finite="allow-nan", accept_sparse=False
+            self, X=X, reset=False, ensure_all_finite="allow-nan", accept_sparse=False
         )
 
         dists = np.zeros((X.shape[0], self.n_classes_))
@@ -497,7 +497,7 @@ class ContinuousIntervalTree(ClassifierMixin, BaseEstimator):
 
         msg = (
             "ContinuousIntervalTree is not a time series classifier. "
-            "A valid sklearn input such as a 2d numpy array is required."
+            "A valid sklearn input such as a 2d numpy array is required. "
             "Sparse input formats are currently not supported."
         )
         if isinstance(X, pd.DataFrame):

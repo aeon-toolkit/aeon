@@ -4,10 +4,19 @@ on:
   push:
     branches:
       - main
-  pull_request_target:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+      - unlabeled
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -15,72 +24,69 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
-      - name: Create app token
-        uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ vars.PR_APP_ID }}
-          private-key: ${{ secrets.PR_APP_KEY }}
-
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
-          repository: ${{ github.event.pull_request.head.repo.full_name }}
-          ref: ${{ github.head_ref }}
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
 
       - name: Setup Python 3.12
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
       - name: Get changed files
-        uses: tj-actions/changed-files@v47.0.1
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: tj-actions/changed-files@v47.0.6
         id: changed-files
 
+      # File names come from the PR, so pass them through the environment rather than
+      # expanding them into the shell commands
       - name: List changed files
-        run: echo '${{ steps.changed-files.outputs.all_changed_files }}'
+        if: ${{ github.event_name == 'pull_request' }}
+        run: echo "$CHANGED_FILES"
+        env:
+          CHANGED_FILES: ${{ steps.changed-files.outputs.all_changed_files }}
 
-      # only check the full repository if PR and correctly labelled
-      - if: ${{ github.event_name != 'pull_request_target' || contains(github.event.pull_request.labels.*.name, 'full pre-commit') }}
-        name: Full pre-commit
-        uses: pre-commit/action@v3.0.1
-        with:
-          extra_args: --all-files
-      - if: ${{ github.event_name == 'pull_request_target' && !contains(github.event.pull_request.labels.*.name, 'full pre-commit') }}
-        name: Local pre-commit
-        uses: pre-commit/action@v3.0.1
-        with:
-          extra_args: --files ${{ steps.changed-files.outputs.all_changed_files }}
+      - name: Install pre-commit
+        run: python -m pip install pre-commit
 
-      # push fixes if pre-commit fails and PR is eligible
-      - if: ${{ failure() && github.event_name == 'pull_request_target' && !github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'stop pre-commit fixes') }}
-        name: Push pre-commit fixes
-        uses: stefanzweifel/git-auto-commit-action@v7
+      - name: Cache pre-commit environments
+        uses: actions/cache@v6
         with:
-          commit_message: Automatic `pre-commit` fixes
-          commit_user_name: aeon-actions-bot[bot]
+          path: ~/.cache/pre-commit
+          key: pre-commit-3|${{ env.pythonLocation }}|${{ hashFiles('.pre-commit-config.yaml') }}
+
+      # Check the full repository on pushes to main
+      - name: Full pre-commit
+        if: ${{ github.event_name == 'push' }}
+        run: pre-commit run --show-diff-on-failure --color=always --all-files
+
+      # Check the full repository on PRs that are explicitly labelled
+      - name: Full pre-commit on labelled PR
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full pre-commit') }}
+        run: pre-commit run --show-diff-on-failure --color=always --all-files
+
+      # Otherwise only check changed files on PRs
+      - name: Local pre-commit
+        if: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full pre-commit') }}
+        run: pre-commit run --show-diff-on-failure --color=always --files $CHANGED_FILES
+        env:
+          CHANGED_FILES: ${{ steps.changed-files.outputs.all_changed_files }}
 
   codespell-annotations:
     runs-on: ubuntu-24.04
 
     steps:
-      - name: Create app token
-        uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ vars.PR_APP_ID }}
-          private-key: ${{ secrets.PR_APP_KEY }}
-
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
-          repository: ${{ github.event.pull_request.head.repo.full_name }}
-          ref: ${{ github.head_ref }}
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
 
       - name: Annotate locations with typos
         uses: codespell-project/codespell-problem-matcher@v1
 
+      # Annotations only, the pre-commit codespell hook is the check that fails the PR
       - name: Codespell
         uses: codespell-project/actions-codespell@v2
+        with:
+          only_warn: 1

@@ -15,10 +15,11 @@ Inherited inspection methods:
 
 State:
     fitted model/strategy   - by convention, any attributes ending in "_"
-    fitted state flag       - is_fitted (property)
-    fitted state inspection - check_is_fitted()
+    fitted state flag       - is_fitted (attribute)
+    fitted state inspection - _check_is_fitted()
 """
 
+import warnings
 from abc import abstractmethod
 
 import numpy as np
@@ -29,7 +30,9 @@ from aeon.utils.conversion import (
     resolve_equal_length_inner_type,
     resolve_unequal_length_inner_type,
 )
+from aeon.utils.numba.general import AEON_LOW_VARIANCE_THRESHOLD
 from aeon.utils.validation.collection import (
+    check_collection_variance,
     get_n_cases,
     get_n_channels,
     get_n_timepoints,
@@ -51,6 +54,13 @@ class BaseCollectionEstimator(BaseAeonEstimator):
 
     It also stores the common default tags used by all the subclasses and meta data
     describing the characteristics of time series passed to ``fit``.
+
+    Attributes
+    ----------
+    metadata_ : dict
+        Metadata about the time series collection seen in ``fit``, describing
+        characteristics such as ``n_cases``, ``n_channels``, ``n_timepoints``,
+        ``multivariate``, ``unequal_length``, and ``missing_values``.
     """
 
     _tags = {
@@ -173,6 +183,7 @@ class BaseCollectionEstimator(BaseAeonEstimator):
 
         metadata = self._get_X_metadata(X)
         # Check classifier capabilities for X
+        allow_univariate = self.get_tag("capability:univariate")
         allow_multivariate = self.get_tag("capability:multivariate")
         allow_missing = self.get_tag("capability:missing_values")
         allow_unequal = self.get_tag("capability:unequal_length")
@@ -183,6 +194,8 @@ class BaseCollectionEstimator(BaseAeonEstimator):
             problems += ["missing values"]
         if metadata["multivariate"] and not allow_multivariate:
             problems += ["multivariate series"]
+        if not metadata["multivariate"] and not allow_univariate:
+            problems += ["univariate series"]
         if metadata["unequal_length"] and not allow_unequal:
             problems += ["unequal length series"]
 
@@ -194,6 +207,18 @@ class BaseCollectionEstimator(BaseAeonEstimator):
                 f"but {type(self).__name__} cannot handle these characteristics. "
             )
             raise ValueError(msg)
+
+        if not check_collection_variance(X, raise_error=False):
+            warnings.warn(
+                f"Data seen by instance of {type(self).__name__} has one or more "
+                "case/channel pairs with very little variation "
+                f"(std <= {AEON_LOW_VARIANCE_THRESHOLD}). "
+                "Some aeon methods may treat these series as effectively constant. "
+                "If this is unintended, rescale (e.g., multiply by a constant) or "
+                "normalise your data.",
+                UserWarning,
+                stacklevel=2,
+            )
 
         return metadata
 
@@ -288,7 +313,7 @@ class BaseCollectionEstimator(BaseAeonEstimator):
                 if nt != self.metadata_["n_timepoints"]:
                     raise ValueError(
                         "X has different length to the data seen in fit but "
-                        "this classifier cannot handle unequal length series."
+                        "this classifier cannot handle unequal length series. "
                         f"length of train set was {self.metadata_['n_timepoints']}",
                         f" length in predict is {nt}.",
                     )

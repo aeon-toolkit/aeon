@@ -4,11 +4,12 @@ import numpy as np
 import pytest
 from numpy.testing import assert_almost_equal
 
+import aeon.distances as aeon_distances
+from aeon.distances import dtw_distance, dtw_pairwise_distance
 from aeon.distances import pairwise_distance as compute_pairwise_distance
 from aeon.distances._distance import (
     DISTANCES,
     MIN_DISTANCES,
-    MP_DISTANCES,
     SINGLE_POINT_NOT_SUPPORTED_DISTANCES,
     SYMMETRIC_DISTANCES,
 )
@@ -20,7 +21,6 @@ from aeon.testing.data_generation import (
     make_example_3d_numpy,
     make_example_3d_numpy_list,
 )
-from aeon.testing.testing_config import MULTITHREAD_TESTING
 
 
 def _make_3d_series(x: np.ndarray) -> np.ndarray:
@@ -33,7 +33,7 @@ def _make_3d_series(x: np.ndarray) -> np.ndarray:
         _x = np.reshape(x, (shape[0], 1, shape[1]))
     elif n_channels > 3:
         raise ValueError(
-            "The matrix provided has more than 3 dimensions. This is not"
+            "The matrix provided has more than 3 dimensions. This is not "
             "supported. Please provide a matrix with less than "
             "3 dimensions"
         )
@@ -239,7 +239,7 @@ def _supports_nonequal_length(dist) -> bool:
 def test_pairwise_distance(dist):
     """Test pairwise distance function."""
     # Skip for now
-    if dist["name"] in MIN_DISTANCES or dist["name"] in MP_DISTANCES:
+    if dist["name"] in MIN_DISTANCES:
         return
     # ================== Test equal length ==================
     # Test collection of univariate time series in the shape (n_cases, n_timepoints)
@@ -312,7 +312,7 @@ def test_pairwise_distance(dist):
 def test_multiple_to_multiple_distances(dist):
     """Test multiple to multiple distances."""
     # Skip for now
-    if dist["name"] in MIN_DISTANCES or dist["name"] in MP_DISTANCES:
+    if dist["name"] in MIN_DISTANCES:
         return
     # ================== Test equal length ==================
     # Test passing two singular univariate time series of shape (n_timepoints,)
@@ -423,7 +423,7 @@ def test_multiple_to_multiple_distances(dist):
 def test_single_to_multiple_distances(dist):
     """Test single to multiple distances."""
     # Skip for now
-    if dist["name"] in MIN_DISTANCES or dist["name"] in MP_DISTANCES:
+    if dist["name"] in MIN_DISTANCES:
         return
     # ================== Test equal length ==================
     # Test passing a singular univariate time series of shape (n_timepoints,) compared
@@ -552,7 +552,7 @@ def test_single_to_multiple_distances(dist):
 def test_pairwise_distance_non_negative(dist, seed):
     """Most estimators require distances to be non-negative."""
     # Skip for now
-    if dist["name"] in MIN_DISTANCES or dist["name"] in MP_DISTANCES:
+    if dist["name"] in MIN_DISTANCES:
         return
     X = make_example_3d_numpy(
         n_cases=5, n_channels=1, n_timepoints=10, random_state=seed, return_y=False
@@ -565,12 +565,12 @@ def test_pairwise_distance_non_negative(dist, seed):
     assert Xt2.min() >= 0, f"Distance {dist['name']} is negative"
 
 
-@pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
+@pytest.mark.multithreading
 @pytest.mark.parametrize("dist", DISTANCES)
 @pytest.mark.parametrize("n_jobs", [2, -1])
 def test_pairwise_distance_n_jobs_equals_serial(dist, n_jobs):
     """Ensure parallel n_jobs yields same result as serial (n_jobs=1)."""
-    if dist["name"] in MIN_DISTANCES or dist["name"] in MP_DISTANCES:
+    if dist["name"] in MIN_DISTANCES:
         return
     X1 = make_example_2d_numpy_collection(5, 5, random_state=1, return_y=False)
     X2 = make_example_3d_numpy(5, 3, 7, random_state=2, return_y=False)
@@ -581,3 +581,78 @@ def test_pairwise_distance_n_jobs_equals_serial(dist, n_jobs):
         assert isinstance(parallel, np.ndarray)
         assert serial.shape == parallel.shape
         assert_almost_equal(serial, parallel)
+
+
+@pytest.mark.parametrize("use_y", [False, True])
+@pytest.mark.parametrize(
+    "kwargs, error",
+    [
+        ({"window": -0.1}, ValueError),
+        ({"window": 1.1}, ValueError),
+        ({"itakura_max_slope": -0.1}, ValueError),
+        ({"itakura_max_slope": 1.1}, ValueError),
+        # floor(slope * min_length) == 0
+        ({"itakura_max_slope": 0.01}, ZeroDivisionError),
+    ],
+)
+def test_dtw_pairwise_distance_invalid_parameters(kwargs, error, use_y):
+    """Test dtw_pairwise_distance raises on invalid window parameters."""
+    X = make_example_2d_numpy_collection(5, 10, random_state=1, return_y=False)
+    y = make_example_2d_numpy_collection(4, 10, random_state=2, return_y=False)
+    with pytest.raises(error):
+        dtw_pairwise_distance(X, y if use_y else None, **kwargs)
+
+
+@pytest.mark.parametrize("use_y", [False, True])
+@pytest.mark.parametrize("length", [1, 2])
+def test_dtw_pairwise_distance_itakura_short_first_series(length, use_y):
+    """Test dtw_pairwise_distance raises when a series in X is too short."""
+    long = [np.random.RandomState(i).random(10) for i in range(3)]
+    short = [np.random.RandomState(i).random(length) for i in range(3)]
+    with pytest.raises(ZeroDivisionError):
+        if use_y:
+            dtw_pairwise_distance(short, long, itakura_max_slope=1.0)
+        else:
+            dtw_pairwise_distance(long + short, itakura_max_slope=1.0)
+
+
+def test_dtw_pairwise_distance_itakura_short_second_series():
+    """Test dtw_pairwise_distance allows a short series in y, as dtw_distance does."""
+    x = np.arange(10, dtype=float)
+    y = np.arange(2, dtype=float)
+    expected = dtw_distance(x, y, itakura_max_slope=1.0)
+    assert_almost_equal(
+        dtw_pairwise_distance([x], [y], itakura_max_slope=1.0), [[expected]]
+    )
+
+
+@pytest.mark.parametrize("kwargs", [{"window": 0.5}, {"itakura_max_slope": 0.5}])
+def test_dtw_pairwise_distance_unequal_length(kwargs):
+    """Test dtw_pairwise_distance with valid parameters matches dtw_distance."""
+    X = [np.random.RandomState(i).random(8 + i) for i in range(4)]
+    y = [np.random.RandomState(10 + i).random(9 + i) for i in range(3)]
+
+    self_pairwise = dtw_pairwise_distance(X, **kwargs)
+    assert self_pairwise.shape == (4, 4)
+    for i in range(4):
+        for j in range(4):
+            assert_almost_equal(self_pairwise[i, j], dtw_distance(X[i], X[j], **kwargs))
+
+    x_vs_y = dtw_pairwise_distance(X, y, **kwargs)
+    assert x_vs_y.shape == (4, 3)
+    for i in range(4):
+        for j in range(3):
+            assert_almost_equal(x_vs_y[i, j], dtw_distance(X[i], y[j], **kwargs))
+
+
+@pytest.mark.parametrize("name", ["ddtw", "wddtw"])
+@pytest.mark.parametrize("kwargs", [{"window": 0.1}, {"itakura_max_slope": 0.5}])
+def test_derivative_dtw_pairwise_matches_single_with_bounding(name, kwargs):
+    """Pairwise ddtw and wddtw must use the bounding matrix of the derivatives."""
+    x = make_example_3d_numpy(3, 1, 30, return_y=False, random_state=0)
+    single = getattr(aeon_distances, f"{name}_distance")
+    pairwise = getattr(aeon_distances, f"{name}_pairwise_distance")
+
+    expected = np.array([[single(a[0], b[0], **kwargs) for b in x] for a in x])
+    assert_almost_equal(pairwise(x, **kwargs), expected)
+    assert_almost_equal(pairwise(x, x, **kwargs), expected)

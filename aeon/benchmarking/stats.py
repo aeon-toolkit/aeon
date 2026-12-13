@@ -6,7 +6,7 @@ __all__ = ["check_friedman", "nemenyi_test", "wilcoxon_test"]
 import warnings
 
 import numpy as np
-from scipy.stats import distributions, find_repeats, wilcoxon
+from scipy.stats import distributions, wilcoxon
 
 
 def check_friedman(ranks):
@@ -34,7 +34,8 @@ def check_friedman(ranks):
     # calculate c to correct chisq for ties:
     ties = 0
     for i in range(n_datasets):
-        replist, repnum = find_repeats(ranks[i])
+        _, counts = np.unique(ranks[i], return_counts=True)
+        repnum = counts[counts > 1]
         for t in repnum:
             ties += t * (t * t - 1)
     c = 1 - ties / (n_estimators * (n_estimators * n_estimators - 1) * n_datasets)
@@ -300,7 +301,7 @@ def wilcoxon_test(results, labels, lower_better=False):
                 p_values[i, j] = 1
                 # raise warning
                 warnings.warn(
-                    f"Estimators {labels[i]} and {labels[j]} have the same performance"
+                    f"Estimators {labels[i]} and {labels[j]} have the same performance "
                     "on all datasets. This may cause problems when forming cliques.",
                     stacklevel=2,
                 )

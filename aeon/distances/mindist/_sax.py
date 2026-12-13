@@ -5,7 +5,7 @@ import numpy as np
 from numba import njit, prange
 
 from aeon.utils.conversion._convert_collection import _convert_collection_to_numba_list
-from aeon.utils.numba._threading import threaded
+from aeon.utils.decorators.numba_threading import numba_thread_handler
 from aeon.utils.validation.collection import _is_numpy_list_multivariate
 
 
@@ -84,7 +84,7 @@ def _univariate_sax_distance(
     return np.sqrt(dist)
 
 
-@threaded
+@numba_thread_handler
 def mindist_sax_pairwise_distance(
     X: np.ndarray,
     y: np.ndarray,
@@ -139,20 +139,24 @@ def _sax_from_multiple_to_multiple_distance(
     X: np.ndarray, y: np.ndarray | None, breakpoints: np.ndarray, n: int
 ) -> np.ndarray:
     if y is None:
-        n_instances = X.shape[0]
+        n_instances = len(X)
         distances = np.zeros((n_instances, n_instances))
 
         for i in prange(n_instances):
             for j in range(i + 1, n_instances):
-                distances[i, j] = _univariate_sax_distance(X[i], X[j], breakpoints, n)
+                distances[i, j] = _univariate_sax_distance(
+                    X[i].ravel(), X[j].ravel(), breakpoints, n
+                )
                 distances[j, i] = distances[i, j]
     else:
-        n_instances = X.shape[0]
-        m_instances = y.shape[0]
+        n_instances = len(X)
+        m_instances = len(y)
         distances = np.zeros((n_instances, m_instances))
 
         for i in prange(n_instances):
             for j in range(m_instances):
-                distances[i, j] = _univariate_sax_distance(X[i], y[j], breakpoints, n)
+                distances[i, j] = _univariate_sax_distance(
+                    X[i].ravel(), y[j].ravel(), breakpoints, n
+                )
 
     return distances

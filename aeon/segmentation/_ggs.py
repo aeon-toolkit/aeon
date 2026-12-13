@@ -91,7 +91,7 @@ class _GGS:
     Attributes
     ----------
     change_points_: array_like, default=[]
-        Locations of change points as integer indexes. By convention change points
+        Locations of change points as integer indices. By convention change points
         include the identity segmentation, i.e. first and last index + 1 values.
     _intermediate_change_points: List[List[int]], default=[]
         Intermediate values of change points for each value of k = 1...k_max
@@ -146,7 +146,7 @@ class _GGS:
         """
         nrows, ncols = data.shape
         cov = np.cov(data.T, bias=True)
-        (_, logdet) = np.linalg.slogdet(
+        _, logdet = np.linalg.slogdet(
             cov + float(self.lamb) * np.identity(ncols) / nrows
         )
 
@@ -166,7 +166,7 @@ class _GGS:
             2D `array_like` representing time series with sequence index along
             the first dimension and value series as columns.
         change_points: list of ints
-            Locations of change points as integer indexes. By convention change points
+            Locations of change points as integer indices. By convention change points
             include the identity segmentation, i.e. first and last index + 1 values.
 
         Returns
@@ -226,7 +226,7 @@ class _GGS:
             )
             ll_left = 2 * sum(map(math.log, np.diag(Lleft)))
             ll_right = 2 * sum(map(math.log, np.diag(Lright)))
-            (trace_left, trace_right) = (0, 0)
+            trace_left, trace_right = (0, 0)
             if self.lamb > 0:
                 trace_left = math.pow(np.linalg.norm(np.linalg.inv(Lleft)), 2)
                 trace_right = math.pow(np.linalg.norm(np.linalg.inv(Lright)), 2)
@@ -259,7 +259,7 @@ class _GGS:
             2D `array_like` representing time series with sequence index along
             the first dimension and value series as columns.
         change_points: list of ints
-            Locations of change points as integer indexes. By convention change points
+            Locations of change points as integer indices. By convention change points
             include the identity segmentation, i.e. first and last index + 1 values.
         new_index: list of ints
             New change points
@@ -267,7 +267,7 @@ class _GGS:
         Returns
         -------
         change_points: list of ints
-            Locations of change points as integer indexes. By convention change points
+            Locations of change points as integer indices. By convention change points
             include the identity segmentation, i.e. first and last index + 1 values.
         """
         rng = check_random_state(self.random_state)
@@ -412,7 +412,7 @@ class GreedyGaussianSegmenter(BaseSegmenter):
     Attributes
     ----------
     change_points_: array_like, default=[]
-        Locations of change points as integer indexes. By convention change points
+        Locations of change points as integer indices. By convention change points
         include the identity segmentation, i.e. first and last index + 1 values.
     _intermediate_change_points: List[List[int]], default=[]
         Intermediate values of change points for each value of k = 1...k_max
@@ -471,21 +471,6 @@ class GreedyGaussianSegmenter(BaseSegmenter):
             random_state=random_state,
         )
         super().__init__(axis=0, n_segments=k_max + 1)
-
-    def _fit(self, X: np.ndarray, y=None):
-        """Fit method for compatibility with sklearn-type estimator interface.
-
-        Initialises the ggs segmenter.
-
-        Parameters
-        ----------
-        X: np.ndarray
-            2D time series shape (n_timepoints, n_channels).
-        y: array_like
-            Placeholder for compatibility with sklearn-api, not used, default=None.
-        """
-        self.ggs.initialize_intermediates()
-        return self
 
     def _predict(self, X):
         """Perform segmentation.

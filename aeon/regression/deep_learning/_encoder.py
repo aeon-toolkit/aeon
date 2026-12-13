@@ -194,7 +194,7 @@ class EncoderRegressor(BaseDeepRegressor):
         """Construct a compiled, un-trained, keras model that is ready for training.
 
         In aeon, time series are stored in numpy arrays of shape (d, m), where d
-        is the number of dimensions, m is the series length. Keras/tensorflow assume
+        is the number of channels, m is the series length. Keras/tensorflow assume
         data is in shape (m, d). This method also assumes (m, d). Transpose should
         happen in fit.
 
@@ -332,11 +332,12 @@ class EncoderRegressor(BaseDeepRegressor):
             `MyClass(**params)` or `MyClass(**params[i])` creates a valid test instance.
         """
         param1 = {
-            "n_epochs": 8,
+            "n_epochs": 2,
             "batch_size": 4,
             "use_bias": False,
             "fc_units": 8,
-            "strides": 2,
+            "kernel_size": [3, 5, 7],
+            "n_filters": [8, 16, 32],
             "dropout_proba": 0,
         }
 

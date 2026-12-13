@@ -75,6 +75,8 @@
     MockClassifierParams
     MockClassifierComposite
     MockCluster
+    MockCyclicLabelCluster
+    MockTransductiveCluster
     MockDeepClusterer
     MockCollectionTransformer
     MockForecaster
@@ -86,8 +88,9 @@
     MockUnivariateSeriesTransformer
     MockMultivariateSeriesTransformer
     MockSeriesTransformerNoFit
-    MockSeriesSimilaritySearch
-    MockCollectionSimilaritySearch
+    MockSubsequenceSearch
+    MockDistanceProfileSearch
+    MockWholeSeriesSearch
 ```
 
 ### Utilities
@@ -175,6 +178,7 @@
     is_date_offset
     is_timedelta_or_date_offset
     check_n_jobs
+    check_lapack_svd_safe
     check_window_length
     get_n_cases
     get_type
@@ -218,7 +222,8 @@
     slope_derivative_3d
     generate_combinations
     get_all_subsequences
-    compute_mean_stds_collection_parallel
+    get_dilated_subsequences
+    normalise_dilated_subsequences
     prime_up_to
     is_prime
 ```

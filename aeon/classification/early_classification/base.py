@@ -16,8 +16,8 @@ Inherited inspection methods:
 
 State:
     fitted model/strategy   - by convention, any attributes ending in "_"
-    fitted state flag       - is_fitted (property)
-    fitted state inspection - check_is_fitted()
+    fitted state flag       - is_fitted (attribute)
+    fitted state inspection - _check_is_fitted()
     streaming decision info - state_info attribute
 """
 
@@ -31,6 +31,7 @@ from sklearn.base import ClassifierMixin
 
 from aeon.base import BaseCollectionEstimator
 from aeon.classification import BaseClassifier
+from aeon.utils.decorators.method_timer import method_timer
 
 
 class BaseEarlyClassifier(ClassifierMixin, BaseCollectionEstimator):
@@ -75,6 +76,7 @@ class BaseEarlyClassifier(ClassifierMixin, BaseCollectionEstimator):
 
         super().__init__()
 
+    @method_timer("fit_time_millis_", overwrite=False, remove_on_start=True)
     def fit(self, X, y):
         """Fit time series classifier to training data.
 

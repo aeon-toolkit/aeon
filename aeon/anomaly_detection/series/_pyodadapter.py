@@ -5,6 +5,7 @@ from __future__ import annotations
 __maintainer__ = ["SebastianSchmidl"]
 __all__ = ["PyODAdapter"]
 
+from copy import copy
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -37,7 +38,7 @@ class PyODAdapter(BaseSeriesAnomalyDetector):
 
     The PyOD adapter supports unsupervised and semi-supervised learning. The adapter
     can be fitted on a reference time series and used to detect anomalies in a different
-    target time series with the same number of dimensions. The reference (or training)
+    target time series with the same number of channels. The reference (or training)
     time series does not need to be clean for most PyOD models. However, knowledge in
     form of anomaly labels about the potential existing anomalies in the reference time
     series are not used during the fitting process. Use ``fit`` to fit the model on the
@@ -107,7 +108,12 @@ class PyODAdapter(BaseSeriesAnomalyDetector):
         _X, padding = sliding_windows(
             X, window_size=self.window_size, stride=self.stride, axis=0
         )
-        window_anomaly_scores = self.fitted_pyod_model_.decision_function(_X)
+        # Some PyOD models change their fitted state when decision_function is
+        # called (e.g. COPOD overwrites U_l, U_r, U_skew, O and n_jobs, see
+        # #3825), so score a copy to leave the fitted model unchanged. A
+        # shallow copy is enough and keeps predict cheap: the changes are
+        # attribute re-assignments on the copy, which never touch the original.
+        window_anomaly_scores = copy(self.fitted_pyod_model_).decision_function(_X)
         point_anomaly_scores = reverse_windowing(
             window_anomaly_scores, self.window_size, np.nanmean, self.stride, padding
         )
@@ -146,7 +152,8 @@ class PyODAdapter(BaseSeriesAnomalyDetector):
         self.fitted_pyod_model_.fit(X)
 
     def _inner_predict(self, X: np.ndarray, padding: int) -> np.ndarray:
-        window_anomaly_scores = self.fitted_pyod_model_.decision_function(X)
+        # copy for the same reason as in _predict above
+        window_anomaly_scores = copy(self.fitted_pyod_model_).decision_function(X)
         point_anomaly_scores = reverse_windowing(
             window_anomaly_scores, self.window_size, np.nanmean, self.stride, padding
         )

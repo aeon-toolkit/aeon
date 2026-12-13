@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from aeon.datasets import load_unit_test
-from aeon.transformations.collection.dictionary_based import SFA, SFAFast
+from aeon.transformations.collection.dictionary_based import SFA, SFAFast, SFAWhole
 
 
 @pytest.mark.parametrize(
@@ -93,6 +93,22 @@ def test_dft_mft(use_fallback_dft, norm):
 
 
 test_dft_mft(True, True)
+
+
+def test_fallback_dft_constant_windows_with_rounding_std():
+    """Test fallback DFT treats constant windows as constant, like the FFT path.
+
+    The mean of a constant window is often not exactly its value, so its std is
+    about 1e-17 rather than 0. Dividing by that std turned near-zero
+    coefficients into values of order one.
+    """
+    window_size = 10
+    inverse_sqrt = 1 / np.sqrt(window_size)
+    for value in np.random.default_rng(0).uniform(-10, 10, 50):
+        dft = SFA._discrete_fourier_transform(
+            np.full(window_size, value), 8, True, inverse_sqrt, True
+        )
+        assert np.abs(dft).max() < 1e-10
 
 
 @pytest.mark.parametrize("binning_method", ["equi-depth", "information-gain"])
@@ -249,3 +265,40 @@ def test_sfa_fast_transform_after_fit():
         and np.all(x.indptr == y.indptr)
         and np.allclose(x.data, y.data)
     )
+
+
+@pytest.mark.parametrize(
+    "alphabet_allocation_method", ["linear_scale", "log_scale", "sqrt_scale"]
+)
+def test_sfa_dynamic(alphabet_allocation_method):
+    """Test the SFA transformer with dynamic alphabet-allocation methods."""
+    X, y = load_unit_test(split="train")
+
+    word_length = 8
+    alphabet_size = 8
+    window_size = 16
+
+    # SFA with dynamic-alphabet-allocation
+    p = SFAFast(
+        word_length=word_length,
+        alphabet_size=alphabet_size,
+        window_size=window_size,
+        binning_method="equi-width",
+        alphabet_allocation_method=alphabet_allocation_method,
+        feature_selection_strategy="pca",
+    ).fit(X, y)
+
+    # Check if the budget is correctly allocated
+    assert np.mean(np.log2(p.alphabet_sizes)) <= np.log2(alphabet_size)
+
+    # SFAWhole with dynamic-alphabet-allocation
+    p = SFAWhole(
+        word_length=word_length,
+        alphabet_size=alphabet_size,
+        binning_method="equi-width",
+        alphabet_allocation_method=alphabet_allocation_method,
+        feature_selection_strategy="pca",
+    ).fit(X, y)
+
+    # Check if the budget is correctly allocated
+    assert np.mean(np.log2(p.alphabet_sizes)) <= np.log2(alphabet_size)

@@ -52,6 +52,9 @@ class Theta(BaseForecaster, IterativeForecastingMixin):
       :math:`\\theta=2` and an SES fit on the theta line.
     - This is a *local* method: parameters are estimated per series; the model
       is not intended to generalise to unseen series without re-fitting.
+    - ``predict`` returns the forecast computed in ``fit`` and does not use the
+      series passed to it. Use ``forecast(y)`` to fit and forecast a new series,
+      or ``iterative_forecast`` to forecast several steps ahead.
 
     References
     ----------
@@ -83,9 +86,26 @@ class Theta(BaseForecaster, IterativeForecastingMixin):
         return self
 
     def _predict(self, y, exog=None):
+        """Return the one-step forecast computed in ``fit``; ``y`` is ignored."""
         return self.forecast_
 
-    def iterative_forecast(self, y, prediction_horizon):
+    def iterative_forecast(
+        self,
+        y,
+        prediction_horizon,
+        exog=None,
+        *,
+        future_exog=None,
+    ):
+        """Closed-form multi-step Theta forecast (overrides the mixin).
+
+        ``exog`` and ``future_exog`` are accepted for signature compatibility
+        with :class:`~aeon.forecasting.base.IterativeForecastingMixin` only;
+        Theta does not support exogenous variables and either argument raises
+        :class:`NotImplementedError`.
+        """
+        if exog is not None or future_exog is not None:
+            raise NotImplementedError("Theta does not support exog.")
         y = np.asarray(y).squeeze().astype(np.float64)
         f, _, _, _ = _fit_predict_numba(y, prediction_horizon, self.theta, self.weight)
         return f

@@ -5,8 +5,7 @@ __all__ = ["ChannelScorer"]
 
 import math
 from collections.abc import Callable
-from typing import Dict as TypingDict
-from typing import List as TypingList
+from typing import Any
 
 import numpy as np
 from sklearn.metrics import accuracy_score, mean_squared_error
@@ -21,7 +20,7 @@ class ChannelScorer(BaseChannelSelector):
     """Performs channel selection using a single channel classifier or regressor.
 
     ChannelScorer uses a time series classifier or regressor to score each channel
-    using an estimate of accuracy on the training data foo classifiers or mean
+    using an estimate of accuracy on the training data for classifiers or mean
     squared error for regressors. It then selects a proportion of the top
     channels to keep. It can be configured through the constructor to use any time
     series estimator and could easily be adapted to use forward selection or elbow
@@ -47,6 +46,13 @@ class ChannelScorer(BaseChannelSelector):
     proportion : float, default = 0.4
         Proportion of channels to keep, rounded up to nearest integer.
 
+    Attributes
+    ----------
+    estimator_ : BaseClassifier or BaseRegressor
+        The fitted estimator used to score each channel.
+    channels_selected_ : list
+        List of selected channel indices.
+
     References
     ----------
     ..[1]: Alejandro Pasos Ruiz and Anthony Bagnall. "Dimension selection strategies
@@ -61,7 +67,7 @@ class ChannelScorer(BaseChannelSelector):
 
     def __init__(
         self,
-        estimator: BaseAeonEstimator | None,
+        estimator: BaseAeonEstimator,
         scoring_function: Callable = None,
         score_sign: float = None,
         proportion: float = 0.4,
@@ -72,7 +78,7 @@ class ChannelScorer(BaseChannelSelector):
         self.score_sign = score_sign
         super().__init__()
 
-    def _fit(self, X: np.ndarray, y: np.ndarray | TypingList):
+    def _fit(self, X: np.ndarray, y: np.ndarray | list):
         """
         Fit to a specified X and y.
 
@@ -114,7 +120,7 @@ class ChannelScorer(BaseChannelSelector):
 
         n_channels = X.shape[1]
         scores = np.zeros(n_channels)
-        # Evaluate each channel with the classifier
+        # Evaluate each channel with the estimator
         for i in range(n_channels):
             preds = self.estimator_.fit_predict(X[:, i, :], y)
             scores[i] = score_sign * scoring_function(
@@ -128,7 +134,7 @@ class ChannelScorer(BaseChannelSelector):
         return self
 
     @classmethod
-    def _get_test_params(cls, parameter_set: str = "default") -> TypingDict[str, any]:
+    def _get_test_params(cls, parameter_set: str = "default") -> dict[str, Any]:
         """Return testing parameter settings for the estimator.
 
         Parameters

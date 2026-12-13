@@ -26,8 +26,7 @@ class ROCKAD(BaseSeriesAnomalyDetector):
     approach with bootstrap aggregation for robust anomaly detection.
     After windowing, the data gets transformed into the ROCKET feature space.
     Then the windows are compared based on the feature space by
-    finding the nearest neighbours. Whole-series based ROCKAD as proposed in
-    [1]_ can be found at aeon/anomaly_detection/collection/_rockad.py
+    finding the nearest neighbours.
 
     This class supports both univariate and multivariate time series and
     provides options for normalizing features, applying power transformations,
@@ -84,11 +83,10 @@ class ROCKAD(BaseSeriesAnomalyDetector):
     >>> detector = ROCKAD(window_size=15,n_estimators=10,n_kernels=10,n_neighbors=3)
     >>> detector.fit(X_train)
     ROCKAD(...)
-    >>> detector.predict(X_test)
-    array([0.        , 0.00554713, 0.06990941, 0.22881059, 0.32382585,
-           0.43652154, 0.43652154, 0.43652154, 0.43652154, 0.43652154,
-           0.43652154, 0.43652154, 0.43652154, 0.43652154, 0.43652154,
-           0.52382585, 0.65200875, 0.80313368, 0.85194345, 1.        ])
+    >>> np.round(detector.predict(X_test), 5)
+    array([0.     , 0.00555, 0.06991, 0.22881, 0.32383, 0.43652, 0.43652,
+           0.43652, 0.43652, 0.43652, 0.43652, 0.43652, 0.43652, 0.43652,
+           0.43652, 0.52383, 0.65201, 0.80313, 0.85194, 1.     ])
     """
 
     _tags = {
@@ -154,10 +152,11 @@ class ROCKAD(BaseSeriesAnomalyDetector):
                 "The stride must be at least 1 and at most the window size."
             )
 
-        if int((X.shape[0] - self.window_size) / self.stride + 1) < self.n_neighbors:
+        n_windows = int((X.shape[0] - self.window_size) / self.stride + 1)
+        if n_windows < self.n_neighbors:
             raise ValueError(
-                f"Window count ({int((X.shape[0]-self.window_size)/self.stride+1)}) "
-                f"has to be larger than n_neighbors ({self.n_neighbors})."
+                f"Window count ({n_windows}) "
+                f"has to be larger than n_neighbors ({self.n_neighbors}). "
                 "Please choose a smaller n_neighbors value or increase window count "
                 "by choosing a smaller window size or larger stride."
             )
