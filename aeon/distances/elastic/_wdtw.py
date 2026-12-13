@@ -11,6 +11,7 @@ from numba.typed import List as NumbaList
 
 from aeon.distances.elastic._alignment_paths import compute_min_return_path
 from aeon.distances.elastic._bounding_matrix import create_bounding_matrix
+from aeon.distances.elastic._validation import _check_non_negative
 from aeon.distances.pointwise._squared import _univariate_squared_distance
 from aeon.utils.conversion._convert_collection import _convert_collection_to_numba_list
 from aeon.utils.decorators.numba_threading import numba_thread_handler
@@ -26,23 +27,6 @@ def _warn_bounding_deprecated(stacklevel=2):
         FutureWarning,
         stacklevel=stacklevel,
     )
-
-
-@njit(cache=True, fastmath=True)
-def _check_wdtw_g(g: float) -> None:
-    """Validate the WDTW penalty parameter ``g``.
-
-    ``g`` controls how strongly larger warpings are penalised, so it must be
-    non-negative; a negative value rewards larger warpings instead.
-    """
-    # Bit-pattern NaN check: fastmath lets the compiler optimise
-    # NaN comparisons away (observed on Windows), integer ops cannot.
-    bits = np.float64(g).view(np.int64)
-    is_nan = (bits & 0x7FF0000000000000) == 0x7FF0000000000000 and (
-        bits & 0x000FFFFFFFFFFFFF
-    ) != 0
-    if g < 0 or is_nan:
-        raise ValueError("g must be non-negative")
 
 
 @njit(cache=True, fastmath=True)
@@ -97,7 +81,7 @@ def wdtw_distance(
         part of the standard WDTW algorithm.
     g : float, default=0.05
         Constant that controls the level of penalisation for the points with larger
-        phase difference. Default is 0.05.
+        phase difference. Default is 0.05. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -113,7 +97,7 @@ def wdtw_distance(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if g is negative or NaN.
 
 
     References
@@ -131,7 +115,7 @@ def wdtw_distance(
     >>> round(wdtw_distance(x, y),1)
     356.5
     """
-    _check_wdtw_g(g)
+    _check_non_negative(g, "g")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -181,7 +165,7 @@ def wdtw_cost_matrix(
         part of the standard WDTW algorithm.
     g : float, default=0.05
         Constant that controls the level of penalisation for the points with larger
-        phase difference. Default is 0.05.
+        phase difference. Default is 0.05. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -197,7 +181,7 @@ def wdtw_cost_matrix(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if g is negative or NaN.
 
     Examples
     --------
@@ -237,7 +221,7 @@ def wdtw_cost_matrix(
              26.87567559,  14.37567559,   6.57563393,   2.30044662,
               0.450166  ,   0.        ]])
     """
-    _check_wdtw_g(g)
+    _check_non_negative(g, "g")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -409,7 +393,7 @@ def wdtw_pairwise_distance(
         part of the standard WDTW algorithm.
     g : float, default=0.05
         Constant that controls the level of penalisation for the points with larger
-        phase difference. Default is 0.05.
+        phase difference. Default is 0.05. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -430,7 +414,8 @@ def wdtw_pairwise_distance(
     ------
     ValueError
         If X is not 2D or 3D array when only passing X.
-        If X and y are not 1D, 2D or 3D arrays when passing both X and y.
+        If X and y are not 1D, 2D or 3D arrays when passing both X and y,
+        or if g is negative or NaN.
 
     Examples
     --------
@@ -465,9 +450,7 @@ def wdtw_pairwise_distance(
            [ 20.25043711,   0.        ,  39.64543037],
            [139.70656066,  39.64543037,   0.        ]])
     """
-    # `not >=` also rejects NaN.
-    if not g >= 0:
-        raise ValueError("g must be non-negative")
+    _check_non_negative(g, "g")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)
 
@@ -580,7 +563,7 @@ def wdtw_alignment_path(
         part of the standard WDTW algorithm.
     g : float, default=0.05
         Constant that controls the level of penalisation for the points with larger
-        phase difference. Default is 0.05.
+        phase difference. Default is 0.05. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -600,7 +583,7 @@ def wdtw_alignment_path(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if g is negative or NaN.
 
     Examples
     --------
