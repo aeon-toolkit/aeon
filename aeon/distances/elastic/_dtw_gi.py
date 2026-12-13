@@ -26,6 +26,18 @@ def _path2mat(
     return w
 
 
+@njit(cache=True)
+def _has_non_finite(x: np.ndarray) -> bool:
+    # Inspects the IEEE 754 bit pattern (all exponent bits set means NaN or inf).
+    # A floating point comparison cannot be used here: the callers use fastmath,
+    # which lets the compiler assume there are no NaN or inf values and drop it.
+    bits = np.ascontiguousarray(x).view(np.int64).ravel()
+    for value in bits:
+        if (value & 0x7FF0000000000000) == 0x7FF0000000000000:
+            return True
+    return False
+
+
 @njit(cache=True, fastmath=True)
 def _dtw_gi(
     x: np.ndarray,
@@ -82,6 +94,11 @@ def _dtw_gi(
         y_ = y.astype(np.float64)
     else:
         raise ValueError("x and y must be 1D or 2D")
+
+    if _has_non_finite(x_) or _has_non_finite(y_):
+        raise ValueError(
+            "dtw_gi requires finite values: x and y must not contain NaN or inf."
+        )
 
     x_channels, x_timepoints = x_.shape
     y_channels, y_timepoints = y_.shape
