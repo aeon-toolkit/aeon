@@ -229,12 +229,20 @@ class TimeSeriesKMedoids(BaseClusterer):
         return pairwise_matrix.argmin(axis=1)
 
     def _compute_new_cluster_centers(
-        self, X: np.ndarray, assignment_indexes: np.ndarray
+        self,
+        X: np.ndarray,
+        assignment_indexes: np.ndarray,
+        current_center_indexes: np.ndarray,
     ) -> np.ndarray:
         new_center_indexes = []
         for i in range(self.n_clusters):
             curr_indexes = np.where(assignment_indexes == i)[0]
-            new_center_indexes.append(self._compute_medoids(X, curr_indexes))
+            if len(curr_indexes) == 0:
+                # No case was assigned to this medoid (for example, it is a
+                # duplicate of another medoid), so keep the current one
+                new_center_indexes.append(current_center_indexes[i])
+            else:
+                new_center_indexes.append(self._compute_medoids(X, curr_indexes))
         return np.array(new_center_indexes)
 
     def _compute_distance(self, X: np.ndarray, first_index: int, second_index: int):
@@ -410,7 +418,9 @@ class TimeSeriesKMedoids(BaseClusterer):
                 break
             old_indexes = indexes
 
-            cluster_center_indexes = self._compute_new_cluster_centers(X, indexes)
+            cluster_center_indexes = self._compute_new_cluster_centers(
+                X, indexes, cluster_center_indexes
+            )
 
             if self.verbose is True:
                 print(f"Iteration {i}, inertia {inertia}.")  # noqa: T001, T201
