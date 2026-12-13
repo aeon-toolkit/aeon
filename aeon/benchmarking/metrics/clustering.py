@@ -5,7 +5,7 @@ __all__ = ["clustering_accuracy_score"]
 
 
 from scipy.optimize import linear_sum_assignment
-from sklearn.metrics import confusion_matrix
+from sklearn.metrics.cluster import contingency_matrix
 
 
 def clustering_accuracy_score(y_true, y_pred):
@@ -33,7 +33,7 @@ def clustering_accuracy_score(y_true, y_pred):
     >>> clustering_accuracy_score([0, 0, 1, 1], [1, 1, 0, 0]) # doctest: +SKIP
     1.0
     """
-    matrix = confusion_matrix(y_true, y_pred)
+    matrix = contingency_matrix(y_true, y_pred)
     row, col = linear_sum_assignment(matrix.max() - matrix)
     s = sum([matrix[row[i], col[i]] for i in range(len(row))])
     return s / len(y_pred)

@@ -168,7 +168,9 @@ class Arsenal(BaseClassifier):
     estimators_ : list of shape (n_estimators) of BaseEstimator
         The collections of estimators trained in fit.
     weights_ : list of shape (n_estimators) of float
-        Weight of each estimator in the ensemble.
+        Weight of each estimator in the ensemble. If every estimator has a
+        cross-validation accuracy of 0, for example with one training case per
+        class, all weights are set to 1.
     n_estimators_ : int
         The number of estimators in the ensemble.
 
@@ -344,6 +346,10 @@ class Arsenal(BaseClassifier):
     def _fit_predict_proba(self, X, y) -> np.ndarray:
         train_estimates = self._fit_arsenal(X, y, return_train_estimates=True)
         class_indices, weights, oobs = zip(*train_estimates)
+        if not any(w > 0 for w in weights):
+            # as in fit, weight the members equally, but only those with
+            # out-of-bag cases
+            weights = [1.0 if oob.size > 0 else 0.0 for oob in oobs]
 
         results = _aggregate_class_votes(
             class_indices,
@@ -565,6 +571,12 @@ class Arsenal(BaseClassifier):
 
             self.estimators_, weights, train_estimates = zip(*fit)
             self.n_estimators_ = self.n_estimators
+
+        # if every member has a LOO CV accuracy of 0, for example with one training
+        # case per class, all weights are 0 and predict_proba would ignore the
+        # members. Weight the members equally instead.
+        if not any(w > 0 for w in weights):
+            weights = [1.0] * len(weights)
 
         self.weights_ = list(weights)
         self._weight_sum = float(np.sum(weights))

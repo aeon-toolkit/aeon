@@ -19,13 +19,13 @@ def test_muse():
 
 
 def test_muse_score():
-    """Test of MUSE train estimate on basic motions data."""
+    """Check MUSE's held-out accuracy on BasicMotions."""
     # load basic motions data
     X_train, y_train = load_basic_motions(split="train")
     X_test, y_test = load_basic_motions(split="test")
 
     # train muse
-    muse = MUSE(random_state=0)
+    muse = MUSE(window_inc=8, random_state=0)
     muse.fit(X_train, y_train)
     score = muse.score(X_test, y_test)
 

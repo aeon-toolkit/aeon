@@ -127,8 +127,9 @@ class NBeatsForecaster(BaseDeepForecaster, SeriesToSeriesForecastingMixin):
         self.window = window
         self.horizon = horizon
         self.backcast_loss_weight = backcast_loss_weight
+        # TODO: remove backcast_loss_weight in v1.8.0
         if backcast_loss_weight != "deprecated":
-            warn = "The 'backcast_loss_weight' parameter will be removed in v1.7.0."
+            warn = "The 'backcast_loss_weight' parameter will be removed in v1.8.0."
             warnings.warn(warn, FutureWarning)
         self.batch_size = batch_size
         self.n_epochs = n_epochs

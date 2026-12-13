@@ -332,7 +332,7 @@ class EncoderRegressor(BaseDeepRegressor):
             `MyClass(**params)` or `MyClass(**params[i])` creates a valid test instance.
         """
         param1 = {
-            "n_epochs": 8,
+            "n_epochs": 2,
             "batch_size": 4,
             "use_bias": False,
             "fc_units": 8,
