@@ -165,6 +165,20 @@ def test_check_X():
         dummy._check_X(collection, axis=0)
 
 
+def test_check_X_low_variance_warns():
+    """Test near-constant data warns rather than raises in _check_X.
+
+    Matches BaseCollectionEstimator._check_X, which warns for the same input.
+    """
+    dummy = MockAnomalyDetector()
+    X = np.ones(10)
+    X[0] += 1e-8
+
+    with pytest.warns(UserWarning, match="very little variation"):
+        meta = dummy._check_X(X, axis=1)
+    assert meta
+
+
 @pytest.mark.parametrize("input_type", VALID_INPUT_TYPES)
 def test_convert_X_ndarray_inner(input_type):
     """Test _convert_X on with np.ndarray inner type."""

@@ -1,5 +1,7 @@
 """Tests for target label validation functions."""
 
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -62,10 +64,12 @@ def test_check_classification_y_rejects_non_array_or_series(y):
         check_classification_y(y)
 
 
-def test_check_classification_y_rejects_ndim():
-    """Reject multi-dimensional numpy y for classification."""
-    y = np.array([[0, 1], [1, 0]])
-    with pytest.raises(TypeError, match=r"y must be 1-dimensional, found 2 dimensions"):
+@pytest.mark.parametrize("y, ndim", [(np.array([[0, 1], [1, 0]]), 2), (np.array(3), 0)])
+def test_check_classification_y_rejects_ndim(y, ndim):
+    """Reject numpy y that is not 1-dimensional for classification."""
+    with pytest.raises(
+        TypeError, match=rf"y must be 1-dimensional, found {ndim} dimensions"
+    ):
         check_classification_y(y)
 
 
@@ -154,10 +158,14 @@ def test_check_regression_y_rejects_non_array_or_series(y):
         check_regression_y(y)
 
 
-def test_check_regression_y_rejects_ndim():
-    """Reject multi-dimensional y for regression."""
-    y = np.array([[0.1, 0.2], [0.3, 0.4]])
-    with pytest.raises(TypeError, match=r"y must be 1-dimensional, found 2 dimensions"):
+@pytest.mark.parametrize(
+    "y, ndim", [(np.array([[0.1, 0.2], [0.3, 0.4]]), 2), (np.array(3.14), 0)]
+)
+def test_check_regression_y_rejects_ndim(y, ndim):
+    """Reject numpy y that is not 1-dimensional for regression."""
+    with pytest.raises(
+        TypeError, match=rf"y must be 1-dimensional, found {ndim} dimensions"
+    ):
         check_regression_y(y)
 
 
@@ -185,31 +193,51 @@ def test_check_regression_y_rejects_nan(y):
 @pytest.mark.parametrize(
     "y",
     [
+        # numeric multiclass
+        np.array([0, 1, 2, 1, 0]),
+        pd.Series([0, 1, 2, 1, 0]),
+        # numeric binary (2 unique values)
         np.array([0, 1, 0, 1]),
         pd.Series([0, 1, 0, 1]),
+        # numeric constant (1 unique value)
+        np.array([5, 5, 5, 5]),
+        pd.Series([5, 5, 5, 5]),
     ],
 )
-def test_check_regression_y_rejects_non_continuous_targets(y):
-    """Reject non-continuous (or multiclass non string) targets for regression."""
-    with pytest.raises(
-        ValueError,
-        match=r"y type is .* which is not valid for regression\..*continuous",
-    ):
+def test_check_regression_y_allows_numeric_targets(y):
+    """Accept numeric targets for regression, without warning.
+
+    A short or first-differenced series can produce windowed targets that take only
+    one or two unique integer values; these are reported by ``type_of_target`` as
+    ``"binary"`` but are still valid numeric regression targets, so they are accepted
+    without a warning.
+    """
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
         check_regression_y(y)
 
 
 @pytest.mark.parametrize(
     "y",
     [
+        # string (categorical) targets, binary and multiclass
         np.array(["a", "b", "a", "c"]),
         pd.Series(["a", "b", "a", "c"]),
+        np.array(["a", "b", "a", "b"]),
+        pd.Series(["a", "b", "a", "b"]),
+        # datetime targets, binary and multiclass
+        np.array(["2020-01-01", "2020-01-02"], dtype="datetime64[D]"),
+        np.array(["2020-01-01", "2020-01-02", "2020-01-03"], dtype="datetime64[D]"),
+        # boolean targets
+        np.array([False, True, False, True]),
+        pd.Series([False, True, False, True]),
     ],
 )
-def test_check_regression_y_rejects_string_targets(y):
-    """Reject string targets for regression."""
+def test_check_regression_y_rejects_non_numeric_targets(y):
+    """Reject non-numeric (string, datetime, boolean) targets for regression."""
     with pytest.raises(
         ValueError,
-        match=r"y contains strings, cannot fit a regressor",
+        match=r"y is not numeric, cannot fit a regressor",
     ):
         check_regression_y(y)
 
@@ -250,10 +278,12 @@ def test_check_anomaly_detection_y_rejects_non_array_or_series(y):
         check_anomaly_detection_y(y)
 
 
-def test_check_anomaly_detection_y_rejects_ndim():
-    """Reject multi-dimensional y for anomaly detection."""
-    y = np.array([[0, 1], [1, 0]])
-    with pytest.raises(TypeError, match=r"y must be 1-dimensional, found 2 dimensions"):
+@pytest.mark.parametrize("y, ndim", [(np.array([[0, 1], [1, 0]]), 2), (np.array(1), 0)])
+def test_check_anomaly_detection_y_rejects_ndim(y, ndim):
+    """Reject numpy y that is not 1-dimensional for anomaly detection."""
+    with pytest.raises(
+        TypeError, match=rf"y must be 1-dimensional, found {ndim} dimensions"
+    ):
         check_anomaly_detection_y(y)
 
 

@@ -214,12 +214,17 @@ def _dtw_distance(x: np.ndarray, y: np.ndarray, bounding_matrix: np.ndarray) -> 
     """
     # Optimization: Ensure we iterate over the larger dimension to minimize the
     # size of the cost vectors (prev and curr), which are allocated based on y.
-    # If x is smaller than y, we swap them to make y the smaller one.
+    # If x is smaller than y, we call the implementation with swapped arguments
+    # to avoid in-place variable mutation and Numba type unification failures.
     if x.shape[1] < y.shape[1]:
-        x, y = y, x
-        # The bounding matrix must also be transposed to match the swapped series
-        bounding_matrix = bounding_matrix.T
+        return _dtw_distance_impl(y, x, bounding_matrix.T)
+    return _dtw_distance_impl(x, y, bounding_matrix)
 
+
+@njit(cache=True, fastmath=True)
+def _dtw_distance_impl(
+    x: np.ndarray, y: np.ndarray, bounding_matrix: np.ndarray
+) -> float:
     x_size = x.shape[1]
     y_size = y.shape[1]
 
@@ -275,8 +280,21 @@ def _dtw_distance_direct(
     # Iterate over the larger dimension so the rolling buffers are sized by the
     # smaller one (same optimization as _dtw_distance). Bounds are computed after
     # the swap, which matches the dense version's transposed construction.
-    if x.shape[1] < y.shape[1]:
-        x, y = y, x
+    # Note: For unequal-length series with Itakura parallelogram, the constraint
+    # is asymmetric under transposition, so the swap is skipped to maintain
+    # exact alignment with create_bounding_matrix.
+    if itakura_max_slope is None and x.shape[1] < y.shape[1]:
+        return _dtw_distance_direct_impl(y, x, window, itakura_max_slope)
+    return _dtw_distance_direct_impl(x, y, window, itakura_max_slope)
+
+
+@njit(cache=True, fastmath=True)
+def _dtw_distance_direct_impl(
+    x: np.ndarray,
+    y: np.ndarray,
+    window: float | None,
+    itakura_max_slope: float | None,
+) -> float:
     x_size = x.shape[1]
     y_size = y.shape[1]
     if itakura_max_slope is None and x_size == y_size:
@@ -347,9 +365,10 @@ def _dtw_distance_banded(
 ) -> float:
     """Banded DTW on per-row column bounds [j_start[i], j_end[i]).
 
-    Uses the same two-buffer O(min(N, M))-space scheme as _dtw_distance, but the
-    inner loop covers only the in-band range, and the row hand-off is a buffer
-    swap instead of an O(M) copy.
+    Uses a two-buffer scheme sized by the second input's length (O(min(N, M))
+    when inputs are swapped, or O(M) for unswapped Itakura constraints where y
+    can be the longer series). The inner loop covers only the in-band range,
+    and the row hand-off is a buffer swap instead of an O(M) copy.
 
     Correctness of buffer reuse relies on j_start and j_end being non-decreasing
     (guaranteed by create_band_bounds): positions right of a row's band still
@@ -420,6 +439,43 @@ def _dtw_cost_matrix(
                 )
 
     return cost_matrix[1:, 1:]
+
+
+def _check_dtw_parameters(x_list, window, itakura_max_slope, y_list=None):
+    """Raise the errors dtw_distance raises for these parameters.
+
+    Numba does not propagate exceptions raised inside a prange body, so the checks
+    run here, before the parallel kernels. The Itakura bounds divide by the length of
+    the first series of a pair minus one and minus two, so the series in X need at
+    least 3 time points. The slope check depends on the shorter series of each pair,
+    so it uses the shortest series across X and y.
+    """
+    min_x_length = min((s.shape[1] for s in x_list), default=None)
+    min_length = min_x_length
+    if y_list is not None:
+        min_y_length = min((s.shape[1] for s in y_list), default=None)
+        if min_length is None or (
+            min_y_length is not None and min_y_length < min_length
+        ):
+            min_length = min_y_length
+    if itakura_max_slope is not None:
+        if itakura_max_slope < 0 or itakura_max_slope > 1:
+            raise ValueError("itakura_max_slope must be between 0 and 1")
+        if min_x_length is None or min_length is None:
+            return
+        if min_x_length < 3:
+            raise ZeroDivisionError(
+                "itakura_max_slope requires the series in X to have at least 3 "
+                "time points"
+            )
+        if np.floor((itakura_max_slope * (min_length / 100)) * 100) == 0:
+            raise ZeroDivisionError(
+                "itakura_max_slope is too small for the series length: "
+                "floor(itakura_max_slope * min(n, m)) must be at least 1"
+            )
+    elif window is not None and window != 1.0:
+        if window < 0 or window > 1:
+            raise ValueError("window must be between 0 and 1")
 
 
 @numba_thread_handler
@@ -519,8 +575,10 @@ def dtw_pairwise_distance(
 
     if y is None:
         # To self
+        _check_dtw_parameters(_X, window, itakura_max_slope)
         return _dtw_pairwise_distance(_X, window, itakura_max_slope)
     _y, _ = _convert_collection_to_numba_list(y, "y", multivariate_conversion)
+    _check_dtw_parameters(_X, window, itakura_max_slope, _y)
     return _dtw_from_multiple_to_multiple_distance(_X, _y, window, itakura_max_slope)
 
 
