@@ -1,10 +1,10 @@
 """Regression tests ensuring imbalance transformers do not retain global RNG."""
 
-import types
 from functools import partial
 
 import numpy as np
 import pytest
+from sklearn.base import BaseEstimator
 
 from aeon.transformations.collection.imbalance import (
     ADASYN,
@@ -27,9 +27,6 @@ def _assert_no_global_rng(obj, path="estimator", seen=None):
         f"Retained reference to global np.random.mtrand._rand at {path}"
     )
 
-    if isinstance(obj, (type, types.ModuleType)):
-        return
-
     if isinstance(obj, partial):
         _assert_no_global_rng(obj.args, f"{path}.args", seen)
         _assert_no_global_rng(obj.keywords, f"{path}.keywords", seen)
@@ -39,7 +36,7 @@ def _assert_no_global_rng(obj, path="estimator", seen=None):
     elif isinstance(obj, (list, tuple, set, frozenset)):
         for i, item in enumerate(obj):
             _assert_no_global_rng(item, f"{path}[{i}]", seen)
-    elif isinstance(getattr(obj, "__dict__", None), dict):
+    elif isinstance(obj, BaseEstimator):
         for k, v in obj.__dict__.items():
             _assert_no_global_rng(v, f"{path}.{k}", seen)
 
