@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 from numba.typed import List as NumbaList
 
+from aeon.utils.numba.general import AEON_LOW_VARIANCE_THRESHOLD
 from aeon.utils.validation import _is_float_or_int_dtype
 
 __maintainer__ = ["TonyBagnall", "MatthewMiddlehurst"]
@@ -403,7 +404,9 @@ def get_type(X, raise_error=True):
             )
     elif isinstance(X, pd.DataFrame):  # pd-multiindex or pd-wide
         if _is_pd_multiindex(X):
-            return "pd-multiindex"
+            if not X.index.has_duplicates:
+                return "pd-multiindex"
+            msg = "ERROR pd-multiindex contains duplicate (case, timepoint) rows"
         elif _is_pd_wide(X):
             return "pd-wide"
         else:
@@ -570,7 +573,9 @@ def _is_numpy_list_multivariate(
     raise ValueError("The format of you input is not supported.")
 
 
-def check_collection_variance(X, threshold=1e-7, raise_error=True):
+def check_collection_variance(
+    X, threshold=AEON_LOW_VARIANCE_THRESHOLD, raise_error=True
+):
     """Check a collection has sufficient variation.
 
     Checks series in a collection is constant or per-channel std is greater
