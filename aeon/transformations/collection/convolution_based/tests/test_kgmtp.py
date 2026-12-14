@@ -139,6 +139,7 @@ def test_kgmtp_multivariate_concatenates_channels_sequentially():
         assert model_c.n_hydra_features_ == single.n_hydra_features_
 
 
+@pytest.mark.multithreading
 def test_kgmtp_n_jobs_does_not_change_output():
     """`n_jobs` must not change `_transform`'s numeric result."""
     X_train = np.random.default_rng(0).random(size=(10, 1, 100))

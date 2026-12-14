@@ -94,6 +94,9 @@ class HIVECOTEV2(_BaseHIVECOTE):
     `tsml-java <https://github.com/time-series-machine-learning/tsml-java/blob/master/
     src/main/java/tsml/classifiers/hybrids/HIVE_COTE.java>`_.
 
+    If every component has a train accuracy of 0, for example with one training
+    case per class, all component weights are set to 1.
+
     References
     ----------
     .. [1] Middlehurst, Matthew, James Large, Michael Flynn, Jason Lines, Aaron Bostrom,
@@ -148,17 +151,17 @@ class HIVECOTEV2(_BaseHIVECOTE):
     def _fit(self, X, y):
         """Set up the HIVE-COTE 2.0 components, then fit the ensemble."""
         if self.stc_params is not None:
-            self._stc_params = self.stc_params
+            self._stc_params = dict(self.stc_params)
         else:
             self._stc_params = {"n_shapelet_samples": self._DEFAULT_N_SHAPELETS}
 
         if self.drcif_params is not None:
-            self._drcif_params = self.drcif_params
+            self._drcif_params = dict(self.drcif_params)
         else:
             self._drcif_params = {"n_estimators": self._DEFAULT_N_TREES}
 
         if self.arsenal_params is not None:
-            self._arsenal_params = self.arsenal_params
+            self._arsenal_params = dict(self.arsenal_params)
         else:
             self._arsenal_params = {
                 "n_kernels": self._DEFAULT_N_KERNELS,
@@ -166,7 +169,7 @@ class HIVECOTEV2(_BaseHIVECOTE):
             }
 
         if self.tde_params is not None:
-            self._tde_params = self.tde_params
+            self._tde_params = dict(self.tde_params)
         else:
             self._tde_params = {
                 "n_parameter_samples": self._DEFAULT_N_PARA_SAMPLES,
