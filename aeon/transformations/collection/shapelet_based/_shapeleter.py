@@ -8,6 +8,7 @@ from functools import lru_cache
 import numpy as np
 from numba import njit
 from scipy import linalg
+from scipy.signal import fftconvolve
 from scipy.sparse import csr_matrix
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.metrics.pairwise import euclidean_distances
@@ -304,6 +305,9 @@ def _optimize_position_encoding_np(
     return last_valid_ka, last_valid_ko
 
 
+_HILBERT_FFT_THRESHOLD = 256
+
+
 @njit(fastmath=True, cache=True)
 def _hilbert_transform_3d(X):
     """Compute exact discrete Hilbert transform via direct sum."""
@@ -320,8 +324,19 @@ def _hilbert_transform_3d(X):
     return out
 
 
+def _hilbert_transform_3d_fft(X):
+    """Compute exact discrete Hilbert transform via 1D FFT convolution."""
+    X = np.asarray(X, dtype=np.float64)
+    n_timepoints = X.shape[-1]
+    if X.size == 0 or n_timepoints <= 1:
+        return np.zeros(X.shape, dtype=np.float64)
+    d = np.arange(-(n_timepoints - 1), n_timepoints, dtype=np.float64)
+    kernel = np.divide(1.0, d, out=np.zeros_like(d), where=(d != 0))
+    return fftconvolve(X, kernel[np.newaxis, np.newaxis, :], mode="same", axes=-1)
+
+
 def _hilbert_transform(signal):
-    """Compute exact direct-sum discrete Hilbert transform.
+    """Compute exact discrete Hilbert transform.
 
     Parameters
     ----------
@@ -331,7 +346,7 @@ def _hilbert_transform(signal):
     Returns
     -------
     ht : np.ndarray
-        Direct-sum discrete Hilbert transformed signal.
+        Discrete Hilbert transformed signal matching the direct sum.
     """
     orig_ndim = signal.ndim
     if orig_ndim == 1:
@@ -343,7 +358,11 @@ def _hilbert_transform(signal):
     else:
         raise ValueError(f"Expected 1D, 2D, or 3D signal, got {orig_ndim}D.")
 
-    out = _hilbert_transform_3d(np.ascontiguousarray(X, dtype=np.float64))
+    X_arr = np.ascontiguousarray(X, dtype=np.float64)
+    if X_arr.shape[-1] >= _HILBERT_FFT_THRESHOLD:
+        out = _hilbert_transform_3d_fft(X_arr)
+    else:
+        out = _hilbert_transform_3d(X_arr)
 
     if orig_ndim == 1:
         return out[0, 0]
@@ -611,7 +630,7 @@ class ShapeleterTransform(BaseCollectionTransformer):
         Maximum number of Adam iterations per dilation. If 0, ``ka`` and ``ko`` are
         used unchanged. The optimisation stops, keeping the last values inside
         ``[k_min, k_max]``, as soon as ``Ka`` or ``Ko`` leaves that interval.
-    random_state : int, RandomState instance or None, default=None
+    random_state : int or None, default=None
         Seed used by the RDST backbone.
 
     Attributes
@@ -653,8 +672,9 @@ class ShapeleterTransform(BaseCollectionTransformer):
     draws a single shapelet length by default). Pruning only compares the first
     channel, so the transformer is univariate. The projection of the fusion mirrors
     scikit-learn's ``LinearDiscriminantAnalysis``, see ``_CombinationFusion``.
-    The Hilbert-type series transforms used by ``ShapeleterClassifier`` are
-    quadratic in the series length.
+    The Hilbert-type series transforms used by ``ShapeleterClassifier`` use an exact
+    direct sum for short series (quadratic below 256 timepoints) and
+    ``scipy.signal.fftconvolve`` for longer series (``O(L log L)``).
 
     References
     ----------
@@ -726,17 +746,20 @@ class ShapeleterTransform(BaseCollectionTransformer):
 
         if self.max_shapelets <= 0:
             raise ValueError("max_shapelets must be positive.")
-        if self.per_shapelets <= 0:
+        if isinstance(self.per_shapelets, bool) or self.per_shapelets <= 0:
             raise ValueError("per_shapelets must be positive.")
-        if not isinstance(self.jaccard_threshold, (int, float, np.floating)) or not (
-            0.0 < self.jaccard_threshold <= 1.0
+        if (
+            isinstance(self.jaccard_threshold, bool)
+            or not isinstance(self.jaccard_threshold, (int, float, np.floating))
+            or not (0.0 < self.jaccard_threshold <= 1.0)
         ):
             raise ValueError("jaccard_threshold must be in (0, 1].")
         if (
             not isinstance(self.neighbor_k, (tuple, list))
             or len(self.neighbor_k) == 0
             or any(
-                not isinstance(k, (int, np.integer)) or k <= 0 for k in self.neighbor_k
+                isinstance(k, bool) or not isinstance(k, (int, np.integer)) or k <= 0
+                for k in self.neighbor_k
             )
         ):
             raise ValueError("neighbor_k must contain positive integers.")
@@ -805,6 +828,11 @@ class ShapeleterTransform(BaseCollectionTransformer):
                 selected_idx = np.hstack(selected_idx)
                 self.rdst_.shapelets_ = tuple(
                     attr[selected_idx] for attr in self.rdst_.shapelets_
+                )
+                self.rdst_.n_shapelets_ = len(self.rdst_.shapelets_[shp_vals_idx])
+                self.rdst_.max_shapelet_length_ = np.max(
+                    (self.rdst_.shapelets_[shp_lens_idx] - 1)
+                    * self.rdst_.shapelets_[shp_dils_idx]
                 )
 
         self.shapelet_lengths_ = self.rdst_.shapelets_[shp_lens_idx]

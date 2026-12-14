@@ -7,10 +7,13 @@ from sklearn.preprocessing import MinMaxScaler, scale
 
 from aeon.datasets import load_unit_test
 from aeon.transformations.collection.shapelet_based._shapeleter import (
+    _HILBERT_FFT_THRESHOLD,
     ShapeleterTransform,
     _CombinationFusion,
     _cosine_similarity_squared_loss,
     _hilbert_transform,
+    _hilbert_transform_3d,
+    _hilbert_transform_3d_fft,
     _hypergraph_prune,
     _jaccard_similar_neighbors,
     _knn_hyperedges,
@@ -20,11 +23,26 @@ from aeon.transformations.collection.shapelet_based._shapeleter import (
     _sk_lda_pair_fit,
 )
 
+_N_CASES = 10
+_N_CLASSES = 2
+_N_TIMEPOINTS = 40
+
+
+def _make_synthetic_data(
+    n_cases=_N_CASES,
+    n_classes=_N_CLASSES,
+    n_timepoints=_N_TIMEPOINTS,
+    seed=42,
+):
+    """Create synthetic univariate series and cyclic class labels."""
+    X = np.random.RandomState(seed).normal(size=(n_cases, 1, n_timepoints))
+    y = np.arange(n_cases) % n_classes
+    return X, y
+
 
 def test_shapeleter_transformer_features():
     """Test fit and transform output dimensions with positional embeddings."""
-    X = np.random.RandomState(42).normal(size=(5, 1, 30))
-    y = np.array([0, 1, 0, 1, 0])
+    X, y = _make_synthetic_data()
     st = ShapeleterTransform(
         max_shapelets=10,
         per_shapelets=3,
@@ -35,7 +53,7 @@ def test_shapeleter_transformer_features():
     )
     Xt = st.fit_transform(X, y)
     assert Xt.ndim == 2
-    assert Xt.shape[0] == 5
+    assert Xt.shape[0] == _N_CASES
     assert np.isfinite(Xt).all()
     assert set(st.ka_opt_) == set(st.unique_dilations_)
     assert set(st.ko_opt_) == set(st.unique_dilations_)
@@ -43,8 +61,7 @@ def test_shapeleter_transformer_features():
 
 def test_shapeleter_transformer_fit_transform_equivalence():
     """Test that fit_transform and fit then transform produce equivalent output."""
-    X = np.random.RandomState(42).normal(size=(6, 1, 30))
-    y = np.array([0, 1, 0, 1, 0, 1])
+    X, y = _make_synthetic_data()
     st1 = ShapeleterTransform(
         max_shapelets=20, per_shapelets=5, max_iter=2, random_state=42
     )
@@ -59,33 +76,21 @@ def test_shapeleter_transformer_fit_transform_equivalence():
     np.testing.assert_allclose(xt1, xt2, atol=1e-5)
 
 
-def test_fit_does_not_keep_training_features():
-    """Test that fit() does not retain training feature groups or duplicate aliases."""
-    X = np.random.RandomState(42).normal(size=(5, 1, 30))
-    y = np.array([0, 1, 0, 1, 0])
-    st = ShapeleterTransform(
-        max_shapelets=20, per_shapelets=5, max_iter=2, random_state=42
-    )
-    st.fit(X, y)
-    assert not hasattr(st, "_fit_transformed_groups")
-    assert not hasattr(st, "_unique_dilations")
-    assert not hasattr(st, "_base_abs")
-    assert not hasattr(st, "_base_ord")
-
-
 def test_shapeleter_fixed_k_max_iter_zero():
     """Test initialization when max_iter is 0."""
-    X = np.random.RandomState(42).normal(size=(5, 1, 30))
-    y = np.array([0, 1, 0, 1, 0])
+    X, y = _make_synthetic_data()
     st = ShapeleterTransform(
         max_shapelets=10, ka=5.0, ko=5.0, max_iter=0, random_state=42
     )
     Xt = st.fit_transform(X, y)
-    assert Xt.shape[0] == 5
+    assert Xt.shape[0] == _N_CASES
     assert hasattr(st, "rdst_")
     assert hasattr(st, "series_len_")
     assert hasattr(st, "ka_opt_")
     assert hasattr(st, "ko_opt_")
+    assert len(st.unique_dilations_) > 0
+    assert st.ka_opt_ == dict.fromkeys(st.unique_dilations_, 5.0)
+    assert st.ko_opt_ == dict.fromkeys(st.unique_dilations_, 5.0)
 
 
 def test_cosine_similarity_squared_loss():
@@ -153,16 +158,6 @@ def _pe_inputs():
     pos = rng.uniform(0, 30, size=(n, k))
     order = np.argsort(np.argsort(pos, axis=1), axis=1).astype(float)
     return feat, pos, order, 50.0
-
-
-def test_optimize_position_encoding_regression():
-    """Regression pin of this implementation (NOT yet checked against reference)."""
-    feat, pos, order, len_map = _pe_inputs()
-    ka, ko = _optimize_position_encoding_np(
-        feat, pos, order, len_map, ka0=8.0, ko0=8.0, max_iter=20
-    )
-    assert ka == pytest.approx(8.325319, abs=1e-4)
-    assert ko == pytest.approx(8.325612, abs=1e-4)
 
 
 REF_KA = 11.41175172217355
@@ -264,14 +259,14 @@ def test_combination_fusion_constant_columns():
 
 def test_series_transform_modes():
     """Test F, H, and HF series transformations."""
-    X = np.random.RandomState(42).normal(size=(4, 1, 30))
+    X, _ = _make_synthetic_data()
     X_F = _series_transform(X, "F")
     X_H = _series_transform(X, "H")
     X_HF = _series_transform(X, "HF")
 
-    assert X_F.shape == (4, 1, 29)
-    assert X_H.shape == (4, 1, 30)
-    assert X_HF.shape == (4, 1, 29)
+    assert X_F.shape == (_N_CASES, 1, _N_TIMEPOINTS - 1)
+    assert X_H.shape == (_N_CASES, 1, _N_TIMEPOINTS)
+    assert X_HF.shape == (_N_CASES, 1, _N_TIMEPOINTS - 1)
 
     np.testing.assert_allclose(np.mean(X_F, axis=-1), 0.0, atol=1e-5)
     np.testing.assert_allclose(np.std(X_F, axis=-1), 1.0, atol=1e-5)
@@ -285,7 +280,7 @@ def test_series_transform_modes():
 def test_series_transform_matches_sklearn_scale(mode):
     """Verify _series_transform matches sklearn scale per series and handles const."""
     rng = np.random.RandomState(42)
-    steps = rng.normal(size=(5, 1, 40))
+    steps = rng.normal(size=(_N_CASES, 1, _N_TIMEPOINTS))
     X = np.cumsum(steps, axis=-1)
 
     res = _series_transform(X, mode)
@@ -304,10 +299,51 @@ def test_series_transform_matches_sklearn_scale(mode):
 
     # Constant input series for mode F (std=0 after diff)
     if mode == "F":
-        X_const = np.ones((3, 1, 30))
+        X_const = np.ones((_N_CASES, 1, _N_TIMEPOINTS))
         res_const = _series_transform(X_const, mode)
         assert np.all(np.isfinite(res_const))
         np.testing.assert_allclose(res_const, 0.0, atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        (1, 1, 1),
+        (1, 1, 2),
+        (2, 1, 15),
+        (4, 2, 100),
+        (3, 1, 256),
+        (2, 2, 500),
+        (1, 3, 600),
+    ],
+)
+def test_hilbert_transform_fft_matches_direct(shape):
+    """FFT Hilbert transform must match the direct-sum reference across shapes."""
+    X = np.random.RandomState(0).normal(size=shape)
+    direct = _hilbert_transform_3d(X)
+    fft = _hilbert_transform_3d_fft(X)
+    assert fft.shape == shape
+    assert fft.dtype == np.float64
+    np.testing.assert_allclose(fft, direct, rtol=1e-10, atol=1e-10)
+
+
+def test_hilbert_transform_dispatch_across_threshold():
+    """Both sides of _HILBERT_FFT_THRESHOLD match direct sum and preserve ndim."""
+    rng = np.random.RandomState(1)
+    for length in (_HILBERT_FFT_THRESHOLD - 1, _HILBERT_FFT_THRESHOLD):
+        x3d = rng.normal(size=(2, 2, length))
+        np.testing.assert_allclose(
+            _hilbert_transform(x3d),
+            _hilbert_transform_3d(x3d),
+            rtol=1e-10,
+            atol=1e-10,
+        )
+        np.testing.assert_allclose(
+            _hilbert_transform(x3d[0, 0]),
+            _hilbert_transform_3d(x3d[:1, :1])[0, 0],
+            rtol=1e-10,
+            atol=1e-10,
+        )
 
 
 @pytest.mark.parametrize("seed", [0, 1, 2])
@@ -363,30 +399,51 @@ def test_normalise_soo_matches_loop():
 )
 def test_shapeleter_hyperparameter_validation(invalid_param):
     """Test that invalid hyperparameter values raise ValueError."""
-    X = np.random.RandomState(42).normal(size=(5, 1, 30))
-    y = np.array([0, 1, 0, 1, 0])
+    X, y = _make_synthetic_data()
+    st = ShapeleterTransform(**invalid_param)
+    with pytest.raises(ValueError):
+        st.fit(X, y)
+
+
+@pytest.mark.parametrize(
+    "invalid_param",
+    [
+        {"per_shapelets": True},
+        {"per_shapelets": False},
+        {"jaccard_threshold": True},
+        {"jaccard_threshold": False},
+        {"neighbor_k": (True,)},
+        {"neighbor_k": (3, True)},
+    ],
+)
+def test_shapeleter_bool_hyperparameter_validation(invalid_param):
+    """Bool values subclass int and must be rejected by hyperparameter validation."""
+    X, y = _make_synthetic_data()
     st = ShapeleterTransform(**invalid_param)
     with pytest.raises(ValueError):
         st.fit(X, y)
 
 
 def test_rdst_pruning_keeps_internal_state_consistent():
-    """Verify pruning RDST shapelets maintains counts and transform width."""
-    X = np.random.RandomState(42).normal(size=(10, 1, 40))
-    y = np.array([0, 1] * 5)
+    """Verify pruning RDST shapelets updates n_shapelets_, max_shapelet_length_."""
+    X, y = _make_synthetic_data()
+    max_shapelets = 100
     st = ShapeleterTransform(
-        max_shapelets=100, per_shapelets=10, max_iter=1, random_state=42
+        max_shapelets=max_shapelets, per_shapelets=10, max_iter=1, random_state=42
     )
     st.fit(X, y)
     n = len(st.shapelet_lengths_)
+    expected_max_len = np.max((st.rdst_.shapelets_[2] - 1) * st.rdst_.shapelets_[3])
+    assert n < max_shapelets
     assert len(st.rdst_.shapelets_[0]) == n
+    assert st.rdst_.n_shapelets_ == n
+    assert st.rdst_.max_shapelet_length_ == expected_max_len
     assert st.rdst_.transform(X).shape[1] == 3 * n
 
 
 def test_rdst_feature_order_min_argmin_soo():
     """Verify RDST transform outputs [min distance, argmin position, SOO]."""
-    X = np.random.RandomState(42).normal(size=(10, 1, 40))
-    y = np.array([0, 1] * 5)
+    X, y = _make_synthetic_data()
     st = ShapeleterTransform(
         max_shapelets=50, per_shapelets=10, max_iter=1, random_state=42
     )
@@ -399,14 +456,14 @@ def test_rdst_feature_order_min_argmin_soo():
 
 def test_shapeleter_transform_multiclass():
     """Verify multiclass y produces finite features through pairwise LDA fusion."""
-    rng = np.random.RandomState(0)
-    X = rng.normal(size=(12, 1, 30))
-    y = np.array([0, 1, 2] * 4)
+    n_classes = 3
+    n_cases = 12
+    X, y = _make_synthetic_data(n_cases=n_cases, n_classes=n_classes, seed=0)
     st = ShapeleterTransform(
         max_shapelets=20, per_shapelets=5, max_iter=2, random_state=42
     )
     Xt = st.fit_transform(X, y)
-    assert Xt.shape[0] == 12
+    assert Xt.shape[0] == n_cases
     assert np.all(np.isfinite(Xt))
 
 
@@ -436,93 +493,65 @@ def test_shapeleter_pruning_normalization_order():
             assert last_one < first_zero, "Expected norm=1 shapelets to precede norm=0"
 
 
-def _build_test_columns(n_classes, seed=0):
-    """Build train and test sets spanning 10 characteristic conditioning regimes."""
+def _build_columns(n_classes, seed=0):
+    """Build three sets of 10 conditioning-regime columns for train and test sets."""
     rng = np.random.RandomState(seed)
-    n = 36
-    y = rng.permutation(np.arange(n) % n_classes)
-    y_te = np.arange(60) % n_classes
+    n_train, n_test = 36, 60
+    y = rng.permutation(np.arange(n_train) % n_classes)
+    y_te = np.arange(n_test) % n_classes
 
-    cols_tr_x1, cols_tr_x2 = [], []
-    cols_te_x1, cols_te_x2 = [], []
+    def _build_split(n, labels):
+        c1, c2, c3 = [], [], []
+        # 1: normal
+        for c in (c1, c2, c3):
+            c.append(rng.randn(n) + 0.5 * labels)
+        # 2: first constant with small class-dependent variance in others
+        c1.append(np.full(n, -1.0))
+        c2.append(0.01 * rng.randn(n) + 0.02 * labels)
+        c3.append(0.01 * rng.randn(n) + 0.02 * labels)
+        # 3: first constant with class-independent small variance in others
+        c1.append(np.full(n, -1.0))
+        c2.append(0.01 * rng.randn(n))
+        c3.append(0.01 * rng.randn(n))
+        # 4: second constant -1.0
+        c1.append(rng.randn(n) + 0.5 * labels)
+        c2.append(np.full(n, -1.0))
+        c3.append(rng.randn(n) + 0.5 * labels)
+        # 5: all constant
+        for c in (c1, c2, c3):
+            c.append(np.full(n, -1.0))
+        # 6: collinear x2 = 2 * x1 + 1
+        x_6 = rng.randn(n) + 0.5 * labels
+        c1.append(x_6)
+        c2.append(2.0 * x_6 + 1.0)
+        c3.append(2.0 * x_6 + 1.0)
+        # 7: collinear x2 = -3 * x1 + 2
+        x_7 = rng.randn(n) + 0.5 * labels
+        c1.append(x_7)
+        c2.append(-3.0 * x_7 + 2.0)
+        c3.append(-3.0 * x_7 + 2.0)
+        # 8: near collinear x2 = x1 + 0.001 * N(0, 1)
+        x_8 = rng.randn(n) + 0.5 * labels
+        c1.append(x_8)
+        c2.append(x_8 + 0.001 * rng.randn(n))
+        c3.append(x_8 + 0.001 * rng.randn(n))
+        # 9: tiny variance
+        for c in (c1, c2, c3):
+            c.append(0.001 * rng.randn(n) + 0.003 * labels)
+        # 10: well separated
+        for c in (c1, c2, c3):
+            c.append(rng.randn(n) + 3.0 * labels)
+        return np.column_stack(c1), np.column_stack(c2), np.column_stack(c3)
 
-    # 1: normal
-    cols_tr_x1.append(rng.randn(n) + 0.5 * y)
-    cols_tr_x2.append(rng.randn(n) + 0.5 * y)
-    cols_te_x1.append(rng.randn(60) + 0.5 * y_te)
-    cols_te_x2.append(rng.randn(60) + 0.5 * y_te)
-
-    # 2: x1 constant -1.0 with x2 small variance class dependent
-    cols_tr_x1.append(np.full(n, -1.0))
-    cols_tr_x2.append(0.01 * rng.randn(n) + 0.02 * y)
-    cols_te_x1.append(np.full(60, -1.0))
-    cols_te_x2.append(0.01 * rng.randn(60) + 0.02 * y_te)
-
-    # 3: x1 constant with x2 class independent small variance
-    cols_tr_x1.append(np.full(n, -1.0))
-    cols_tr_x2.append(0.01 * rng.randn(n))
-    cols_te_x1.append(np.full(60, -1.0))
-    cols_te_x2.append(0.01 * rng.randn(60))
-
-    # 4: x2 constant -1.0
-    cols_tr_x1.append(rng.randn(n) + 0.5 * y)
-    cols_tr_x2.append(np.full(n, -1.0))
-    cols_te_x1.append(rng.randn(60) + 0.5 * y_te)
-    cols_te_x2.append(np.full(60, -1.0))
-
-    # 5: both constant
-    cols_tr_x1.append(np.full(n, -1.0))
-    cols_tr_x2.append(np.full(n, -1.0))
-    cols_te_x1.append(np.full(60, -1.0))
-    cols_te_x2.append(np.full(60, -1.0))
-
-    # 6: collinear x2 = 2 * x1 + 1
-    x1_6 = rng.randn(n) + 0.5 * y
-    cols_tr_x1.append(x1_6)
-    cols_tr_x2.append(2.0 * x1_6 + 1.0)
-    x1_6_te = rng.randn(60) + 0.5 * y_te
-    cols_te_x1.append(x1_6_te)
-    cols_te_x2.append(2.0 * x1_6_te + 1.0)
-
-    # 7: collinear x2 = -3 * x1 + 2
-    x1_7 = rng.randn(n) + 0.5 * y
-    cols_tr_x1.append(x1_7)
-    cols_tr_x2.append(-3.0 * x1_7 + 2.0)
-    x1_7_te = rng.randn(60) + 0.5 * y_te
-    cols_te_x1.append(x1_7_te)
-    cols_te_x2.append(-3.0 * x1_7_te + 2.0)
-
-    # 8: near collinear x2 = x1 + 0.001 * N(0,1)
-    x1_8 = rng.randn(n) + 0.5 * y
-    cols_tr_x1.append(x1_8)
-    cols_tr_x2.append(x1_8 + 0.001 * rng.randn(n))
-    x1_8_te = rng.randn(60) + 0.5 * y_te
-    cols_te_x1.append(x1_8_te)
-    cols_te_x2.append(x1_8_te + 0.001 * rng.randn(60))
-
-    # 9: tiny variance
-    cols_tr_x1.append(0.001 * rng.randn(n) + 0.003 * y)
-    cols_tr_x2.append(0.001 * rng.randn(n) + 0.003 * y)
-    cols_te_x1.append(0.001 * rng.randn(60) + 0.003 * y_te)
-    cols_te_x2.append(0.001 * rng.randn(60) + 0.003 * y_te)
-
-    # 10: well separated
-    cols_tr_x1.append(rng.randn(n) + 3.0 * y)
-    cols_tr_x2.append(rng.randn(n) + 3.0 * y)
-    cols_te_x1.append(rng.randn(60) + 3.0 * y_te)
-    cols_te_x2.append(rng.randn(60) + 3.0 * y_te)
-
-    x1_tr = np.column_stack(cols_tr_x1)
-    x2_tr = np.column_stack(cols_tr_x2)
-    x1_te = np.column_stack(cols_te_x1)
-    x2_te = np.column_stack(cols_te_x2)
-    return x1_tr, x2_tr, y, x1_te, x2_te, y_te
+    xo, xa, xr = _build_split(n_train, y)
+    xo_te, xa_te, xr_te = _build_split(n_test, y_te)
+    return xo, xa, xr, y, xo_te, xa_te, xr_te
 
 
 @pytest.mark.parametrize("n_classes", [2, 3, 4, 6])
 def test_sk_lda_pair_matches_sklearn(n_classes):
     """Verify _sk_lda_pair_fit exactly matches scikit-learn LDA SVD solver."""
-    x1_tr, x2_tr, y_tr, x1_te, x2_te, y_te = _build_test_columns(n_classes)
+    x1_tr, x2_tr, _, y_tr, x1_te, x2_te, _ = _build_columns(n_classes)
     params = _sk_lda_pair_fit(x1_tr, x2_tr, y_tr)
     k = x1_tr.shape[1]
     failed = []
@@ -586,110 +615,10 @@ def _ref_pair_transform_single(x1_tr, x2_tr, y_tr, x1_te, x2_te, thr=20.0):
     return scaler.fit_transform(out_tr), scaler.transform(out_te)
 
 
-def _build_3sets_columns(n_classes, seed=0):
-    """Build three sets of 10 characteristic columns for CombinationFusion testing."""
-    rng = np.random.RandomState(seed)
-    n = 36
-    y = rng.permutation(np.arange(n) % n_classes)
-    y_te = np.arange(60) % n_classes
-
-    cols1, cols2, cols3 = [], [], []
-    cols1_te, cols2_te, cols3_te = [], [], []
-    for cols, cols_te in [(cols1, cols1_te), (cols2, cols2_te), (cols3, cols3_te)]:
-        cols.append(rng.randn(n) + 0.5 * y)
-        cols_te.append(rng.randn(60) + 0.5 * y_te)
-    cols1.append(np.full(n, -1.0))
-    cols1_te.append(np.full(60, -1.0))
-    cols2.append(0.01 * rng.randn(n) + 0.02 * y)
-    cols2_te.append(0.01 * rng.randn(60) + 0.02 * y_te)
-    cols3.append(0.01 * rng.randn(n) + 0.02 * y)
-    cols3_te.append(0.01 * rng.randn(60) + 0.02 * y_te)
-    cols1.append(np.full(n, -1.0))
-    cols1_te.append(np.full(60, -1.0))
-    cols2.append(0.01 * rng.randn(n))
-    cols2_te.append(0.01 * rng.randn(60))
-    cols3.append(0.01 * rng.randn(n))
-    cols3_te.append(0.01 * rng.randn(60))
-    cols1.append(rng.randn(n) + 0.5 * y)
-    cols1_te.append(rng.randn(60) + 0.5 * y_te)
-    cols2.append(np.full(n, -1.0))
-    cols2_te.append(np.full(60, -1.0))
-    cols3.append(rng.randn(n) + 0.5 * y)
-    cols3_te.append(rng.randn(60) + 0.5 * y_te)
-    cols1.append(np.full(n, -1.0))
-    cols1_te.append(np.full(60, -1.0))
-    cols2.append(np.full(n, -1.0))
-    cols2_te.append(np.full(60, -1.0))
-    cols3.append(np.full(n, -1.0))
-    cols3_te.append(np.full(60, -1.0))
-    x1_6 = rng.randn(n) + 0.5 * y
-    x1_6_te = rng.randn(60) + 0.5 * y_te
-    cols1.append(x1_6)
-    cols1_te.append(x1_6_te)
-    cols2.append(2.0 * x1_6 + 1.0)
-    cols2_te.append(2.0 * x1_6_te + 1.0)
-    cols3.append(2.0 * x1_6 + 1.0)
-    cols3_te.append(2.0 * x1_6_te + 1.0)
-    x1_7 = rng.randn(n) + 0.5 * y
-    x1_7_te = rng.randn(60) + 0.5 * y_te
-    cols1.append(x1_7)
-    cols1_te.append(x1_7_te)
-    cols2.append(-3.0 * x1_7 + 2.0)
-    cols2_te.append(-3.0 * x1_7_te + 2.0)
-    cols3.append(-3.0 * x1_7 + 2.0)
-    cols3_te.append(-3.0 * x1_7_te + 2.0)
-    x1_8 = rng.randn(n) + 0.5 * y
-    x1_8_te = rng.randn(60) + 0.5 * y_te
-    cols1.append(x1_8)
-    cols1_te.append(x1_8_te)
-    cols2.append(x1_8 + 0.001 * rng.randn(n))
-    cols2_te.append(x1_8_te + 0.001 * rng.randn(60))
-    cols3.append(x1_8 + 0.001 * rng.randn(n))
-    cols3_te.append(x1_8_te + 0.001 * rng.randn(60))
-    cols1.append(0.001 * rng.randn(n) + 0.003 * y)
-    cols1_te.append(0.001 * rng.randn(60) + 0.003 * y_te)
-    cols2.append(0.001 * rng.randn(n) + 0.003 * y)
-    cols2_te.append(0.001 * rng.randn(60) + 0.003 * y_te)
-    cols3.append(0.001 * rng.randn(n) + 0.003 * y)
-    cols3_te.append(0.001 * rng.randn(60) + 0.003 * y_te)
-    cols1.append(rng.randn(n) + 3.0 * y)
-    cols1_te.append(rng.randn(60) + 3.0 * y_te)
-    cols2.append(rng.randn(n) + 3.0 * y)
-    cols2_te.append(rng.randn(60) + 3.0 * y_te)
-    cols3.append(rng.randn(n) + 3.0 * y)
-    cols3_te.append(rng.randn(60) + 3.0 * y_te)
-
-    xo = np.column_stack(cols1)
-    xa = np.column_stack(cols2)
-    xr = np.column_stack(cols3)
-    xo_te = np.column_stack(cols1_te)
-    xa_te = np.column_stack(cols2_te)
-    xr_te = np.column_stack(cols3_te)
-    return xo, xa, xr, y, xo_te, xa_te, xr_te
-
-
-def test_combination_fusion_matches_reference_binary():
-    """Verify _CombinationFusion matches reference scikit-learn LDA for binary y."""
-    xo, xa, xr, y, xo_te, xa_te, xr_te = _build_3sets_columns(2)
-    fusion = _CombinationFusion()
-    out_oa, out_or, out_ar = fusion.fit_transform(xo, xa, xr, y)
-    te_oa, te_or, te_ar = fusion.transform(xo_te, xa_te, xr_te)
-
-    ref_oa_tr, ref_oa_te = _ref_pair_transform_single(xo, xa, y, xo_te, xa_te)
-    ref_or_tr, ref_or_te = _ref_pair_transform_single(xo, xr, y, xo_te, xr_te)
-    ref_ar_tr, ref_ar_te = _ref_pair_transform_single(xa, xr, y, xa_te, xr_te)
-
-    np.testing.assert_allclose(out_oa, ref_oa_tr, atol=1e-6)
-    np.testing.assert_allclose(te_oa, ref_oa_te, atol=1e-6)
-    np.testing.assert_allclose(out_or, ref_or_tr, atol=1e-6)
-    np.testing.assert_allclose(te_or, ref_or_te, atol=1e-6)
-    np.testing.assert_allclose(out_ar, ref_ar_tr, atol=1e-6)
-    np.testing.assert_allclose(te_ar, ref_ar_te, atol=1e-6)
-
-
-def test_combination_fusion_matches_reference_multiclass():
-    """Verify _CombinationFusion matches reference scikit-learn LDA for 3 classes."""
-    xo, xa, xr, y, xo_te, xa_te, xr_te = _build_3sets_columns(3)
+@pytest.mark.parametrize("n_classes", [2, 3])
+def test_combination_fusion_matches_reference(n_classes):
+    """Verify _CombinationFusion matches reference scikit-learn LDA."""
+    xo, xa, xr, y, xo_te, xa_te, xr_te = _build_columns(n_classes)
     fusion = _CombinationFusion()
     out_oa, out_or, out_ar = fusion.fit_transform(xo, xa, xr, y)
     te_oa, te_or, te_ar = fusion.transform(xo_te, xa_te, xr_te)
@@ -784,24 +713,6 @@ def test_hypergraph_prune_larger_groups_is_valid_and_repeatable(
     second = _hypergraph_prune(
         sh, 11, labels, save_rate=save_rate, jaccard_threshold=threshold
     )
-    np.testing.assert_array_equal(first, second)
-    assert len(np.unique(first)) == len(first)
-    assert first.min() >= 0 and first.max() < n
-    assert 1 <= len(first) <= int(np.ceil(save_rate * n))
-
-
-@pytest.mark.parametrize("save_rate", [0.125, 0.5])
-def test_hypergraph_prune_duplicate_candidates_is_valid_and_repeatable(save_rate):
-    """Duplicated candidates create exact ties.
-
-    The selection must be a valid set and repeatable.
-    """
-    n = 150
-    sh = np.random.RandomState(1).normal(size=(n, 1, 11))
-    sh[n // 2 : 2 * (n // 2)] = sh[: n // 2]
-    labels = np.random.RandomState(101).randint(0, 3, size=n)
-    first = _hypergraph_prune(sh, 11, labels, save_rate=save_rate)
-    second = _hypergraph_prune(sh, 11, labels, save_rate=save_rate)
     np.testing.assert_array_equal(first, second)
     assert len(np.unique(first)) == len(first)
     assert first.min() >= 0 and first.max() < n

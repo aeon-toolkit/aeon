@@ -41,7 +41,10 @@ class ShapeleterClassifier(BaseClassifier):
     max_shapelets : int, default=20000
         Maximum number of candidate shapelets sampled initially by each RDST backbone.
     per_shapelets : int, default=2500
-        Target number of shapelets preserved per group after hypergraph pruning.
+        Target total number of retained shapelets per series representation. It is
+        converted to a global keep rate ``per_shapelets / n_candidates`` that is
+        applied to every (length, dilation, normalisation) group, rounding up, so the
+        total per representation can be slightly larger than ``per_shapelets``.
     alpha_similarity : float, default=0.0
         The minimum similarity between shapelets for self-similarity pruning in RDST.
     proba_normalization : float, default=0.8
@@ -63,7 +66,7 @@ class ShapeleterClassifier(BaseClassifier):
     max_iter : int, default=200
         Maximum number of iterations for Adam positional optimization per dilation.
         If set to 0, optimization is skipped and fixed `ka` and `ko` values are used.
-    random_state : int, RandomState instance or None, default=None
+    random_state : int or None, default=None
         Seed for random number generation.
 
     Attributes

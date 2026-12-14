@@ -6,11 +6,26 @@ import pytest
 from aeon.classification.shapelet_based._shapeleter import ShapeleterClassifier
 from aeon.datasets import load_unit_test
 
+_N_CASES = 8
+_N_CLASSES = 2
+_N_TIMEPOINTS = 30
+
+
+def _make_classification_data(
+    n_cases=_N_CASES,
+    n_classes=_N_CLASSES,
+    n_timepoints=_N_TIMEPOINTS,
+    seed=42,
+):
+    """Create synthetic univariate series and cyclic class labels."""
+    X = np.random.RandomState(seed).normal(size=(n_cases, 1, n_timepoints))
+    y = np.arange(n_cases) % n_classes
+    return X, y
+
 
 def test_shapeleter_classifier_4views_and_voters():
-    """Test that all 4 representation transformers and 4 ensemble voters are fitted."""
-    X = np.random.RandomState(42).normal(size=(8, 1, 30))
-    y = np.array([0, 1, 0, 1, 0, 1, 0, 1])
+    """Test 4 representation transformers and 4 distinct ensemble voters fit."""
+    X, y = _make_classification_data()
     clf = ShapeleterClassifier(
         max_shapelets=10,
         per_shapelets=5,
@@ -20,23 +35,20 @@ def test_shapeleter_classifier_4views_and_voters():
     clf.fit(X, y)
     preds = clf.predict(X)
 
-    assert len(preds) == len(y)
+    assert len(preds) == _N_CASES
     assert hasattr(clf, "classes_")
     assert hasattr(clf, "transformer_raw_")
     assert hasattr(clf, "transformer_t0_")
     assert hasattr(clf, "transformer_t1_")
     assert hasattr(clf, "transformer_t2_")
-    assert hasattr(clf, "clf_v0_")
-    assert hasattr(clf, "clf_v1_")
-    assert hasattr(clf, "clf_v2_")
-    assert hasattr(clf, "clf_v3_")
+    voters = [clf.clf_v0_, clf.clf_v1_, clf.clf_v2_, clf.clf_v3_]
+    assert len({id(v) for v in voters}) == 4
     assert np.all(np.isin(preds, clf.classes_))
 
 
 def test_shapeleter_classifier_predict_proba_vote_shares():
     """Test that predict_proba returns vote shares that strictly agree with predict."""
-    X = np.random.RandomState(42).normal(size=(8, 1, 30))
-    y = np.array([0, 1, 0, 1, 0, 1, 0, 1])
+    X, y = _make_classification_data()
     clf = ShapeleterClassifier(
         max_shapelets=10,
         per_shapelets=5,
@@ -47,7 +59,7 @@ def test_shapeleter_classifier_predict_proba_vote_shares():
     preds = clf.predict(X)
     probas = clf.predict_proba(X)
 
-    assert probas.shape == (8, 2)
+    assert probas.shape == (_N_CASES, _N_CLASSES)
     assert np.all(probas >= 0.0)
     assert np.all(probas <= 1.0)
     np.testing.assert_allclose(np.sum(probas, axis=1), 1.0, atol=1e-5)
@@ -96,8 +108,7 @@ def test_shapeleter_classifier_unit_test_fits(seed):
 
 
 def _fitted_clf():
-    X = np.random.RandomState(42).normal(size=(8, 1, 30))
-    y = np.array([0, 1] * 4)
+    X, y = _make_classification_data()
     clf = ShapeleterClassifier(
         max_shapelets=10, per_shapelets=5, max_iter=2, random_state=42
     )
@@ -118,16 +129,9 @@ def test_shapeleter_classifier_view_widths():
             clf.transformer_t2_,
         )
     )
-    assert v0.shape == (8, 2 * n_shp)
+    assert v0.shape == (_N_CASES, 2 * n_shp)
     for v in (v1, v2, v3):
-        assert v.shape == (8, 4 * n_shp)
-
-
-def test_shapeleter_classifier_four_voters():
-    """Verify that all four voter classifiers are distinct estimator instances."""
-    clf, _ = _fitted_clf()
-    voters = [clf.clf_v0_, clf.clf_v1_, clf.clf_v2_, clf.clf_v3_]
-    assert len({id(v) for v in voters}) == 4
+        assert v.shape == (_N_CASES, 4 * n_shp)
 
 
 class _StubVoter:
@@ -152,14 +156,14 @@ def test_shapeleter_classifier_tie_goes_to_first_class(votes, monkeypatch):
 
 def test_shapeleter_classifier_multiclass():
     """Verify multiclass classification with probability normalization."""
-    rng = np.random.RandomState(0)
-    X = rng.normal(size=(12, 1, 30))
-    y = np.array([0, 1, 2] * 4)
+    n_cases = 12
+    n_classes = 3
+    X, y = _make_classification_data(n_cases=n_cases, n_classes=n_classes, seed=0)
     clf = ShapeleterClassifier(
         max_shapelets=20, per_shapelets=5, max_iter=2, random_state=42
     )
     clf.fit(X, y)
     proba = clf.predict_proba(X)
-    assert proba.shape == (12, 3)
+    assert proba.shape == (n_cases, n_classes)
     np.testing.assert_allclose(proba.sum(axis=1), 1.0)
-    assert set(clf.predict(X)) <= {0, 1, 2}
+    assert set(clf.predict(X)) <= set(range(n_classes))
