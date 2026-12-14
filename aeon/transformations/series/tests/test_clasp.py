@@ -1,10 +1,11 @@
 """Test ClaSP series transformer."""
 
 import numpy as np
+import pytest
 
 from aeon.datasets import load_gun_point_segmentation
 from aeon.transformations.series import ClaSPTransformer
-from aeon.transformations.series._clasp import clasp
+from aeon.transformations.series._clasp import _compute_distances_iterative, clasp
 
 
 def test_clasp():
@@ -54,3 +55,15 @@ def test_clasp_repeats_available_neighbours_when_k_exceeds_candidates():
     expected = np.repeat(expected_column[:, np.newaxis], n_subsequences, axis=1)
 
     np.testing.assert_array_equal(knn_mask, expected)
+
+
+@pytest.mark.multithreading
+@pytest.mark.parametrize("n_jobs", [2, 7, 23])
+def test_compute_distances_iterative_n_jobs(n_jobs):
+    """The kNN result does not depend on how the subsequences are split into jobs."""
+    series = np.random.default_rng(0).random(20)
+
+    expected = _compute_distances_iterative(series, 5, 3, n_jobs=1)
+    knns = _compute_distances_iterative(series, 5, 3, n_jobs=n_jobs)
+
+    np.testing.assert_array_equal(knns, expected)
