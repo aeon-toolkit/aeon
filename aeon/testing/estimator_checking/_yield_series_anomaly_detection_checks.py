@@ -4,6 +4,7 @@ from functools import partial
 
 import numpy as np
 
+from aeon.anomaly_detection.series.base import BaseSeriesAnomalyDetector
 from aeon.base._base import _clone_estimator
 from aeon.base._base_series import VALID_SERIES_INNER_TYPES
 from aeon.testing.testing_data import FULL_TEST_DATA_DICT
@@ -21,19 +22,13 @@ def _yield_series_anomaly_detection_checks(
 
     # test class instances
     for i, estimator in enumerate(estimator_instances):
-        methods = ["predict"]
-        if "_fit_predict" in estimator_class.__dict__:
-            methods.append("fit_predict")
-
         # test all data types
         for datatype in datatypes[i]:
-            for method in methods:
-                yield partial(
-                    check_series_anomaly_detector_output,
-                    estimator=estimator,
-                    datatype=datatype,
-                    method=method,
-                )
+            yield partial(
+                check_series_anomaly_detector_output,
+                estimator=estimator,
+                datatype=datatype,
+            )
 
 
 def check_series_anomaly_detector_overrides_and_tags(estimator_class):
@@ -46,22 +41,26 @@ def check_series_anomaly_detector_overrides_and_tags(estimator_class):
         assert all([t in VALID_SERIES_INNER_TYPES for t in X_inner_type])
 
 
-def check_series_anomaly_detector_output(estimator, datatype, method):
+def check_series_anomaly_detector_output(estimator, datatype):
     """Test series anomaly detector predict and fit_predict output on valid data."""
     estimator = _clone_estimator(estimator)
     X_train, y_train = FULL_TEST_DATA_DICT[datatype]["train"]
+    X_test = FULL_TEST_DATA_DICT[datatype]["test"][0]
 
-    if method == "fit_predict":
-        X = X_train
-        y_pred = estimator.fit_predict(X, y_train)
-    else:
-        estimator.fit(X_train, y_train)
-        X = FULL_TEST_DATA_DICT[datatype]["test"][0]
-        y_pred = estimator.predict(X)
+    estimator.fit(X_train, y_train)
+    y_pred = estimator.predict(X_test)
+    _assert_series_output(estimator, y_pred, X_test.shape[1])
 
+    if type(estimator)._fit_predict is not BaseSeriesAnomalyDetector._fit_predict:
+        estimator_fp = _clone_estimator(estimator)
+        y_pred_fp = estimator_fp.fit_predict(X_train, y_train)
+        assert estimator_fp.is_fitted
+        _assert_series_output(estimator_fp, y_pred_fp, X_train.shape[1])
+
+
+def _assert_series_output(estimator, y_pred, n_timepoints):
     assert isinstance(y_pred, np.ndarray)
-    # series need n_timepoints predictions
-    assert len(y_pred) == X.shape[1]
+    assert len(y_pred) == n_timepoints
 
     out_type = estimator.get_tag("anomaly_output_type")
     if out_type == "anomaly_scores":

@@ -23,13 +23,11 @@ def _yield_collection_anomaly_detection_checks(
     for i, estimator in enumerate(estimator_instances):
         # test all data types
         for datatype in datatypes[i]:
-            for method in ["predict", "fit_predict"]:
-                yield partial(
-                    check_collection_anomaly_detector_output,
-                    estimator=estimator,
-                    datatype=datatype,
-                    method=method,
-                )
+            yield partial(
+                check_collection_anomaly_detector_output,
+                estimator=estimator,
+                datatype=datatype,
+            )
 
 
 def check_collection_detector_overrides_and_tags(estimator_class):
@@ -50,22 +48,26 @@ def check_collection_detector_overrides_and_tags(estimator_class):
             assert any([t in valid_unequal_types for t in X_inner_type])
 
 
-def check_collection_anomaly_detector_output(estimator, datatype, method):
+def check_collection_anomaly_detector_output(estimator, datatype):
     """Test collection anomaly detector predict and fit_predict output on valid data."""
     estimator = _clone_estimator(estimator)
     X_train, y_train = FULL_TEST_DATA_DICT[datatype]["train"]
+    X_test = FULL_TEST_DATA_DICT[datatype]["test"][0]
 
-    if method == "fit_predict":
-        X = X_train
-        y_pred = estimator.fit_predict(X, y_train)
-    else:
-        estimator.fit(X_train, y_train)
-        X = FULL_TEST_DATA_DICT[datatype]["test"][0]
-        y_pred = estimator.predict(X)
+    estimator.fit(X_train, y_train)
+    y_pred = estimator.predict(X_test)
+    _assert_collection_output(estimator, y_pred, get_n_cases(X_test))
 
+    # Preserve coverage of the base fit_predict implementation.
+    estimator_fp = _clone_estimator(estimator)
+    y_pred_fp = estimator_fp.fit_predict(X_train, y_train)
+    assert estimator_fp.is_fitted
+    _assert_collection_output(estimator_fp, y_pred_fp, get_n_cases(X_train))
+
+
+def _assert_collection_output(estimator, y_pred, n_cases):
     assert isinstance(y_pred, np.ndarray)
-    # collections need n_cases predictions
-    assert len(y_pred) == get_n_cases(X)
+    assert len(y_pred) == n_cases
 
     out_type = estimator.get_tag("anomaly_output_type")
     if out_type == "anomaly_scores":
