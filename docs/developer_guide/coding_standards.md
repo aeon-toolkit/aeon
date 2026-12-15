@@ -9,7 +9,7 @@ being:
 
 - The [PEP8](https://www.python.org/dev/peps/pep-0008/) coding guidelines. A good
 example can be found [here](https://gist.github.com/nateGeorge/5455d2c57fb33c1ae04706f2dc4fee01)
-- Code formatting and linting according to [black](https://black.readthedocs.io/) and [ruff](https://docs.astral.sh/ruff/)
+- Code formatting and linting with [ruff](https://docs.astral.sh/ruff/)
 - Documentation formatting using the [numpydoc](https://numpydoc.readthedocs.io/en/latest/format.html)
 style
 
@@ -18,19 +18,17 @@ style
 Our coding standards are enforced through our CI/CD workflows via [pre-commit](https://pre-commit.com/).
 We adhere to the code formatting standards using the following `pre-commit` hooks:
 
-- [black](https://black.readthedocs.io/en/stable/) with default settings
-- [ruff](https://docs.astral.sh/ruff/) for linting with the pycodestyle (`E`, `W`),
-Pyflakes (`F`), flake8-bugbear (`B`), flake8-print (`T20`) and
-[pydocstyle](https://docs.astral.sh/ruff/rules/#pydocstyle-d) (`D`) rules, the latter
-enforcing the [numpydoc](https://numpydoc.readthedocs.io/en/latest/format.html#docstring-standard)
-documentation style
-- [isort](https://isort.readthedocs.io/en/latest/) to sort file imports
-- [nbQA](https://github.com/nbQA-dev/nbQA) to format Jupyter notebooks with black and
-isort
-- [pyupgrade](https://github.com/asottile/pyupgrade) to upgrade Python syntax to modern
-standards
-- [codespell](https://github.com/codespell-project/codespell) to catch common
-misspellings
+- [ruff](https://docs.astral.sh/ruff/formatter/)'s formatter with default settings,
+which follows the [black](https://black.readthedocs.io/en/stable/) code style, for
+Python files, Jupyter notebooks and Python code blocks in Markdown files
+- [ruff](https://docs.astral.sh/ruff/) for linting Python files and Jupyter notebooks,
+using the pycodestyle, Pyflakes, flake8-bugbear and flake8-print rules. It also sorts
+imports (isort rules), upgrades syntax to the minimum supported Python version
+(pyupgrade rules) and enforces the [numpydoc](https://numpydoc.readthedocs.io/en/latest/format.html#docstring-standard)
+documentation style using its [pydocstyle](https://docs.astral.sh/ruff/rules/#pydocstyle-d)
+rules
+- [codespell](https://github.com/codespell-project/codespell) to check for common
+spelling mistakes
 - Some standard [pre-commit hooks](https://pre-commit.com/hooks.html) for general code
 quality
 
@@ -70,6 +68,18 @@ pre-commit install
 
 Once installed, pre-commit will automatically run all `aeon` code quality checks on
 the files you changed whenever you make a new commit.
+
+To run the checks without committing, i.e. on a branch created before installing the
+hooks, use:
+
+```{code-block} powershell
+pre-commit run --all-files
+```
+
+On pull requests, our CI runs the same `pre-commit` checks on the files changed in
+the PR. Adding the `full pre-commit` label runs them on all files instead. The CI
+does not push fixes to your branch. If the check fails, run `pre-commit` locally and
+push the changes it makes.
 
 If you want to exclude some line of code from being checked, you can add a `# noqa`
 (no quality assurance) comment at the end of that line. This should only be used
