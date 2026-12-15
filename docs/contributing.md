@@ -72,12 +72,6 @@ be patient, as Core Developers are volunteers and may be busy with other tasks o
 outside the package. It could take a while to get a review during
 slow periods, so please do not rush to @ developers or repeatedly ask for a review.
 Consider opening the PR as a draft until it is ready for review and passing tests.
-
-    Non-draft PRs also get an automated review from [CodeRabbit](https://www.coderabbit.ai/),
-    an AI code review tool. Its comments are suggestions you can use to improve your PR.
-    You do not have to address them, but please resolve each conversation once you have
-    read it. Addressing them does not mean your PR has been reviewed or is ready to
-    merge. PRs are only merged after a review from a Core Developer.
 7. Respond to reviews if applicable. If you disagree with a change, discuss with the reviewer
 Push code as required. Please avoid force-pushing code unless necessary, as this can make
 reviewing more difficult and interacts poorly with some CI elements.
