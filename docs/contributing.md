@@ -84,19 +84,19 @@ or ask in [Discord](https://discord.gg/D6rzqHGKRJ).
     disclosure section. **Do not just delete the PR template text.**
     - Start the title with an appropriate [title tag](contributing/issues.md).
     - You can have up to three open PRs at a time, not counting drafts.
-6. PRs from contributors without write access are first reviewed by
-[CodeRabbit](https://www.coderabbit.ai/), an AI code review tool we are trialling.
-Maintainers usually review a PR once its comments have been addressed, either by
-fixing the problem or by replying to explain why it does not apply. The tool can be
-wrong, so you do not have to accept every suggestion, but replies must be written by
-you. A Core Developer will then review your PR and may provide feedback, which you can
-then address. If you are unsure about any feedback, please ask for clarification. Please
+6. A Core Developer will review your PR and may provide feedback, which you can then
+address. If you are unsure about any feedback, please ask for clarification. Please
 be patient, as Core Developers are volunteers and may be busy with other tasks or life
 outside the package. It could take a while to get a review during
 slow periods, so please do not rush to @ developers or repeatedly ask for a review.
 Consider opening the PR as a draft until it is ready for review and passing tests.
 Draft PRs are not reviewed. Drafts with no activity from their author for 7 days get
 a warning comment and are closed 7 days later.
+Non-draft PRs also get an automated review from [CodeRabbit](https://www.coderabbit.ai/),
+an AI code review tool. Its comments are suggestions you can use to improve your PR,
+but you do not have to respond to them, and addressing them does not mean your PR has
+been reviewed or is ready to merge. PRs are only merged after a review from a Core
+Developer.
 7. Respond to reviews if applicable. If you disagree with a change, discuss with the reviewer.
 Push code as required. Please avoid force-pushing code unless necessary, as this can make
 reviewing more difficult and interacts poorly with some CI elements.
