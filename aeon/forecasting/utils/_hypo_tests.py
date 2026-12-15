@@ -52,7 +52,7 @@ def kpss_test(y, regression="c", lags=None):  # Test if time series is stationar
     >>> from aeon.datasets import load_airline
     >>> y = load_airline()
     >>> kpss_test(y)
-    (np.float64(1.1966313813502716), np.False_)
+    (np.float64(1.1974416962722527), np.False_)
     """
     y = np.asarray(y)
     n = len(y)
@@ -76,7 +76,9 @@ def kpss_test(y, regression="c", lags=None):  # Test if time series is stationar
         # lags = int(12 * (n / 100)**(1/4)) # Default statsmodels lag length
         lags = int(np.sqrt(n))  # Default lag length
 
-    gamma_0 = np.sum(residuals**2) / (n - X.shape[1])  # Lag-0 autocovariance
+    # Lag-0 autocovariance. Divide by n like the lagged terms below, as in
+    # Kwiatkowski et al. (1992) and statsmodels.
+    gamma_0 = np.sum(residuals**2) / n
     gamma = [np.sum(residuals[k:] * residuals[:-k]) / n for k in range(1, lags + 1)]
 
     # Bartlett weights

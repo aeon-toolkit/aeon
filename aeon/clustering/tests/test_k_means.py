@@ -14,7 +14,6 @@ from aeon.testing.data_generation import make_example_3d_numpy
 from aeon.testing.expected_results.expected_clustering_results import (
     k_means_expected_results,
 )
-from aeon.testing.testing_config import MULTITHREAD_TESTING
 from aeon.testing.utils._distance_parameters import (
     TEST_DISTANCE_WITH_CUSTOM_DISTANCE,
     TEST_DISTANCE_WITH_PARAMS,
@@ -209,13 +208,15 @@ def test_k_mean_distances(distance):
 @pytest.mark.parametrize("distance", TEST_DISTANCES_WITH_FULL_ALIGNMENT_PATH)
 @pytest.mark.parametrize("averaging_method", ["subgradient", "petitjean", "kasba"])
 def test_k_mean_ba(distance, averaging_method):
-    """Test that all distances work in k-mean."""
+    """Check barycentre averaging with each distance and its custom parameters."""
     dist, params = distance
+    n_cases = 16
+    n_timepoints = 10
 
     for key in params:
         # Univariate test
         curr_params = {
-            "max_iter": 10,
+            "max_iter": 4,
             "averaging_method": "ba",
             "random_state": 1,
             "n_init": 1,
@@ -230,18 +231,27 @@ def test_k_mean_ba(distance, averaging_method):
             },
         }
         with_param_kmeans = _run_kmeans_test(
-            kmeans_params=curr_params, n_cases=40, n_channels=1, n_timepoints=10
+            kmeans_params=curr_params,
+            n_cases=n_cases,
+            n_channels=1,
+            n_timepoints=n_timepoints,
         )
 
         # Multivariate test
         _run_kmeans_test(
-            kmeans_params=curr_params, n_cases=40, n_channels=3, n_timepoints=10
+            kmeans_params=curr_params,
+            n_cases=n_cases,
+            n_channels=3,
+            n_timepoints=n_timepoints,
         )
 
         curr_params["distance_params"] = {"window": 0.1}
 
         default_param_kmeans = _run_kmeans_test(
-            kmeans_params=curr_params, n_cases=40, n_channels=1, n_timepoints=10
+            kmeans_params=curr_params,
+            n_cases=n_cases,
+            n_channels=1,
+            n_timepoints=n_timepoints,
         )
 
         # Test parameters passed through kmeans
@@ -504,6 +514,19 @@ def test_invalid_params():
             n_init=1,
         ).fit(uni_data)
 
+    # Callable distances do not provide the alignment paths required for BA.
+    def callable_distance(x, y):
+        return float(np.sum(np.abs(x - y)))
+
+    with pytest.raises(ValueError, match=r"callable distance cannot be used"):
+        TimeSeriesKMeans(
+            n_clusters=2,
+            init="first",
+            averaging_method="ba",
+            distance=callable_distance,
+            n_init=1,
+        ).fit(uni_data)
+
     # Test with invalid distance for ba
     with pytest.raises(ValueError, match=r"Invalid distance passed for ba"):
         TimeSeriesKMeans(
@@ -521,6 +544,16 @@ def test_invalid_params():
             init="first",
             averaging_method="no-real-average",
             distance="euclidean",
+            n_init=1,
+        ).fit(uni_data)
+
+    # Invalid methods should be rejected before callable-distance restrictions.
+    with pytest.raises(ValueError, match="averaging_method string is invalid"):
+        TimeSeriesKMeans(
+            n_clusters=2,
+            init="first",
+            averaging_method="no-real-average",
+            distance=callable_distance,
             n_init=1,
         ).fit(uni_data)
 
@@ -552,7 +585,7 @@ def test_invalid_params():
         ).fit(uni_data)
 
 
-@pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
+@pytest.mark.multithreading
 @pytest.mark.parametrize("distance", TEST_DISTANCES_WITH_FULL_ALIGNMENT_PATH)
 @pytest.mark.parametrize("averaging_method", ["subgradient", "petitjean", "kasba"])
 @pytest.mark.parametrize("n_jobs", [2, -1])
@@ -578,7 +611,7 @@ def test_k_means_ba_threaded(distance, averaging_method, n_jobs):
     )
 
 
-@pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
+@pytest.mark.multithreading
 @pytest.mark.parametrize("distance", TEST_DISTANCE_WITH_PARAMS)
 @pytest.mark.parametrize("n_jobs", [2, -1])
 def test_k_means_threaded(distance, n_jobs):

@@ -159,6 +159,25 @@ def test_arima_predict_does_not_refit():
     assert model.fit_calls_ == fit_calls
 
 
+@pytest.mark.parametrize("d", [1, 2])
+def test_arima_predict_undifferences_from_new_series(d):
+    """Predict on a new series should integrate from that series, not from fit."""
+    model = ARIMA(p=1, d=d, q=0)
+    model.fit(y)
+    phi = model.phi_[0]
+    y_new = 2.0 * y[::-1] + 500.0
+    pred = model.predict(y_new)
+
+    # One step forecast of the differenced series, then integrate it back
+    w = np.diff(y_new, n=d)
+    w_next = phi * w[-1]
+    if d == 1:
+        expected = y_new[-1] + w_next
+    else:
+        expected = 2.0 * y_new[-1] - y_new[-2] + w_next
+    assert np.isclose(pred, expected)
+
+
 def test_arima_iterative_forecast_rejects_non_positive_horizon():
     """iterative_forecast should reject horizons below one."""
     model = ARIMA(p=1, d=0, q=0)

@@ -2,15 +2,18 @@
 
 import numpy as np
 import pytest
+from sklearn.neighbors import KDTree, NearestNeighbors
 
 from aeon.testing.mock_estimators import MockClassifier, MockClassifierPredictProba
 from aeon.testing.testing_data import FULL_TEST_DATA_DICT
 from aeon.testing.utils.estimator_checks import (
+    _assert_predict_is_max_probability,
     _assert_predict_labels,
     _assert_predict_probabilities,
     _changed_state,
     _get_tag,
     _holds_deep_learning_state,
+    _holds_sklearn_neighbors_state,
     _run_estimator_method,
     _snapshot_state,
 )
@@ -141,6 +144,25 @@ def test_assert_predict_probabilities_requires_n_classes():
         )
 
 
+def test_assert_predict_is_max_probability():
+    """Test predictions must have the highest probability, allowing ties."""
+    y_proba = np.array([[0.8, 0.2], [0.5, 0.5], [0.1, 0.9]])
+
+    # column indices, any tied class is accepted
+    _assert_predict_is_max_probability(np.array([0, 0, 1]), y_proba)
+    _assert_predict_is_max_probability(np.array([0, 1, 1]), y_proba)
+    with pytest.raises(AssertionError, match=r"cases \[2\]"):
+        _assert_predict_is_max_probability(np.array([0, 1, 0]), y_proba)
+    with pytest.raises(AssertionError, match="has no column"):
+        _assert_predict_is_max_probability(np.array([0, 1, 2]), y_proba)
+
+    # labels mapped to columns
+    labels = np.array(["a", "b"])
+    _assert_predict_is_max_probability(np.array(["a", "b", "b"]), y_proba, labels)
+    with pytest.raises(AssertionError, match=r"cases \[0\]"):
+        _assert_predict_is_max_probability(np.array(["b", "a", "b"]), y_proba, labels)
+
+
 def test_holds_deep_learning_state_finds_nested_objects():
     """Test that framework objects held inside a container are found."""
     obj = _FrameworkObject()
@@ -162,6 +184,25 @@ def test_holds_deep_learning_state_ignores_ordinary_values():
     assert not _holds_deep_learning_state(np.zeros(3))
     assert not _holds_deep_learning_state({"values": [1, 2]})
     assert not _holds_deep_learning_state(MockClassifier())
+
+
+def test_holds_sklearn_neighbors_state_finds_nested_trees():
+    """Test that fitted neighbour trees held inside a container are found."""
+    bagger = NearestNeighbors(n_neighbors=1, algorithm="kd_tree").fit(np.zeros((3, 2)))
+
+    assert _holds_sklearn_neighbors_state(KDTree(np.zeros((3, 2))))
+    assert _holds_sklearn_neighbors_state(bagger)
+    # i.e. ROCKAD's list_baggers_
+    assert _holds_sklearn_neighbors_state([bagger])
+
+
+def test_holds_sklearn_neighbors_state_ignores_ordinary_values():
+    """Test that values without a neighbour tree are not treated as opaque."""
+    assert not _holds_sklearn_neighbors_state("foo")
+    assert not _holds_sklearn_neighbors_state(42)
+    assert not _holds_sklearn_neighbors_state(np.zeros(3))
+    assert not _holds_sklearn_neighbors_state({"values": [1, 2]})
+    assert not _holds_sklearn_neighbors_state(MockClassifier())
 
 
 def test_snapshot_state_detects_nested_mutation():
@@ -236,6 +277,29 @@ def test_snapshot_state_deep_learning_state_ignored_for_other_estimators():
     before = _snapshot_state(estimator)
 
     assert before["model_"][0] == "hash"
+
+
+def test_snapshot_state_uses_identity_for_neighbors_state():
+    """Test that neighbour trees use identity, for any estimator, not just one tag."""
+    bagger = NearestNeighbors(n_neighbors=1, algorithm="kd_tree").fit(np.zeros((3, 2)))
+    estimator = MockClassifier()
+    estimator.list_baggers_ = [bagger]
+    estimator.state = {"values": [1, 2]}
+
+    before = _snapshot_state(estimator)
+
+    assert before["list_baggers_"] == ("identity", estimator.list_baggers_)
+    assert before["state"][0] == "hash"
+
+    # querying records counters on the fitted tree, which is not a state change
+    bagger.kneighbors(np.zeros((1, 2)))
+
+    assert _changed_state(before, estimator) == set()
+
+    # every attribute which is not a neighbour tree is still checked
+    estimator.state["values"].append(3)
+
+    assert _changed_state(before, estimator) == {"state"}
 
 
 def test_changed_state_detects_added_and_removed_attributes():
