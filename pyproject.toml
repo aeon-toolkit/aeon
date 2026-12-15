@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aeon"
-version = "1.6.0"
+version = "1.7.0"
 description = "A toolkit for time series machine learning"
 authors = [
     {name = "aeon developers", email = "contact@aeon-toolkit.org"},
@@ -41,17 +41,18 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
 ]
-requires-python = ">=3.11,<3.15"
+requires-python = ">=3.11,<3.16"
 dependencies = [
     "Deprecated>=1.2.13",
     "joblib>=1.3.0",
-    "numba>=0.55,<0.64.0",
-    "numpy>=2.0.0,<2.5.0",
+    "numba>=0.55,<0.69.0",
+    "numpy>=2.0.0,<2.6.0",
     "packaging>=20.0",
-    "pandas>=2.0.0,<3.1.0",
+    "pandas>=2.0.0,<3.2.0",
     "scikit-learn>=1.6.0,<1.10.0",
-    "scipy>=1.9.0,<1.18.0",
+    "scipy>=1.9.0,<1.19.0",
     "threadpoolctl>=3.2.0",
     "typing-extensions>=4.6.0",
 ]
@@ -61,24 +62,23 @@ dependencies = [
 all_extras = [
     "huggingface-hub>=0.20.0",
     "matplotlib>=3.3.2",
-    "pycatch22>=0.4.5",
     "pyod>=1.1.3",
     "pydot>=2.0.0",
-    "roughpy>=0.2.0; platform_system != 'Linux' or platform_machine == 'x86_64'",
+    "roughpy>=0.2.0; python_version < '3.15' and (platform_system != 'Linux' or platform_machine == 'x86_64')",
     "ruptures>=1.1.9",
     "seaborn>=0.11.0",
     "sparse",
     "statsmodels>=0.12.1",
     "stumpy>=1.5.1",
     "tensorflow>=2.14; python_version < '3.14'",
-    "keras>=3.6.0; python_version < '3.14'",
-    "torch>=1.13.1",
+    "keras>=3.6.0,<3.16.0; python_version < '3.14'",
+    "torch>=1.13.1; python_version < '3.15'",
     "tsfresh>=0.20.0",
-    "tslearn>=0.5.2,<0.10.0",
+    "tslearn>=0.5.2,<0.11.0",
 ]
 dl = [
     "tensorflow>=2.14; python_version < '3.14'",
-    "keras>=3.6.0; python_version < '3.14'",
+    "keras>=3.6.0,<3.16.0; python_version < '3.14'",
 ]
 unstable_extras = [
     # requires gcc and fftw to be installed for Windows and some other OS (see http://www.fftw.org/index.html)
@@ -98,21 +98,22 @@ dev = [
     "pytest-rerunfailures",
     "pytest-timeout",
     "pytest-xdist[psutil]",
+    "pyyaml",
 ]
 # example notebook dependencies
 binder = [
     "notebook",
     "jupyterlab",
-    "keras>=3.6.0; python_version < '3.14'",
+    "keras>=3.6.0,<3.16.0; python_version < '3.14'",
     "matplotlib>=3.3.2",
     "pydot>=2.0.0",
     "pyod>=1.1.3",
-    "roughpy>=0.2.0; platform_system != 'Linux' or platform_machine == 'x86_64'",
+    "roughpy>=0.2.0; python_version < '3.15' and (platform_system != 'Linux' or platform_machine == 'x86_64')",
     "seaborn>=0.11.0",
     "statsmodels>=0.12.1",
     "stumpy>=1.5.1",
     "tensorflow>=2.14; python_version < '3.14'",
-    "torch>=1.13.1",
+    "torch>=1.13.1; python_version < '3.15'",
     "tsfresh>=0.20.0",
 ]
 # docs dependencies
@@ -170,7 +171,7 @@ ignore = [
 ]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "B", "T20", "D"]
+select = ["E", "F", "W", "B", "T20", "D", "I", "UP"]
 ignore = ["E203", "E741", "B904", "B905", "B028"]
 
 [tool.ruff.lint.per-file-ignores]
@@ -199,6 +200,9 @@ addopts = [
     "--rerun-except=^(?!PermissionError:).*Error:",
     "--rerun-except=Exception:",
     "--rerun-except=Skipping test",
+]
+markers = [
+    "multithreading: tests using n_jobs, skipped unless --enablethreading true",
 ]
 filterwarnings = [
     "ignore::UserWarning",

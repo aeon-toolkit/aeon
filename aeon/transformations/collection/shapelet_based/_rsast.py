@@ -54,17 +54,22 @@ class RSAST(BaseCollectionTransformer):
 
     Parameters
     ----------
-    n_random_points: int default = 10
+    n_random_points : int, default = 10
         the number of initial random points to extract
-    len_method:  string default="both" the type of statistical tool used to get
-    the length of shapelets. "both"=ACF&PACF, "ACF"=ACF, "PACF"=PACF,
-    "None"=Extract randomly any length from the TS
+    len_method : str, default="both"
+        the type of statistical tool used to get the length of shapelets.
 
-    nb_inst_per_class : int default = 10
+        - "both": lengths taken from both the ACF and the PACF.
+        - "ACF": lengths taken from the ACF.
+        - "PACF": lengths taken from the PACF.
+        - "all": every length from 3 up to the series length.
+        - "None": Extract randomly any length from the TS
+
+    nb_inst_per_class : int, default = 10
         the number of reference time series to select per class
-    seed : int, default = None
+    random_state : int, default = None
         the seed of the random generator
-    n_jobs : int, default -1
+    n_jobs : int, default = 1
         Number of threads to use for the transform.
 
     References
@@ -102,26 +107,16 @@ class RSAST(BaseCollectionTransformer):
         len_method: str = "both",
         nb_inst_per_class: int = 10,
         random_state: int | None = None,
-        n_jobs: int = 1,  # Parllel Processing
+        n_jobs: int = 1,  # Parallel Processing
     ):
         self.n_random_points = n_random_points
         self.len_method = len_method
         self.nb_inst_per_class = nb_inst_per_class
         self.n_jobs = n_jobs
         self.random_state = random_state
-        self._kernels = None  # z-normalized subsequences
-        self._cand_length_list = {}
-        self._kernel_orig = []
-        self._start_points = []
-        self._classes = []
-        self._source_series = []  # To store the index of the original time series
-        self._kernels_generators = {}  # Reference time series
         super().__init__()
 
     def _fit(self, X: np.ndarray, y: np.ndarray | list) -> "RSAST":
-        from scipy.stats import ConstantInputWarning, DegenerateDataWarning, f_oneway
-        from statsmodels.tsa.stattools import acf, pacf
-
         """Select reference time series and generate subsequences from them.
 
         Parameters
@@ -137,6 +132,19 @@ class RSAST(BaseCollectionTransformer):
             This transformer
 
         """
+        from scipy.stats import ConstantInputWarning, DegenerateDataWarning, f_oneway
+        from statsmodels.tsa.stattools import acf, pacf
+
+        self._kernels = None  # z-normalized subsequences
+        self._cand_length_list = {}
+        self._kernel_orig = []
+        self._kernels_generators = {}  # Reference time series
+
+        # Initialize lists to store start positions, classes, and source series
+        self._start_points = []
+        self._classes = []
+        self._source_series = []  # To store the index of the original time series
+
         self._n_jobs = check_n_jobs(self.n_jobs)
 
         # 0- initialize variables and convert values in "y" to string
@@ -148,28 +156,20 @@ class RSAST(BaseCollectionTransformer):
             else self.random_state
         )
 
-        classes = np.unique(y)
-        self._num_classes = classes.shape[0]
-
         y = np.asarray([str(x_s) for x_s in y])
 
         n = []
         classes = np.unique(y)
-        self.num_classes = classes.shape[0]
+        self._num_classes = classes.shape[0]
         m_kernel = 0
-
-        # Initialize lists to store start positions, classes, and source series
-        self._start_points = []
-        self._classes = []
-        self._source_series = []
 
         # 1--calculate ANOVA per each time t throughout the length of the TS
         for i in range(X_.shape[1]):
             statistic_per_class = {}
             for c in classes:
-                assert (
-                    len(X_[np.where(y == c)[0]][:, i]) > 0
-                ), "Time t without values in TS"
+                assert len(X_[np.where(y == c)[0]][:, i]) > 0, (
+                    "Time t without values in TS"
+                )
                 statistic_per_class[c] = X_[np.where(y == c)[0]][:, i]
 
             statistic_per_class = pd.Series(statistic_per_class)

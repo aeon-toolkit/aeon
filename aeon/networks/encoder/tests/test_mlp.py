@@ -5,6 +5,8 @@ import pytest
 from aeon.networks import MLPNetwork
 from aeon.utils.validation._dependencies import _check_soft_dependencies
 
+_INPUT_SHAPE = (50, 5)
+
 
 @pytest.mark.skipif(
     not _check_soft_dependencies(["tensorflow"], severity="none"),
@@ -24,7 +26,7 @@ def test_mlp_initialization(n_layers, n_units, activation):
     from tensorflow.keras.models import Model
 
     mlp = MLPNetwork(n_layers=n_layers, n_units=n_units, activation=activation)
-    input_layer, output_layer = mlp.build_network((1000, 5))
+    input_layer, output_layer = mlp.build_network(_INPUT_SHAPE)
 
     # Wrap in a Model to access internal layers
     model = Model(inputs=input_layer, outputs=output_layer)
@@ -39,9 +41,9 @@ def test_mlp_initialization(n_layers, n_units, activation):
         dropout_layer = layers[2 + 2 * i]  # Dropout before Dense
         dense_layer = layers[3 + 2 * i]  # Dense comes after Dropout
 
-        assert isinstance(
-            dropout_layer, Dropout
-        ), f"Expected Dropout at index {2 + 2 * i}"
+        assert isinstance(dropout_layer, Dropout), (
+            f"Expected Dropout at index {2 + 2 * i}"
+        )
         assert isinstance(dense_layer, Dense), f"Expected Dense at index {3 + 2 * i}"
 
         # Assert activation function
@@ -55,9 +57,9 @@ def test_mlp_initialization(n_layers, n_units, activation):
 
         # Assert number of units
         expected_units = n_units[i] if isinstance(n_units, list) else n_units
-        assert (
-            dense_layer.units == expected_units
-        ), f"Expected {expected_units} units, got {dense_layer.units}"
+        assert dense_layer.units == expected_units, (
+            f"Expected {expected_units} units, got {dense_layer.units}"
+        )
 
     # Check last layer is Dropout
     assert isinstance(layers[-1], Dropout), "Expected final layer to be Dropout"
@@ -86,7 +88,7 @@ def test_mlp_dropout_rate(dropout_rate, n_layers):
     from tensorflow.keras.models import Model
 
     mlp = MLPNetwork(n_layers=n_layers, dropout_rate=dropout_rate)
-    input_layer, output_layer = mlp.build_network((1000, 5))
+    input_layer, output_layer = mlp.build_network(_INPUT_SHAPE)
 
     # Wrap in a Model to access internal layers
     model = Model(inputs=input_layer, outputs=output_layer)
@@ -101,18 +103,18 @@ def test_mlp_dropout_rate(dropout_rate, n_layers):
         dropout_layer = layers[2 + 2 * i]
         dense_layer = layers[3 + 2 * i]
 
-        assert isinstance(
-            dropout_layer, Dropout
-        ), f"Expected Dropout at index {2 + 2 * i}"
+        assert isinstance(dropout_layer, Dropout), (
+            f"Expected Dropout at index {2 + 2 * i}"
+        )
         assert isinstance(dense_layer, Dense), f"Expected Dense at index {3 + 2 * i}"
 
         # Assert dropout rates match expected values
         expected_dropout = (
             dropout_rate[i] if isinstance(dropout_rate, list) else dropout_rate
         )
-        assert (
-            dropout_layer.rate == expected_dropout
-        ), f"Expected {expected_dropout},got {dropout_layer.rate}"
+        assert dropout_layer.rate == expected_dropout, (
+            f"Expected {expected_dropout},got {dropout_layer.rate}"
+        )
     assert isinstance(layers[-1], Dropout), "Expected final layer to be Dropout"
 
 
@@ -130,7 +132,7 @@ def test_mlp_dropout_last(dropout_last):
     from tensorflow.keras.models import Model
 
     mlp = MLPNetwork(dropout_last=dropout_last)
-    input_layer, output_layer = mlp.build_network((1000, 5))
+    input_layer, output_layer = mlp.build_network(_INPUT_SHAPE)
 
     # Wrap in a Model to access internal layers
     model = Model(inputs=input_layer, outputs=output_layer)
@@ -140,9 +142,9 @@ def test_mlp_dropout_last(dropout_last):
     assert isinstance(layers[1], Flatten), "Expected second layer to be Flatten"
     assert isinstance(layers[-1], Dropout), "Expected final layer to be Dropout"
 
-    assert (
-        layers[-1].rate == dropout_last
-    ), f"Expected {dropout_last}, got {layers[-1].rate}"
+    assert layers[-1].rate == dropout_last, (
+        f"Expected {dropout_last}, got {layers[-1].rate}"
+    )
 
 
 @pytest.mark.skipif(
@@ -156,7 +158,7 @@ def test_mlp_use_bias(use_bias):
     from tensorflow.keras.models import Model
 
     mlp = MLPNetwork(use_bias=use_bias)
-    input_layer, output_layer = mlp.build_network((1000, 5))
+    input_layer, output_layer = mlp.build_network(_INPUT_SHAPE)
 
     # Wrap in a Model to access internal layers
     model = Model(inputs=input_layer, outputs=output_layer)
@@ -174,6 +176,6 @@ def test_mlp_use_bias(use_bias):
     assert last_dense_layer is not None, "No Dense layer found before final Dropout"
     assert isinstance(last_dense_layer, Dense), "Expected last layer to be Dense"
 
-    assert (
-        last_dense_layer.use_bias == use_bias
-    ), f"Expected use_bias {use_bias}, got {last_dense_layer.use_bias}"
+    assert last_dense_layer.use_bias == use_bias, (
+        f"Expected use_bias {use_bias}, got {last_dense_layer.use_bias}"
+    )

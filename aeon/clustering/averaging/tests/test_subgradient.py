@@ -19,7 +19,6 @@ from aeon.testing.expected_results.expected_average_results import (
     expected_subgradient_ba_multivariate,
     expected_subgradient_ba_univariate,
 )
-from aeon.testing.testing_config import MULTITHREAD_TESTING
 from aeon.testing.utils._distance_parameters import (
     TEST_DISTANCES_WITH_FULL_ALIGNMENT_PATH,
 )
@@ -261,13 +260,13 @@ def test_subgradient_ba_incorrect_input():
     with pytest.raises(
         ValueError,
         match=re.escape(
-            "init_barycenter shape is invalid. Expected (1, 10) but " "got (1, 9)"
+            "init_barycenter shape is invalid. Expected (1, 10) but got (1, 9)"
         ),
     ):
         subgradient_barycenter_average(X, init_barycenter=make_example_1d_numpy(9))
 
 
-@pytest.mark.skipif(not MULTITHREAD_TESTING, reason="Only run on multithread testing")
+@pytest.mark.multithreading
 @pytest.mark.parametrize("distance", TEST_DISTANCES_WITH_FULL_ALIGNMENT_PATH)
 @pytest.mark.parametrize("n_jobs", [2, -1])
 def test_subgradient_threaded(distance, n_jobs):
