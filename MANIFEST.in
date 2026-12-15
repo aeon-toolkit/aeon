@@ -24,7 +24,6 @@ exclude AGENTS.md
 exclude AI_POLICY.md
 exclude CHANGELOG.md
 exclude CITATION.cff
-exclude CLAUDE.md
 exclude CODE_OF_CONDUCT.md
 exclude CODEOWNERS
 exclude CONTRIBUTING.md
