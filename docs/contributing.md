@@ -5,10 +5,9 @@ kinds of contributions, not just code. Improvements to docs, bug reports, and ta
 on communications or code of conduct responsibilities are all examples of valuable
 contributions beyond code which help make `aeon` a great package.
 
-`aeon` is maintained by volunteers with limited time. The rules on this page keep
-reviewing manageable, and contributions which do not follow them are closed, in most
-cases automatically. The rules on claiming issues, linking pull requests and the
-automated AI disclosure apply to contributors without write access to the repository.
+`aeon` is maintained by volunteers with limited time. The steps on this page keep
+reviewing manageable, and contributions which do not follow them may be closed,
+sometimes automatically.
 
 ## Before you start
 
@@ -64,9 +63,9 @@ post a comment on the issue:
 
     - You can hold up to three issues at a time. Posting the same comment again
     unassigns you.
-    - Do not claim an issue someone else holds. If it is a larger issue with multiple
-    components, ask a maintainer to assign you and indicate which part you are working
-    on.
+    - Do not claim an issue someone else holds. Only one new contributor works on an
+    issue at a time. If it is a larger issue with multiple components, ask a maintainer
+    to assign you and indicate which part you are working on.
     - If you have not opened a PR linked to the issue within 7 days of claiming it, you
     will be unassigned so that others can pick it up. If the work will take longer,
     ask a maintainer to assign you instead.
@@ -77,13 +76,12 @@ post a comment on the issue:
 5. Create a [pull request (PR)](https://github.com/aeon-toolkit/aeon/compare)
 with your changes from your fork. For help, see the [GitHub documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request-from-a-fork)
 or ask in [Discord](https://discord.gg/D6rzqHGKRJ).
-    - Link the issue in the PR description with a keyword, i.e. `Fixes #1234`. PRs from
-    contributors without write access which do not link an issue assigned to their
-    author are closed.
+    - Link the issue in the PR description with a keyword, i.e. `Fixes #1234`. PRs
+    which do not link an issue assigned to their author may be closed.
     - Follow the PR template, template comments and checklist, including the AI
     disclosure section. **Do not just delete the PR template text.**
     - Start the title with an appropriate [title tag](contributing/issues.md).
-    - You can have up to three open PRs at a time, not counting drafts.
+    - You can have up to three open PRs at a time, including drafts.
 6. A Core Developer will review your PR and may provide feedback, which you can then
 address. If you are unsure about any feedback, please ask for clarification. Please
 be patient, as Core Developers are volunteers and may be busy with other tasks or life
@@ -108,62 +106,15 @@ reach out to us on [Discord](https://discord.gg/D6rzqHGKRJ)
 for discussion. While GitHub contributions are the most common, it is not the only
 way to contribute to `aeon`.
 
-## Why was my pull request closed?
+## If your pull request is closed
 
-Pull requests and issues are closed, often automatically, for the reasons below. Where
-there is a delay, you are warned first with a comment or the `unreviewed AI` label, and
-the item is closed 7 days later unless the problem is fixed. Maintainers can also
-remove the label to stop the closure.
-
-Once you have fixed the problem, you can reopen your PR. If the reopen button is
-missing, which happens when the branch was force-pushed after the PR was closed, open
-a new PR from the same branch. Issues cannot be reopened by their author after
-someone else has closed them, so comment on the issue or talk to us on
+PRs which do not follow the steps above or the
+[AI usage policy](contributing/ai_policy.md), or which duplicate another open PR, may
+be closed. Once you have fixed the problem, you can reopen your PR. If the reopen
+button is missing, which happens when the branch was force-pushed after the PR was
+closed, open a new PR from the same branch. Issues cannot be reopened by their author
+after someone else has closed them, so comment on the issue or talk to us on
 [Discord](https://discord.gg/D6rzqHGKRJ) instead.
-
-### No issue assigned to you
-
-The PR does not link an issue assigned to you. Claim the issue as described in step 4,
-then reopen the PR. If there is no issue for your change, open one first. Issues
-labelled `needs discussion` cannot be claimed until a maintainer removes the label.
-
-### Issue already claimed
-
-The PR links an issue which is assigned to someone else. Only one contributor works on
-an issue at a time. You can ask on the issue or on Discord whether it is still being
-worked on. Claims are released after 7 days if no PR has been opened, after which you
-can claim the issue and reopen your PR.
-
-### Unreviewed AI output
-
-The PR or issue carried the automated AI disclosure from our
-[AGENTS.md](https://github.com/aeon-toolkit/aeon/blob/main/AGENTS.md), so it was
-labelled `unreviewed AI` and closed 7 days later. To keep it open, review the content
-yourself and replace the automated disclosure with your own. See the
-[AI usage policy](contributing/ai_policy.md).
-
-### Good first issue with unreviewed AI output
-
-Good first issues are for people learning the `aeon` codebase. PRs linked to them
-which carry the automated AI disclosure are closed immediately.
-
-### Inactive pull request
-
-The draft PR had no activity from its author for 7 days, so it got a warning comment
-and was closed 7 days later. Pushing a commit or commenting after the warning keeps it
-open. Reopen the PR when you resume work.
-
-### Other reasons
-
-Maintainers may also close PRs which duplicate another open PR, disregard the PR
-template, do not attempt to resolve the linked issue or break the
-[AI usage policy](contributing/ai_policy.md).
-
-### Hidden comments
-
-Comments carrying the automated AI disclosure are hidden as off-topic, and requests to
-`@aeon-actions-bot` carrying it are refused. Comments and claims must be made by a
-person.
 
 ## Acknowledging Contributions
 

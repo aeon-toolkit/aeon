@@ -6,19 +6,17 @@ and taking on communications or code of conduct responsibilities are all example
 valuable contributions beyond code which help make `aeon` a great package.
 
 Please read the [contributing guide](https://www.aeon-toolkit.org/en/latest/contributing.html)
-before opening an issue or pull request. The rules below apply to contributors without
-write access to the repository. Contributions which do not follow them are closed, in
-most cases automatically. The
-[closing reasons](https://www.aeon-toolkit.org/en/latest/contributing.html#why-was-my-pull-request-closed)
-section of the guide explains each case.
+before opening an issue or pull request. Contributions which do not follow it may be
+closed, sometimes automatically.
 
 - **Claim an issue before working on it** by commenting `@aeon-actions-bot assign me`
-  on it. You can hold up to three issues. Do not claim an issue someone else holds or
-  one labelled `needs discussion`.
+  on it. You can hold up to three issues. Only one new contributor works on an issue
+  at a time, so do not claim an issue someone else holds or one labelled
+  `needs discussion`.
 - **Claims are released after 7 days** if you have not opened a pull request for the
   issue. If the work will take longer, ask a maintainer to assign you.
 - **Every pull request must link an issue assigned to you**, e.g. `Fixes #1234`.
-- **You can have up to three open pull requests** at a time, not counting drafts.
+- **You can have up to three open pull requests** at a time, including drafts.
   Drafts with no activity from their author for 7 days get a warning comment and are
   closed 7 days later.
 - **Fill in the pull request template**, including the AI disclosure, and start the
