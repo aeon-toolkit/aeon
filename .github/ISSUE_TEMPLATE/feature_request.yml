@@ -28,22 +28,3 @@ body:
     label: Additional context
     description: >
       Add any other context about the problem here.
-- type: checkboxes
-  attributes:
-    label: Before submitting
-    options:
-      - label: I have searched the existing issues and pull requests for this feature or idea.
-        required: true
-- type: dropdown
-  attributes:
-    label: AI usage
-    description: >
-      Issues must be written or reviewed by a person. See our
-      [AI usage policy](https://www.aeon-toolkit.org/en/latest/contributing/ai_policy.html).
-    options:
-      - No AI tools used
-      - AI tools helped with wording or translation
-      - AI tools helped develop the idea or investigate the problem
-      - AI tools drafted this issue, and I reviewed and edited it
-  validations:
-    required: true

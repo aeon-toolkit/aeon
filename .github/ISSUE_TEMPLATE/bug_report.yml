@@ -95,26 +95,6 @@ body:
       <details>
       Paste the output here. The details block will ensure that the output is not visible by default.
       </details>
-- type: checkboxes
-  attributes:
-    label: Before submitting
-    options:
-      - label: I have searched the existing issues and pull requests for this bug.
-        required: true
-      - label: I have run the code above myself and it reproduces the bug.
-- type: dropdown
-  attributes:
-    label: AI usage
-    description: >
-      Issues must be written or reviewed by a person. See our
-      [AI usage policy](https://www.aeon-toolkit.org/en/latest/contributing/ai_policy.html).
-    options:
-      - No AI tools used
-      - AI tools helped with wording or translation
-      - AI tools helped find or investigate the bug
-      - AI tools drafted this issue, and I reviewed and edited it
-  validations:
-    required: true
 - type: markdown
   attributes:
     value: >
