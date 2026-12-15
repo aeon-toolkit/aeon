@@ -1,9 +1,8 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 # Optional automated AI review. Settings left at their default are not listed.
-# Non-draft pull requests are reviewed automatically, and new pushes are reviewed
-# until five have been reviewed. Only organisation members can comment
-# "@coderabbitai review" to request a review, e.g. on a draft or a paused pull
-# request. The review is advisory: it never approves pull requests.
+# Non-draft pull requests are reviewed once, when opened or marked ready for review.
+# Later pushes are not reviewed unless an organisation member comments
+# "@coderabbitai review". The review is advisory: it never approves pull requests.
 language: en-GB
 tone_instructions: >-
   Be concise and neutral. Only comment on likely bugs, missing tests and
@@ -28,12 +27,14 @@ reviews:
   suggested_labels: false
   suggested_reviewers: false
   in_progress_fortune: false
-  # contributors should address comments themselves, not pass them to an agent
+  # no ready-made prompts for coding agents under each comment
   enable_prompt_for_ai_agents: false
   # unreviewed AI output is handled by the contribution policy automation
   slop_detection:
     enabled: false
   auto_review:
+    # one review per pull request rather than one per push
+    auto_incremental_review: false
     ignore_usernames:
       - aeon-actions-bot[bot]
       - allcontributors[bot]
@@ -58,11 +59,13 @@ reviews:
         predict and transform must not change the estimator's state. Capabilities
         must match the _tags dictionary, and soft dependencies must be declared in
         the python_dependencies tag and only imported inside functions. New public
-        estimators and functions outside tests directories need tests and a
-        numpydoc docstring with an Examples section. Do not comment on formatting,
-        import order or linting, which pre-commit enforces, and do not suggest new
-        dependencies or renaming public parameters. Only comment when you are
-        confident the problem is real.
+        estimators and functions need a numpydoc docstring with an Examples section
+        and an entry in docs/api_reference. Estimators are tested by the general
+        estimator checks using the parameters from _get_test_params, so only ask
+        for other tests when behaviour is not covered by those. Do not comment on
+        formatting, import order or linting, which pre-commit enforces, and do not
+        suggest new dependencies or renaming public parameters. Only comment when
+        you are confident the problem is real.
     - path: "**/tests/**/*.py"
       instructions: >-
         Check that tests assert specific behaviour and outputs rather than only
