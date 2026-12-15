@@ -26,26 +26,6 @@ from aeon.transformations.series.base import BaseSeriesTransformer
 from aeon.utils.validation import check_n_jobs
 
 
-def _sliding_window(X, m):
-    """Return the sliding windows for a time series and a window size.
-
-    Parameters
-    ----------
-    X : array-like, shape = [n]
-        A single univariate time series of length n
-    m : int
-        The window size to generate sliding windows
-
-    Returns
-    -------
-    windows : array of shape [n-m+1, m]
-        The sliding windows of length over the time series of length n
-    """
-    shape = X.shape[:-1] + (X.shape[-1] - m + 1, m)
-    strides = X.strides + (X.strides[-1],)
-    return np.lib.stride_tricks.as_strided(X, shape=shape, strides=strides)
-
-
 @njit(fastmath=True, cache=True)
 def _sliding_dot_product(query, time_series):
     m = len(query)
@@ -134,11 +114,12 @@ def _compute_distances_iterative(X, m, k, n_jobs=1, slack=0.5):
 
     means, stds = _sliding_mean_std(X, m)
     dot_first = _sliding_dot_product(X[:m], X)
-    bin_size = X.shape[0] // n_jobs
+    n_bins = min(n_jobs, n)
+    bin_size = (n + n_bins - 1) // n_bins
 
-    for idx in prange(n_jobs):
+    for idx in prange(n_bins):
         start = idx * bin_size
-        end = min((idx + 1) * bin_size, X.shape[0] - m + 1)
+        end = min(start + bin_size, n)
 
         dot_prev = None
         for order in np.arange(start, end):
@@ -170,7 +151,11 @@ def _compute_distances_iterative(X, m, k, n_jobs=1, slack=0.5):
             if dist.shape[0] >= k:
                 knns[order] = np.argpartition(dist, k)[:k]
             else:
-                knns[order] = np.arange(dist.shape[0], dtype=np.int64)
+                # fewer than k candidate neighbours exist: cycle through the
+                # available indices to fill the row without going out of bounds
+                n_avail = dist.shape[0]
+                for j in range(k):
+                    knns[order, j] = j % n_avail
 
     return knns
 
@@ -246,10 +231,10 @@ def _binary_f1_score(y_true, y_pred):
         fp = np.sum(np.logical_and(y_true != label, y_pred == label))
         fn = np.sum(np.logical_and(y_true == label, y_pred != label))
 
-        pr = tp / (tp + fp)
-        re = tp / (tp + fn)
+        pr = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+        re = tp / (tp + fn) if (tp + fn) > 0 else 0.0
 
-        f1 = 2 * (pr * re) / (pr + re)
+        f1 = 2 * (pr * re) / (pr + re) if (pr + re) > 0 else 0.0
         f1_scores[label] = f1
 
     return np.mean(f1_scores)
@@ -525,5 +510,4 @@ class ClaSPTransformer(BaseSeriesTransformer):
 
         if scoring_metric == "ROC_AUC":
             return _roc_auc_score
-        elif scoring_metric == "F1":
-            return _binary_f1_score
+        return _binary_f1_score

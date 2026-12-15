@@ -7,7 +7,10 @@ import numpy as np
 from numba import njit, prange
 from numba.typed import List as NumbaList
 
-from aeon.distances.elastic._alignment_paths import compute_min_return_path
+from aeon.distances.elastic._alignment_paths import (
+    compute_min_return_path,
+    derivative_path_to_original_path,
+)
 from aeon.distances.elastic._dtw import (
     _dtw_cost_matrix,
     _dtw_distance,
@@ -271,15 +274,15 @@ def _ddtw_pairwise_distance(
     n_cases = len(X)
     distances = np.zeros((n_cases, n_cases))
 
-    if not unequal_length:
-        n_timepoints = X[0].shape[1]
-        bounding_matrix = create_bounding_matrix(
-            n_timepoints, n_timepoints, window, itakura_max_slope
-        )
-
     X_average_of_slope = NumbaList()
     for i in range(n_cases):
         X_average_of_slope.append(slope_derivative_2d(X[i]))
+
+    if not unequal_length:
+        n_timepoints = X_average_of_slope[0].shape[1]
+        bounding_matrix = create_bounding_matrix(
+            n_timepoints, n_timepoints, window, itakura_max_slope
+        )
 
     for i in prange(n_cases):
         for j in range(i + 1, n_cases):
@@ -306,11 +309,6 @@ def _ddtw_from_multiple_to_multiple_distance(
     m_cases = len(y)
     distances = np.zeros((n_cases, m_cases))
 
-    if not unequal_length:
-        bounding_matrix = create_bounding_matrix(
-            x[0].shape[1], y[0].shape[1], window, itakura_max_slope
-        )
-
     # Derive the arrays before so that we dont have to redo every iteration
     x_average_of_slope = NumbaList()
     for i in range(n_cases):
@@ -319,6 +317,14 @@ def _ddtw_from_multiple_to_multiple_distance(
     y_average_of_slope = NumbaList()
     for i in range(m_cases):
         y_average_of_slope.append(slope_derivative_2d(y[i]))
+
+    if not unequal_length:
+        bounding_matrix = create_bounding_matrix(
+            x_average_of_slope[0].shape[1],
+            y_average_of_slope[0].shape[1],
+            window,
+            itakura_max_slope,
+        )
 
     for i in prange(n_cases):
         for j in range(m_cases):
@@ -360,7 +366,9 @@ def ddtw_alignment_path(
     List[Tuple[int, int]]
         The alignment path between the two time series where each element is a tuple
         of the index in x and the index in y that have the best alignment according
-        to the cost matrix.
+        to the cost matrix. The indices refer to the original series, not to their
+        derivatives. The path starts at (0, 0) and ends at
+        (n_timepoints - 1, m_timepoints - 1).
     float
         The ddtw distance between the two time series.
 
@@ -377,10 +385,9 @@ def ddtw_alignment_path(
     >>> x = np.array([[1, 2, 3, 6]])
     >>> y = np.array([[1, 2, 3, 4]])
     >>> ddtw_alignment_path(x, y)
-    ([(0, 0), (1, 1)], 0.25)
+    ([(0, 0), (1, 1), (2, 2), (3, 3)], 0.25)
     """
     cost_matrix = ddtw_cost_matrix(x, y, window, itakura_max_slope)
-    return (
-        compute_min_return_path(cost_matrix),
-        cost_matrix[x.shape[-1] - 3, y.shape[-1] - 3],
-    )
+    derivative_path = compute_min_return_path(cost_matrix)
+    path = derivative_path_to_original_path(derivative_path, x.shape[-1], y.shape[-1])
+    return path, cost_matrix[x.shape[-1] - 3, y.shape[-1] - 3]
