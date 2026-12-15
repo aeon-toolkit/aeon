@@ -1,13 +1,14 @@
-"""Prevalidated ridge classifier."""
+"""Prevalidated ridge vector classifier. Fits sklearn conventions."""
 
 __maintainer__ = []
 __all__ = ["PrevalidatedRidgeClassifier"]
 
 import numpy as np
 from scipy.optimize import minimize
+from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.preprocessing import LabelBinarizer
-
-from aeon.classification import BaseClassifier
+from sklearn.utils.multiclass import check_classification_targets
+from sklearn.utils.validation import check_is_fitted, validate_data
 
 EPS = np.finfo(np.float32).eps
 LOG_EPS = np.log(EPS)
@@ -28,7 +29,7 @@ def _log_loss(c, *args):
     return -np.log((Y * P).max(1)).sum()
 
 
-class PrevalidatedRidgeClassifier(BaseClassifier):
+class PrevalidatedRidgeClassifier(ClassifierMixin, BaseEstimator):
     """Prevalidated ridge classifier for tabular data.
 
     Prevalidated Ridge Regression [1]_ is a probabilistic classifier based on
@@ -73,7 +74,8 @@ class PrevalidatedRidgeClassifier(BaseClassifier):
     label_binarizer_ : sklearn.preprocessing.LabelBinarizer
         Label binarizer fitted to the training class labels.
     best_loss_ : float
-        Lowest prevalidated log loss found during the ridge parameter search.
+        Prevalidated log loss, summed over the training cases, for the selected
+        ridge parameter and calibration scale.
 
     References
     ----------
@@ -100,26 +102,39 @@ class PrevalidatedRidgeClassifier(BaseClassifier):
     >>> y_pred = clf.predict(X)
     """
 
-    _tags = {
-        "X_inner_type": "numpy2D",
-        "capability:multivariate": False,
-        "capability:unequal_length": False,
-        "capability:missing_values": False,
-    }
-
     def __init__(self, lambdas=None):
         self.lambdas = lambdas
 
-        super().__init__()
+    def fit(self, X, y):
+        """Fit the prevalidated ridge classifier on cases (X,y).
 
-    def _fit(self, X, y):
-        """Fit the prevalidated ridge classifier to tabular data.
+        Parameters
+        ----------
+        X : 2d array-like of shape = [n_cases, n_attributes]
+            The training data.
+        y : array-like, shape = [n_cases]
+            The class labels.
+
+        Returns
+        -------
+        self :
+            Reference to self.
 
         Notes
         -----
-        This first port keeps close to the original standalone implementation.
+        Changes state by creating a fitted model that updates attributes ending in "_".
+        If only one class is seen no model is fitted, and that class is always
+        predicted.
         """
-        X = X.astype(np.float32, copy=False)
+        X, y = validate_data(
+            self,
+            X=X,
+            y=y,
+            ensure_min_samples=2,
+            accept_sparse=False,
+            dtype=np.float32,
+        )
+        check_classification_targets(y)
 
         if self.lambdas is None:
             self.lambdas_ = np.logspace(-3, 3, 10).astype(np.float32)
@@ -134,6 +149,18 @@ class PrevalidatedRidgeClassifier(BaseClassifier):
             raise ValueError("lambdas must contain only positive values.")
 
         self.n_cases_, self.n_atts_ = X.shape
+        self.classes_ = np.unique(y)
+        self.n_classes_ = self.classes_.shape[0]
+
+        # escape if only one class seen
+        if self.n_classes_ == 1:
+            return self
+
+        if not np.isfinite(np.vdot(X, X)):
+            raise ValueError(
+                "The sum of squares of X overflows float32, X should be standardised "
+                "before fitting."
+            )
 
         # drop low-variance columns
         self.mask_ = X.std(0) < 1e-6
@@ -233,17 +260,40 @@ class PrevalidatedRidgeClassifier(BaseClassifier):
         self.best_loss_ = best_loss
         return self
 
-    def _predict(self, X) -> np.ndarray:
-        """Predict labels for X."""
-        return self.label_binarizer_.classes_[self._predict_proba(X).argmax(1)]
+    def predict(self, X) -> np.ndarray:
+        """Predict for all cases in X. Built on top of predict_proba.
 
-    def _predict_proba(self, X) -> np.ndarray:
-        """Predict class probabilities for X."""
-        X = X.astype(np.float32, copy=False)
+        Parameters
+        ----------
+        X : 2d array-like of shape = [n_cases, n_attributes]
+            The data to make predictions for.
+
+        Returns
+        -------
+        y : array-like, shape = [n_cases]
+            Predicted class labels.
+        """
+        preds = self.predict_proba(X).argmax(1)
+        return self.classes_[preds]
+
+    def predict_proba(self, X) -> np.ndarray:
+        """Probability estimates for each class for all cases in X.
+
+        Parameters
+        ----------
+        X : 2d array-like of shape = [n_cases, n_attributes]
+            The data to make predictions for.
+
+        Returns
+        -------
+        y : array-like, shape = [n_cases, n_classes_]
+            Predicted probabilities using the ordering in classes_.
+        """
+        check_is_fitted(self)
+        X = validate_data(self, X=X, reset=False, accept_sparse=False, dtype=np.float32)
+
+        # treat case of single class seen in fit
+        if self.n_classes_ == 1:
+            return np.ones((X.shape[0], 1), dtype=np.float32)
 
         return _softmax(X @ self.coef_.T + self.intercept_)
-
-    @classmethod
-    def _get_test_params(cls, parameter_set="default"):
-        """Return testing parameter settings for the estimator."""
-        return {"lambdas": np.logspace(-2, 2, 5).astype(np.float32)}
