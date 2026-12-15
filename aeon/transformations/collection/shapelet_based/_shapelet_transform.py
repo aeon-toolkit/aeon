@@ -1213,8 +1213,8 @@ def _calc_binary_ig(orderline, c1, c2, klog):
 def _is_self_similar(s1, s2):
     # not self similar if from different series or channel
     if s1[_CASE] == s2[_CASE] and s1[_CHANNEL] == s2[_CHANNEL]:
-        if s2[_POSITION] <= s1[_POSITION] <= s2[_POSITION] + s2[_LENGTH]:
-            return True
-        if s1[_POSITION] <= s2[_POSITION] <= s1[_POSITION] + s1[_LENGTH]:
-            return True
+        return (
+            s1[_POSITION] < s2[_POSITION] + s2[_LENGTH]
+            and s2[_POSITION] < s1[_POSITION] + s1[_LENGTH]
+        )
     return False

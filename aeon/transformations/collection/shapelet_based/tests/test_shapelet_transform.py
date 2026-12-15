@@ -196,3 +196,29 @@ def test_contract_level_one_progress_is_rate_limited(
         "[RandomShapeletTransform] Progress: extracted=100/100" in output
     ) is reports_progress
     assert "[RandomShapeletTransform] Batch " not in output
+
+
+def test_is_self_similar_half_open_overlap():
+    """_is_self_similar uses half-open [start, start + length) overlap."""
+    from aeon.transformations.collection.shapelet_based._shapelet_transform import (
+        _is_self_similar,
+    )
+
+    # tuple layout: (quality, length, start, channel, case, class, cache_idx)
+    base = (1.0, 3, 0, 0, 0, 0, -1)  # indices [0, 3) -> 0, 1, 2
+    touching = (1.0, 3, 3, 0, 0, 0, -1)  # indices [3, 6) -> 3, 4, 5
+    one_point = (1.0, 3, 2, 0, 0, 0, -1)  # indices [2, 5) -> overlaps at 2
+    outer = (1.0, 6, 0, 0, 0, 0, -1)  # indices [0, 6)
+    inner = (1.0, 2, 2, 0, 0, 0, -1)  # indices [2, 4) nested inside outer
+    diff_channel = (1.0, 3, 0, 1, 0, 0, -1)
+    diff_case = (1.0, 3, 0, 0, 1, 0, -1)
+
+    for s1, s2, expected in [
+        (base, touching, False),
+        (base, one_point, True),
+        (outer, inner, True),
+        (base, diff_channel, False),
+        (base, diff_case, False),
+    ]:
+        assert _is_self_similar(s1, s2) is expected
+        assert _is_self_similar(s2, s1) is expected
