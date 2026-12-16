@@ -14,11 +14,15 @@ from aeon.transformations.collection.interval_based._pulsar import (
 )
 from aeon.utils.validation._dependencies import _check_soft_dependencies
 
-
-@pytest.mark.skipif(
+# PULSARTransformer requires statsmodels (autoregressive representation); the tests
+# of the numba helpers below do not.
+requires_statsmodels = pytest.mark.skipif(
     not _check_soft_dependencies("statsmodels", severity="none"),
     reason="skip test if required soft dependency not available",
 )
+
+
+@requires_statsmodels
 @pytest.mark.parametrize("n_channels", [1, 2])
 def test_pulsar_default_parameters(n_channels):
     """Default parameters, with all four representations, give consistent output."""
@@ -42,6 +46,7 @@ def test_pulsar_default_parameters(n_channels):
     assert {f["channel"] for f in pulsar.feature_info_} == set(range(n_channels))
 
 
+@requires_statsmodels
 def test_pulsar_feature_info_matches_values():
     """A described feature can be recomputed from its description."""
     X, y = make_example_3d_numpy(n_cases=10, n_timepoints=30, random_state=1)
@@ -72,6 +77,7 @@ def test_pulsar_feature_info_matches_values():
         np.testing.assert_allclose(Xt[:, col], expected, rtol=1e-5, atol=1e-5)
 
 
+@requires_statsmodels
 def test_pulsar_string_labels_and_selection():
     """String labels work and selection_ratio controls the candidate features."""
     X, y = make_example_3d_numpy(n_cases=10, n_timepoints=30, random_state=0)
@@ -89,6 +95,7 @@ def test_pulsar_string_labels_and_selection():
     assert everything.n_features_out_ > no_selection.n_features_out_
 
 
+@requires_statsmodels
 def test_pulsar_random_state():
     """The same random_state gives the same features."""
     X, y = make_example_3d_numpy(n_cases=10, n_timepoints=30, random_state=0)
@@ -98,6 +105,7 @@ def test_pulsar_random_state():
     np.testing.assert_array_equal(Xt1, Xt2)
 
 
+@requires_statsmodels
 @pytest.mark.parametrize(
     "params",
     [

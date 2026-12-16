@@ -160,7 +160,7 @@ class PULSARClassifier(BaseClassifier):
                 'estimators must be "both", "extra_trees" or "ridge", got '
                 f"{self.estimators!r}."
             )
-        n_jobs = check_n_jobs(self.n_jobs)
+        self._n_jobs = check_n_jobs(self.n_jobs)
 
         self.transformer_ = PULSARTransformer(
             representations=self.representations,
@@ -172,7 +172,7 @@ class PULSARClassifier(BaseClassifier):
             n_pooling_operators=self.n_pooling_operators,
             selection_ratio=self.selection_ratio,
             random_state=self.random_state,
-            n_jobs=n_jobs,
+            n_jobs=self._n_jobs,
         )
         Xt = self.transformer_.fit_transform(X, y)
         self.scaler_ = StandardScaler()
@@ -186,7 +186,7 @@ class PULSARClassifier(BaseClassifier):
                     criterion="entropy",
                     max_features=self.max_features,
                     random_state=self.random_state,
-                    n_jobs=n_jobs,
+                    n_jobs=self._n_jobs,
                 )
             )
         if self.estimators in ("both", "ridge"):
