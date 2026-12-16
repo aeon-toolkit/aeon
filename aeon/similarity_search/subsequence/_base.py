@@ -207,15 +207,17 @@ class BaseDistanceProfileSearch(BaseSubsequenceSearch):
         exclusion_factor : float, default=0.5
             Multiplier of the query ``length`` used to size the exclusion zone
             (``int(length * exclusion_factor)``) applied on each side of a match
-            when ``allow_trivial_matches`` is ``False``. Ignored when
-            ``allow_trivial_matches`` is ``True``.
+            when ``allow_trivial_matches`` is ``False``. It also sets the size of
+            the window masked around ``X_index`` on each side, whatever the value
+            of ``allow_trivial_matches``.
         inverse_distance : bool, default=False
             If ``True``, rank candidates by inverse distance so the farthest
             subsequences are returned instead of the nearest.
         X_index : tuple of (int, int) or None, default=None
             If the query ``X`` is itself a subsequence of the fitted collection,
-            its ``(i_case, i_timepoint)`` location, so that it and its exclusion
-            zone are excluded from its own neighbor search. ``i_case`` must be in
+            its ``(i_case, i_timepoint)`` location, so that it and the positions
+            within ``int(length * exclusion_factor)`` of it are excluded from its
+            own neighbor search. ``i_case`` must be in
             ``[0, n_cases_ - 1]`` and ``i_timepoint`` in
             ``[0, n_timepoints_ - length]``. If ``None`` (default), no
             self-exclusion is applied.
@@ -245,10 +247,11 @@ class BaseDistanceProfileSearch(BaseSubsequenceSearch):
             i_case, i_timepoint = X_index
             # Inclusive upper bound so the query's own position (and the right edge
             # of the exclusion zone) are masked, matching the exclusion semantics of
-            # ``_extract_top_k_from_dist_profile``.
+            # ``_extract_top_k_from_dist_profile``. np.nan marks excluded positions,
+            # np.inf stays a regular distance.
             ub = min(i_timepoint + exclusion_size, n_candidates - 1)
             lb = max(0, i_timepoint - exclusion_size)
-            dist_profiles[i_case, lb : ub + 1] = np.inf
+            dist_profiles[i_case, lb : ub + 1] = np.nan
 
         # Support k=np.inf ("return all matches") by clamping to the total number
         # of candidates before the njit top-k call, which allocates an array of

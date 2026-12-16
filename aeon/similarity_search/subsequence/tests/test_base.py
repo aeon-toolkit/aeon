@@ -292,8 +292,55 @@ class TestBaseDistanceProfileSearch:
             allow_trivial_matches=allow_trivial_matches,
         )
         assert np.all(np.isfinite(distances))
-        in_mask = (indexes[:, 0] == 2) & (np.abs(indexes[:, 1] - 20) <= 5)
+        exclusion_size = int(length * 0.5)
+        in_mask = (indexes[:, 0] == 2) & (
+            np.abs(indexes[:, 1] - 20) <= exclusion_size
+        )
         assert not np.any(in_mask)
+        if allow_trivial_matches:
+            # every candidate except the masked window around X_index
+            n_candidates = 50 - length + 1
+            assert len(indexes) == 5 * n_candidates - (2 * exclusion_size + 1)
+
+    def test_predict_X_index_with_inverse_distance(self):
+        """Positions masked by X_index are not returned with inverse_distance."""
+        length = 10
+        estimator = MockDistanceProfileSearch(length=length)
+        X_fit = make_example_3d_numpy(
+            n_cases=3, n_channels=1, n_timepoints=40, return_y=False
+        )
+        query = X_fit[1, :, 15 : 15 + length].copy()
+        estimator.fit(X_fit)
+        indexes, distances = estimator.predict(
+            query,
+            k=np.inf,
+            X_index=(1, 15),
+            inverse_distance=True,
+            allow_trivial_matches=True,
+        )
+        n_candidates = 40 - length + 1
+        assert len(indexes) == 3 * n_candidates - (2 * 5 + 1)
+        assert not np.any((indexes[:, 0] == 1) & (np.abs(indexes[:, 1] - 15) <= 5))
+        assert np.all(np.isfinite(distances))
+
+    @pytest.mark.parametrize("allow_trivial_matches", [False, True])
+    def test_predict_X_index_masks_every_candidate(self, allow_trivial_matches):
+        """An X_index window covering every candidate returns empty arrays."""
+        length = 10
+        estimator = MockDistanceProfileSearch(length=length)
+        # 5 candidates, all within int(10 * 0.5) = 5 of position 2
+        X_fit = make_example_3d_numpy(
+            n_cases=1, n_channels=1, n_timepoints=14, return_y=False
+        )
+        estimator.fit(X_fit)
+        indexes, distances = estimator.predict(
+            X_fit[0, :, 2 : 2 + length].copy(),
+            k=np.inf,
+            X_index=(0, 2),
+            allow_trivial_matches=allow_trivial_matches,
+        )
+        assert indexes.shape == (0, 2)
+        assert distances.shape == (0,)
 
     def test_predict_X_index_invalid_case(self):
         """Test that invalid X_index case raises ValueError."""
@@ -402,7 +449,8 @@ def _reference_top_k(dist_profile, k, threshold, allow_trivial_matches, exclusio
     inclusive per-case exclusion zone on the fly. This is the naive O(n log n)
     specification the optimized extraction must reproduce exactly. On distinct-valued
     profiles the returned index/distance lists are fully determined; on tied profiles
-    only the multiset of distances is well defined (unstable argsort).
+    only the multiset of distances is well defined (unstable argsort). ``np.nan``
+    marks an excluded position and is skipped; ``np.inf`` is a regular distance.
     """
     n_cases, n_candidates = dist_profile.shape
     flat = dist_profile.ravel()
@@ -412,6 +460,8 @@ def _reference_top_k(dist_profile, k, threshold, allow_trivial_matches, exclusio
     zones = []  # (case, lb, ub) inclusive
     if not allow_trivial_matches:
         for flat_idx in order:
+            if np.isnan(flat[flat_idx]):
+                continue
             i_case, i_ts = divmod(int(flat_idx), n_candidates)
             if any(c == i_case and lb <= i_ts <= ub for (c, lb, ub) in zones):
                 continue
@@ -430,6 +480,8 @@ def _reference_top_k(dist_profile, k, threshold, allow_trivial_matches, exclusio
                 break
     else:
         for flat_idx in order:
+            if np.isnan(flat[flat_idx]):
+                continue
             if flat[flat_idx] > threshold:
                 break
             i_case, i_ts = divmod(int(flat_idx), n_candidates)
@@ -471,6 +523,40 @@ def test_top_k_extraction_matches_reference(
         )
         np.testing.assert_array_equal(got_dist, exp_dist)
         np.testing.assert_array_equal(got_idx, exp_idx)
+
+
+@pytest.mark.parametrize("k", [1, 3, 10**6])
+@pytest.mark.parametrize("threshold", [np.inf, 0.5])
+@pytest.mark.parametrize("allow_trivial_matches", [False, True])
+@pytest.mark.parametrize("exclusion_size", [0, 3])
+def test_top_k_extraction_nan_mask_and_inf_distance(
+    k, threshold, allow_trivial_matches, exclusion_size
+):
+    """np.nan positions are never returned and an np.inf distance is a candidate."""
+    rng = np.random.default_rng(2)
+    for _ in range(20):
+        n_cases = int(rng.integers(1, 5))
+        n_candidates = int(rng.integers(8, 40))
+        dist_profile = rng.random((n_cases, n_candidates))
+        i_case = int(rng.integers(n_cases))
+        start = int(rng.integers(n_candidates - 4))
+        dist_profile[i_case, start : start + 4] = np.nan
+        inf_case = int(rng.integers(n_cases))
+        inf_ts = int(rng.integers(n_candidates))
+        if np.isnan(dist_profile[inf_case, inf_ts]):
+            continue
+        dist_profile[inf_case, inf_ts] = np.inf
+        kk = min(k, n_cases * n_candidates)
+
+        got_idx, got_dist = _extract_top_k_from_dist_profile(
+            dist_profile.copy(), kk, threshold, allow_trivial_matches, exclusion_size
+        )
+        exp_idx, exp_dist = _reference_top_k(
+            dist_profile, kk, threshold, allow_trivial_matches, exclusion_size
+        )
+        np.testing.assert_array_equal(got_dist, exp_dist)
+        np.testing.assert_array_equal(got_idx, exp_idx)
+        assert not np.any(np.isnan(got_dist))
 
 
 def test_top_k_extraction_invariants_on_self_similar():

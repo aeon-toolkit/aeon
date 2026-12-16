@@ -95,6 +95,28 @@ def test_naive_wss_exclude_self_k_inf():
     assert np.all(np.isfinite(distances))
 
 
+def test_naive_wss_exclude_self_finite_k():
+    """With k=n_cases, the series excluded by X_index leaves n_cases - 1 matches."""
+    n_cases = 5
+    X = make_example_3d_numpy(
+        n_cases=n_cases, n_channels=1, n_timepoints=20, return_y=False
+    )
+    searcher = NaiveSeriesSearch(normalize=False).fit(X)
+    indexes, distances = searcher.predict(X[2], k=n_cases, X_index=2)
+    assert 2 not in indexes
+    assert len(indexes) == n_cases - 1
+    assert np.all(np.isfinite(distances))
+
+
+def test_naive_wss_exclude_only_series():
+    """Excluding the only fitted series returns empty arrays."""
+    X = make_example_3d_numpy(n_cases=1, n_channels=1, n_timepoints=20, return_y=False)
+    searcher = NaiveSeriesSearch(normalize=False).fit(X)
+    indexes, distances = searcher.predict(X[0], k=np.inf, X_index=0)
+    assert len(indexes) == 0
+    assert len(distances) == 0
+
+
 def test_naive_wss_normalize():
     """Test NaiveSeriesSearch with normalization."""
     X = np.array(
