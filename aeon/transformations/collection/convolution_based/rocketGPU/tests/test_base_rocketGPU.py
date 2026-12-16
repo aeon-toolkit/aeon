@@ -164,11 +164,11 @@ def test_rocket_cpu_gpu(n_channels):
 def test_rocket_gpu_float32_input(n_channels):
     """Test ROCKETGPU transforms float32 input like float64 input."""
     X, _ = make_example_3d_numpy(n_channels=n_channels, random_state=0)
+    # a small batch_size so the transform runs over several batches
+    rocket_gpu = ROCKETGPU(n_kernels=20, batch_size=3, random_state=0).fit(X)
 
-    X_transform = ROCKETGPU(n_kernels=20, random_state=0).fit_transform(X)
-    X_transform_32 = ROCKETGPU(n_kernels=20, random_state=0).fit_transform(
-        X.astype(np.float32)
-    )
+    X_transform = rocket_gpu.transform(X)
+    X_transform_32 = rocket_gpu.transform(X.astype(np.float32))
 
     assert X_transform_32.dtype == np.float32
     assert_array_almost_equal(X_transform, X_transform_32, decimal=4)

@@ -190,12 +190,14 @@ class ROCKETGPU(BaseROCKETGPU):
 
         for f in range(self.n_kernels):
             output_features_filter = []
+            # Match the input dtype once per kernel, tf.nn.conv1d needs both equal
+            kernel = self._list_of_kernels[f].astype(X.dtype, copy=False)
 
             for batch_indices in batch_indices_list:
                 _output_convolution = tf.nn.conv1d(
                     input=X[batch_indices],
                     stride=1,
-                    filters=self._list_of_kernels[f].astype(X.dtype, copy=False),
+                    filters=kernel,
                     dilations=self._list_of_dilations[f],
                     padding=self._list_of_paddings[f],
                 )
