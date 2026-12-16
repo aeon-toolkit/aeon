@@ -1,6 +1,6 @@
 """PULSAR interval-based classifier."""
 
-__maintainer__ = []
+__maintainer__ = ["johannfaouzi"]
 __all__ = ["PULSARClassifier"]
 
 import numpy as np
@@ -51,9 +51,6 @@ class PULSARClassifier(BaseClassifier):
         levels finer than 0.
     selection_ratio : float, default=0.4
         Fraction of the candidate features kept by the Fisher score selection.
-    quantile_method : {"exact", "histogram"}, default="exact"
-        How medians and interquartile ranges are computed: exactly, or with the
-        64 bin histogram approximation of the original implementation.
     estimators : {"both", "extra_trees", "ridge"}, default="both"
         The base classifiers to ensemble.
     n_estimators : int, default=50
@@ -121,7 +118,6 @@ class PULSARClassifier(BaseClassifier):
         depth=4,
         n_pooling_operators=6,
         selection_ratio=0.4,
-        quantile_method="exact",
         estimators="both",
         n_estimators=50,
         max_features=0.1,
@@ -136,7 +132,6 @@ class PULSARClassifier(BaseClassifier):
         self.depth = depth
         self.n_pooling_operators = n_pooling_operators
         self.selection_ratio = selection_ratio
-        self.quantile_method = quantile_method
         self.estimators = estimators
         self.n_estimators = n_estimators
         self.max_features = max_features
@@ -176,7 +171,6 @@ class PULSARClassifier(BaseClassifier):
             depth=self.depth,
             n_pooling_operators=self.n_pooling_operators,
             selection_ratio=self.selection_ratio,
-            quantile_method=self.quantile_method,
             random_state=self.random_state,
             n_jobs=n_jobs,
         )

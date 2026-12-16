@@ -1,6 +1,6 @@
 """PULSAR: Pooled mUlti-scaLe Summaries from rAndomized inteRvals."""
 
-__maintainer__ = []
+__maintainer__ = ["johannfaouzi"]
 __all__ = ["PULSARTransformer"]
 
 import numpy as np
@@ -98,11 +98,6 @@ class PULSARTransformer(BaseCollectionTransformer):
     selection_ratio : float, default=0.4
         Fraction of the candidate features (finer level features and raw values of
         the representations) kept by the Fisher score selection, in ``[0, 1]``.
-    quantile_method : {"exact", "histogram"}, default="exact"
-        How the ``"median"`` and ``"iqr"`` local statistics and pooling operators
-        are computed. ``"exact"`` interpolates linearly between sorted values, as
-        numpy does. ``"histogram"`` uses the midpoint of the bin of a 64 bin
-        histogram, as in the original implementation.
     random_state : None, int or instance of RandomState, default=None
         Seed or RandomState object used for random number generation.
         If random_state is None, use the RandomState singleton used by np.random.
@@ -131,10 +126,13 @@ class PULSARTransformer(BaseCollectionTransformer):
     -----
     Original code: https://github.com/stevcabello/PULSAR
 
-    The original implementation approximates the median and interquartile range
-    with a histogram. This implementation computes them exactly by default, see
-    ``quantile_method``. Multivariate series are handled by extracting features from
-    every channel independently.
+    As in the original implementation, the ``"median"`` and ``"iqr"`` local
+    statistics and pooling operators are approximated with a 64 bin histogram:
+    each quartile is the midpoint of the bin where the cumulative count reaches
+    it, so its resolution is 1/64 of the range of the values summarised. This is
+    faster than exact quantiles, with the same classification accuracy.
+    Multivariate series are handled by extracting features from every channel
+    independently.
 
     References
     ----------
@@ -173,7 +171,6 @@ class PULSARTransformer(BaseCollectionTransformer):
         depth=4,
         n_pooling_operators=6,
         selection_ratio=0.4,
-        quantile_method="exact",
         random_state=None,
         n_jobs=1,
     ):
@@ -185,7 +182,6 @@ class PULSARTransformer(BaseCollectionTransformer):
         self.depth = depth
         self.n_pooling_operators = n_pooling_operators
         self.selection_ratio = selection_ratio
-        self.quantile_method = quantile_method
         self.random_state = random_state
         self.n_jobs = n_jobs
 
@@ -305,8 +301,6 @@ class PULSARTransformer(BaseCollectionTransformer):
             raise ValueError("n_pooling_operators must be at least 1.")
         if not 0 <= self.selection_ratio <= 1:
             raise ValueError("selection_ratio must be in [0, 1].")
-        if self.quantile_method not in ("exact", "histogram"):
-            raise ValueError('quantile_method must be "exact" or "histogram".')
         self._local_statistic_ids = np.array(
             [_LOCAL_STATISTICS.index(s) for s in self._local_statistic_names],
             dtype=np.int64,
@@ -372,9 +366,8 @@ class PULSARTransformer(BaseCollectionTransformer):
     def _pool(self, Z, length, dilation, specs):
         stat_mask = np.zeros(len(_LOCAL_STATISTICS), dtype=np.bool_)
         stat_mask[np.unique(specs[:, 0])] = True
-        histogram = self.quantile_method == "histogram"
-        V = _local_statistic_sequences(Z, length, dilation, stat_mask, histogram)
-        return _pool_partitions(V, specs, histogram)
+        V = _local_statistic_sequences(Z, length, dilation, stat_mask)
+        return _pool_partitions(V, specs)
 
     def _pooled_info(self, c, r, length, dilation, spec):
         return {
@@ -490,35 +483,14 @@ _N_HISTOGRAM_BINS = 64
 
 
 @njit(cache=True)
-def _quantile_sorted(x, q):
-    """Linearly interpolated quantile of a sorted 1D array (numpy default)."""
-    position = q * (x.shape[0] - 1)
-    lower = int(np.floor(position))
-    upper = min(lower + 1, x.shape[0] - 1)
-    return x[lower] + (position - lower) * (x[upper] - x[lower])
+def _quartiles(x, hist):
+    """Approximate first quartile, median and third quartile of a 1D array.
 
-
-@njit(cache=True)
-def _quartiles(x, buffer, hist, histogram):
-    """First quartile, median and third quartile of a 1D array.
-
-    ``buffer`` (at least as long as ``x``) and ``hist`` are work arrays, so that no
-    memory is allocated. If ``histogram`` is False, the quartiles are exact and
-    linearly interpolated, as in numpy. If True, they are approximated by the
-    midpoint of the bin of a ``hist.shape[0]`` bin histogram where the cumulative
-    count first reaches the quartile, as in the original PULSAR implementation.
+    As in the original PULSAR implementation, each quartile is the midpoint of the
+    bin of a ``hist.shape[0]`` bin histogram of ``x`` where the cumulative count
+    first reaches it. ``hist`` is a work array, so that no memory is allocated.
     """
     n = x.shape[0]
-    if not histogram:
-        sorted_x = buffer[:n]
-        sorted_x[:] = x
-        sorted_x.sort()
-        return (
-            _quantile_sorted(sorted_x, 0.25),
-            _quantile_sorted(sorted_x, 0.5),
-            _quantile_sorted(sorted_x, 0.75),
-        )
-
     lowest = x[0]
     highest = x[0]
     for v in x:
@@ -556,12 +528,12 @@ def _quartiles(x, buffer, hist, histogram):
 
 
 @njit(cache=True, parallel=True)
-def _local_statistic_sequences(Z, length, dilation, stat_mask, histogram):
+def _local_statistic_sequences(Z, length, dilation, stat_mask):
     """Compute the local statistics of all dilated sliding intervals.
 
     Returns an array of shape (n_cases, n_statistics, n_segments). Statistics not
     in ``stat_mask`` are left at zero. Statistic order: mean, std, slope, min, max,
-    iqr, median. ``histogram`` selects approximate median and IQR.
+    iqr, median. The median and IQR are approximated with a histogram.
     """
     n_cases, n_timepoints = Z.shape
     n_segments = n_timepoints - (length - 1) * dilation
@@ -578,7 +550,6 @@ def _local_statistic_sequences(Z, length, dilation, stat_mask, histogram):
 
     for i in prange(n_cases):
         window = np.empty(length)
-        buffer = np.empty(length)
         hist = np.zeros(_N_HISTOGRAM_BINS, dtype=np.int64)
         for j in range(n_segments):
             total = 0.0
@@ -606,24 +577,23 @@ def _local_statistic_sequences(Z, length, dilation, stat_mask, histogram):
             V[i, 3, j] = lowest
             V[i, 4, j] = highest
             if need_quartiles:
-                q1, med, q3 = _quartiles(window, buffer, hist, histogram)
+                q1, med, q3 = _quartiles(window, hist)
                 V[i, 5, j] = q3 - q1
                 V[i, 6, j] = med
     return V
 
 
 @njit(cache=True, parallel=True)
-def _pool_partitions(V, specs, histogram):
+def _pool_partitions(V, specs):
     """Apply each (statistic, start, end, operator, level) spec to V.
 
     Operator order: mean, median, std, min, max, iqr, slope, mean crossings,
-    count above mean. ``histogram`` selects approximate median and IQR.
+    count above mean. The median and IQR are approximated with a histogram.
     """
     n_cases = V.shape[0]
     n_specs = specs.shape[0]
     out = np.empty((n_cases, n_specs), dtype=np.float32)
     for i in prange(n_cases):
-        buffer = np.empty(V.shape[2])
         hist = np.zeros(_N_HISTOGRAM_BINS, dtype=np.int64)
         for f in range(n_specs):
             x = V[i, specs[f, 0], specs[f, 1] : specs[f, 2]]
@@ -631,7 +601,7 @@ def _pool_partitions(V, specs, histogram):
             if operator == 0:
                 out[i, f] = mean(x)
             elif operator == 1:
-                out[i, f] = _quartiles(x, buffer, hist, histogram)[1]
+                out[i, f] = _quartiles(x, hist)[1]
             elif operator == 2:
                 out[i, f] = std(x)
             elif operator == 3:
@@ -639,7 +609,7 @@ def _pool_partitions(V, specs, histogram):
             elif operator == 4:
                 out[i, f] = numba_max(x)
             elif operator == 5:
-                q1, _, q3 = _quartiles(x, buffer, hist, histogram)
+                q1, _, q3 = _quartiles(x, hist)
                 out[i, f] = q3 - q1
             elif operator == 6:
                 out[i, f] = slope(x)

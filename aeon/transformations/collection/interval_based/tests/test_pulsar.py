@@ -109,7 +109,6 @@ def test_pulsar_random_state():
         {"depth": 0},
         {"n_pooling_operators": 0},
         {"selection_ratio": 1.5},
-        {"quantile_method": "sorted"},
     ],
 )
 def test_pulsar_invalid_parameters(params):
@@ -139,7 +138,7 @@ def test_pulsar_helpers():
 
     rng = np.random.RandomState(0)
     Z = rng.normal(size=(3, 20))
-    V = _local_statistic_sequences(Z, 4, 3, np.ones(7, dtype=np.bool_), False)
+    V = _local_statistic_sequences(Z, 4, 3, np.ones(7, dtype=np.bool_))
     window = Z[:, 2:14:3]
     t = np.arange(4)
     np.testing.assert_allclose(V[:, 0, 2], window.mean(axis=1))
@@ -147,10 +146,6 @@ def test_pulsar_helpers():
     np.testing.assert_allclose(V[:, 2, 2], np.polyfit(t, window.T, 1)[0])
     np.testing.assert_allclose(V[:, 3, 2], window.min(axis=1))
     np.testing.assert_allclose(V[:, 4, 2], window.max(axis=1))
-    np.testing.assert_allclose(
-        V[:, 5, 2], np.subtract(*np.percentile(window, [75, 25], axis=1))
-    )
-    np.testing.assert_allclose(V[:, 6, 2], np.median(window, axis=1))
 
     X = np.array([[0.0, 5.0], [0.1, 5.0], [1.0, 5.0], [1.1, 5.0]])
     scores = _fisher_scores(X, np.array([0, 0, 1, 1]))
@@ -171,44 +166,23 @@ def _histogram_quartiles(x, n_bins=64):
     )
 
 
-@pytest.mark.parametrize("histogram", [False, True])
-def test_pulsar_quantile_methods(histogram):
-    """Median and IQR, as local statistics and pooling operators."""
+def test_pulsar_median_iqr():
+    """Median and IQR match the original's histogram approximation."""
     rng = np.random.RandomState(0)
     Z = rng.normal(size=(3, 40))
     Z[1, :] = 2.0  # constant series
-    V = _local_statistic_sequences(Z, 7, 2, np.ones(7, dtype=np.bool_), histogram)
+    V = _local_statistic_sequences(Z, 7, 2, np.ones(7, dtype=np.bool_))
     # spec rows: (statistic, start, end, operator, level), operators 1 and 5 are
     # the median and the IQR
     specs = np.array([[0, 0, 28, 1, 0], [0, 3, 17, 5, 1]], dtype=np.int64)
-    pooled = _pool_partitions(V, specs, histogram)
+    pooled = _pool_partitions(V, specs)
 
     for i in range(3):
         window = Z[i, 5:19:2]
         means = V[i, 0]
-        if histogram:
-            q1, med, q3 = _histogram_quartiles(window)
-            expected = [_histogram_quartiles(means)[1]]
-            p1, _, p3 = _histogram_quartiles(means[3:17])
-            expected.append(p3 - p1)
-        else:
-            q1, med, q3 = np.percentile(window, [25, 50, 75])
-            expected = [
-                np.median(means),
-                np.subtract(*np.percentile(means[3:17], [75, 25])),
-            ]
+        q1, med, q3 = _histogram_quartiles(window)
+        p1, _, p3 = _histogram_quartiles(means[3:17])
+        expected = [_histogram_quartiles(means)[1], p3 - p1]
         np.testing.assert_allclose(V[i, 5, 5], q3 - q1, atol=1e-10)
         np.testing.assert_allclose(V[i, 6, 5], med, atol=1e-10)
         np.testing.assert_allclose(pooled[i], expected, rtol=1e-5, atol=1e-6)
-
-
-def test_pulsar_histogram_close_to_exact():
-    """Both quantile methods select features of the same shape and similar value."""
-    X, y = make_example_3d_numpy(n_cases=10, n_timepoints=30, random_state=0)
-    params = dict(representations=["original"], selection_ratio=0, random_state=0)
-    exact = PULSARTransformer(**params).fit_transform(X, y)
-    approx = PULSARTransformer(quantile_method="histogram", **params).fit_transform(
-        X, y
-    )
-    assert exact.shape == approx.shape
-    assert np.corrcoef(exact.ravel(), approx.ravel())[0, 1] > 0.99
