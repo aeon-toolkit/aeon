@@ -62,7 +62,7 @@ test_06_error = (
 test_09_error = "Number of units (1) should be the same as number of layers (4)."
 test_18_error = "Add default value for parameter units or set allow_none=True."
 test_19_error = "Add default value for parameter units or set allow_none=True."
-test_22_error = "Default value can only be used when allow_none=True."
+test_22_error = "When allow_none=True, no default value should be specified."
 test_25_error = "Number of units (2) should be the same as number of conv (3)."
 TEST_CASES = [
     # depth = 1
