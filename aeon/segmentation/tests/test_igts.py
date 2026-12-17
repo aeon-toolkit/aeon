@@ -51,3 +51,15 @@ def test_InformationGainSegmenter(multivariate_mean_shift):
             [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3], dtype=int
         ),
     )
+
+
+def test_igts_predict_uses_updated_params(multivariate_mean_shift):
+    """Use the current change point limit and stride when predicting."""
+    segmenter = InformationGainSegmenter(k_max=3, step=1).fit(multivariate_mean_shift)
+    segmenter.set_params(k_max=1, step=4)
+
+    labels = segmenter.predict(multivariate_mean_shift)
+    change_points = np.flatnonzero(np.diff(labels)) + 1
+
+    assert len(change_points) == 1
+    assert change_points[0] % 4 == 0

@@ -36,6 +36,7 @@ References
 
 import logging
 import math
+from copy import deepcopy
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -117,7 +118,7 @@ class _GGS:
     lamb: float = 1.0
     max_shuffles: int = 250
     verbose: bool = False
-    random_state: int = None
+    random_state: int | np.random.RandomState | None = None
 
     change_points_: npt.ArrayLike = field(init=False, default_factory=list)
     _intermediate_change_points: list[list[int]] = field(
@@ -408,16 +409,7 @@ class GreedyGaussianSegmenter(BaseSegmenter):
         If ``True`` verbose output is enabled.
     random_state : int or np.random.RandomState, default=None
         Either random seed or an instance of ``np.random.RandomState``.
-
-    Attributes
-    ----------
-    change_points_: array_like, default=[]
-        Locations of change points as integer indices. By convention change points
-        include the identity segmentation, i.e. first and last index + 1 values.
-    _intermediate_change_points: List[List[int]], default=[]
-        Intermediate values of change points for each value of k = 1...k_max
-    _intermediate_ll: List[float], default=[]
-        Intermediate values for log-likelihood for each value of k = 1...k_max
+        Prediction uses a copy of a supplied ``RandomState`` instance.
 
     Notes
     -----
@@ -456,21 +448,24 @@ class GreedyGaussianSegmenter(BaseSegmenter):
         lamb: float = 1.0,
         max_shuffles: int = 250,
         verbose: bool = False,
-        random_state: int | None = None,
+        random_state: int | np.random.RandomState | None = None,
     ):
         self.k_max = k_max
         self.lamb = lamb
         self.max_shuffles = max_shuffles
         self.verbose = verbose
         self.random_state = random_state
-        self.ggs = _GGS(
-            k_max=k_max,
-            lamb=lamb,
-            max_shuffles=max_shuffles,
-            verbose=verbose,
-            random_state=random_state,
-        )
         super().__init__(axis=0, n_segments=k_max + 1)
+
+    def _make_ggs(self) -> _GGS:
+        """Create a fresh algorithm instance with the current parameters."""
+        return _GGS(
+            k_max=self.k_max,
+            lamb=self.lamb,
+            max_shuffles=self.max_shuffles,
+            verbose=self.verbose,
+            random_state=self.random_state,
+        )
 
     def _predict(self, X):
         """Perform segmentation.
@@ -487,10 +482,13 @@ class GreedyGaussianSegmenter(BaseSegmenter):
             dimension of X. The numerical values represent distinct segments
             labels for each of the data points.
         """
-        change_points_ = self.ggs.find_change_points(X)
+        ggs = self._make_ggs()
+        if isinstance(ggs.random_state, np.random.RandomState):
+            ggs.random_state = deepcopy(ggs.random_state)
+        change_points = ggs.find_change_points(X)
 
         labels = np.zeros(X.shape[0], dtype=np.int32)
-        for i, (start, stop) in enumerate(zip(change_points_[:-1], change_points_[1:])):
+        for i, (start, stop) in enumerate(zip(change_points[:-1], change_points[1:])):
             labels[start:stop] = i
         return labels
 
@@ -512,4 +510,4 @@ class GreedyGaussianSegmenter(BaseSegmenter):
 
     def __repr__(self) -> str:
         """Return a string representation of the estimator."""
-        return self.ggs.__repr__()
+        return repr(self._make_ggs())
