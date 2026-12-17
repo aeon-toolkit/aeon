@@ -88,3 +88,21 @@ def test_weasel_v2_transform_no_y_supervised():
         match="Class values must be provided for chi2_top_k feature selection.",
     ):
         weasel.fit_transform(X_train)  # Should fail here
+
+
+def test_weasel_v2_grouped_ensemble_dispatch():
+    """Test that the ensemble-sharing fast path is used only when expected.
+
+    WEASELTransformerV2 should only use the ensemble-sharing fast path
+    (`_GroupedWeaselEnsemble`) for feature_selection="chi2_top_k", and leave
+    other feature_selection settings on the original per-member path.
+    """
+    X_train, y_train = load_unit_test(split="train")
+
+    weasel_chi2 = WEASELTransformerV2(random_state=0, feature_selection="chi2_top_k")
+    weasel_chi2.fit_transform(X_train, y_train)
+    assert weasel_chi2._grouped_ensemble is not None
+
+    weasel_none = WEASELTransformerV2(random_state=0, feature_selection="none")
+    weasel_none.fit_transform(X_train, y_train)
+    assert weasel_none._grouped_ensemble is None

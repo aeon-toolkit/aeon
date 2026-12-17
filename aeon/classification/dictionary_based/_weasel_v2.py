@@ -8,14 +8,28 @@ Time Series Classification.
 __maintainer__ = []
 __all__ = ["WEASEL_V2", "WEASELTransformerV2"]
 
+import math
+
 import numpy as np
 from joblib import Parallel, delayed
 from scipy.sparse import hstack
+from sklearn.feature_selection import chi2
 from sklearn.linear_model import RidgeClassifierCV
 from sklearn.utils import check_random_state
 
 from aeon.classification.base import BaseClassifier
 from aeon.transformations.collection.dictionary_based import SFAFast
+from aeon.transformations.collection.dictionary_based._sfa_fast import (
+    _binning_dft,
+    _dilation,
+    _mft,
+    create_bag_feature_selection,
+    create_bag_transform,
+    create_dict,
+    create_feature_names,
+    generate_words,
+    mcb,
+)
 from aeon.utils.validation import check_n_jobs
 
 # some constants on input parameters for WEASEL v2
@@ -29,6 +43,328 @@ ENSEMBLE_SIZE_LARGE = 150
 MAX_WINDOW_SMALL = 24
 MAX_WINDOW_MEDIUM = 44
 MAX_WINDOW_LARGE = 84
+
+# WEASEL 2.0 always uses a fixed alphabet size of 2 (never dynamic per-letter
+# allocation), but generate_words/mcb still expect per-letter arrays.
+_ALPHABET_SIZE = 2
+_LETTER_BITS_PER_POSITION = int(math.ceil(math.log2(_ALPHABET_SIZE)))
+
+
+def _letter_bits_array(word_length_actual):
+    """Per-letter bit-width array expected by ``generate_words``/``mcb``."""
+    return np.full(word_length_actual, _LETTER_BITS_PER_POSITION, dtype=np.uint32)
+
+
+def _alphabet_sizes_array(word_length_actual):
+    return np.full(word_length_actual, _ALPHABET_SIZE, dtype=np.int64)
+
+
+def _inverse_sqrt_win_size(window_size):
+    """Return 1.0 (always, for WEASEL 2.0's lower_bounding settings)."""
+    return 1.0
+
+
+def _dft_length_for(window_size, norm):
+    """Full (pre-support-truncation) DFT length used for variance estimation."""
+    offset = 2 if norm else 0
+    dft_length = window_size - offset
+    return dft_length + dft_length % 2
+
+
+def _draw_ensemble_configs(
+    ensemble_size,
+    window_sizes,
+    n_timepoints,
+    word_lengths,
+    norm_options,
+    binning_strategies,
+    random_state,
+):
+    """Replicate ``_parallel_fit``'s per-member draws exactly.
+
+    Same order, including the value-constant ``alphabet_size`` draw, to keep the RNG
+    stream in sync.
+    """
+    configs = []
+    for i in range(ensemble_size):
+        rng = check_random_state(None if random_state is None else random_state + i)
+        window_size = int(rng.choice(window_sizes))
+        dilation = int(
+            max(
+                1,
+                np.int32(
+                    2 ** rng.uniform(0, np.log2((n_timepoints - 1) / (window_size - 1)))
+                ),
+            )
+        )
+        _alphabet_size = rng.choice([_ALPHABET_SIZE])  # noqa: F841 -- RNG parity only
+        word_length = int(min(window_size - 2, rng.choice(word_lengths)))
+        norm = bool(rng.choice(norm_options))
+        binning_strategy = str(rng.choice(binning_strategies))
+        configs.append(
+            dict(
+                i=i,
+                window_size=window_size,
+                dilation=dilation,
+                norm=norm,
+                word_length=word_length,
+                binning_strategy=binning_strategy,
+            )
+        )
+    return configs
+
+
+class _GroupedWeaselEnsemble:
+    """Ensemble-sharing implementation of WEASEL 2.0's ``chi2_top_k`` path.
+
+    Ensemble members' randomly-drawn configs collide often enough that sharing work
+    across them pays off. Reuses aeon's existing numba kernels unchanged, at three cache
+    levels:
+
+    L1 ``(window_size, dilation, norm, first_difference)``: the variance pass
+    (``_binning_dft``) used to pick ``support``.
+
+    L2 ``(..., word_length)``: ``support`` plus the sliding Fourier transform
+    (``_mft``).
+
+    L3 ``(..., binning_strategy)``: breakpoints, words, and the fully assembled,
+    feature-selected bag-of-words block itself.
+
+    L1 groups share no state and are processed in parallel with ``n_jobs`` threads.
+
+    Bit-identical to running independent ``SFAFast`` instances through ``_parallel_fit``
+    for the same ``random_state``, for any ``n_jobs``. Only supports
+    ``feature_selection="chi2_top_k"``; other settings keep using the original
+    ``_parallel_fit`` path.
+    """
+
+    def __init__(
+        self,
+        ensemble_size,
+        window_sizes,
+        norm_options,
+        word_lengths,
+        binning_strategies,
+        use_first_differences,
+        max_feature_count,
+        random_state,
+        n_jobs=1,
+    ):
+        self.ensemble_size = ensemble_size
+        self.window_sizes = window_sizes
+        self.norm_options = norm_options
+        self.word_lengths = word_lengths
+        self.binning_strategies = binning_strategies
+        self.use_first_differences = use_first_differences
+        # per-member cap, matching _parallel_fit's own division
+        self.max_feature_count = max_feature_count // ensemble_size
+        self.random_state = random_state
+        self.n_jobs = n_jobs
+        self.configs = None
+        self._l3_cache_fit = {}  # fit artifacts needed at transform time
+
+    def _group_members(self):
+        """Group ``(member, first_difference)`` slots by their L1 key."""
+        members_by_l1 = {}
+        for cfg in self.configs:
+            for first_difference in self.use_first_differences:
+                ws, d, norm = cfg["window_size"], cfg["dilation"], cfg["norm"]
+                l1_key = (ws, d, norm, first_difference)
+                members_by_l1.setdefault(l1_key, []).append(
+                    (cfg["i"], cfg["word_length"], cfg["binning_strategy"])
+                )
+        # Largest groups first, for better load balancing when n_jobs > 1.
+        return sorted(members_by_l1.items(), key=lambda kv: -len(kv[1]))
+
+    def _concatenate(self, member_blocks):
+        ordered_blocks = [
+            member_blocks[(cfg["i"], first_difference)]
+            for cfg in self.configs
+            for first_difference in self.use_first_differences
+        ]
+        return np.concatenate(ordered_blocks, axis=1)
+
+    def fit_transform(self, X, y):
+        self.configs = _draw_ensemble_configs(
+            self.ensemble_size,
+            self.window_sizes,
+            X.shape[-1],
+            self.word_lengths,
+            self.norm_options,
+            self.binning_strategies,
+            self.random_state,
+        )
+        # L1 groups share no state, so they can run in parallel; each group's
+        # large arrays are freed when its task returns.
+        results = Parallel(n_jobs=self.n_jobs, prefer="threads")(
+            delayed(self._fit_group)(X, y, l1_key, members)
+            for l1_key, members in self._group_members()
+        )
+        member_blocks = {}
+        self._l3_cache_fit = {}
+        for blocks, fit_info in results:
+            member_blocks.update(blocks)
+            self._l3_cache_fit.update(fit_info)
+        return self._concatenate(member_blocks)
+
+    def transform(self, X):
+        """Transform held-out X using breakpoints/features cached at fit."""
+        results = Parallel(n_jobs=self.n_jobs, prefer="threads")(
+            delayed(self._transform_group)(X, l1_key, members)
+            for l1_key, members in self._group_members()
+        )
+        member_blocks = {}
+        for blocks in results:
+            member_blocks.update(blocks)
+        return self._concatenate(member_blocks)
+
+    def _fit_group(self, X, y, l1_key, members):
+        ws, d, norm, first_difference = l1_key
+        X2, X_index = _dilation(X, d, first_difference)
+        dft_var_input = _binning_dft(
+            X2,
+            ws,
+            X2.shape[-1],
+            _dft_length_for(ws, norm),
+            norm,
+            _inverse_sqrt_win_size(ws),
+            True,
+        )
+        dft_variance = np.var(dft_var_input, axis=0)
+
+        l2_cache = {}
+        l3_cache = {}
+        member_blocks = {}
+        fit_info = {}
+        for i, wl, bstrat in members:
+            full_key = (ws, d, norm, wl, bstrat, first_difference)
+            if full_key in l3_cache:
+                member_blocks[(i, first_difference)] = l3_cache[full_key]
+                continue
+
+            if wl not in l2_cache:
+                word_length_actual = wl + wl % 2
+                support = np.sort(np.argsort(-dft_variance)[:word_length_actual])
+                # mirrors SFAFast._binning(): shrink dft_length to fit the
+                # selected support before _mft
+                dft_length_truncated = int(np.max(support)) + 1
+                dft_length_truncated += dft_length_truncated % 2
+                dfts = _mft(
+                    X2,
+                    ws,
+                    dft_length_truncated,
+                    norm,
+                    support,
+                    False,
+                    True,
+                    _inverse_sqrt_win_size(ws),
+                    True,
+                )
+                # breakpoints are fit from the _binning_dft sample, not from
+                # _mft's output (matches SFAFast._binning()).
+                binning_input = dft_var_input[:, support]
+                l2_cache[wl] = (support, dfts, word_length_actual, binning_input)
+            support, dfts, word_length_actual, binning_input = l2_cache[wl]
+
+            breakpoints = mcb(
+                binning_input,
+                _alphabet_sizes_array(word_length_actual),
+                word_length_actual,
+                bstrat,
+            )
+            words = generate_words(
+                dfts,
+                False,
+                False,
+                ws,
+                breakpoints,
+                word_length_actual,
+                _letter_bits_array(word_length_actual),
+            )
+
+            feature_names_array = np.array(list(create_feature_names(words)))
+            relevant_idx = np.arange(len(feature_names_array), dtype=np.uint32)
+            bag_of_words, _ = create_bag_feature_selection(
+                X_index,
+                words.shape[0],
+                relevant_idx,
+                feature_names_array,
+                words,
+                False,
+            )
+            _, p = chi2(bag_of_words, y)
+            sel_idx = np.argsort(p)[: self.max_feature_count]
+            relevant_features = create_dict(
+                feature_names_array[sel_idx],
+                np.arange(len(sel_idx), dtype=np.uint32),
+            )
+            bag_of_words = bag_of_words[:, sel_idx]
+
+            l3_cache[full_key] = bag_of_words
+            member_blocks[(i, first_difference)] = bag_of_words
+            fit_info[full_key] = dict(
+                breakpoints=breakpoints,
+                word_length_actual=word_length_actual,
+                sel_idx=sel_idx,
+                relevant_features=relevant_features,
+                support=support,
+            )
+        return member_blocks, fit_info
+
+    def _transform_group(self, X, l1_key, members):
+        ws, d, norm, first_difference = l1_key
+        X2, X_index = _dilation(X, d, first_difference)
+
+        mft_cache = {}
+        words_cache = {}
+        member_blocks = {}
+        for i, wl, bstrat in members:
+            full_key = (ws, d, norm, wl, bstrat, first_difference)
+            if full_key in words_cache:
+                member_blocks[(i, first_difference)] = words_cache[full_key]
+                continue
+
+            fit_info = self._l3_cache_fit[full_key]
+            support = fit_info["support"]
+            word_length_actual = fit_info["word_length_actual"]
+
+            mft_key = tuple(support.tolist())
+            if mft_key not in mft_cache:
+                dft_length_truncated = int(np.max(support)) + 1
+                dft_length_truncated += dft_length_truncated % 2
+                mft_cache[mft_key] = _mft(
+                    X2,
+                    ws,
+                    dft_length_truncated,
+                    norm,
+                    support,
+                    False,
+                    True,
+                    _inverse_sqrt_win_size(ws),
+                    True,
+                )
+            dfts = mft_cache[mft_key]
+
+            words = generate_words(
+                dfts,
+                False,
+                False,
+                ws,
+                fit_info["breakpoints"],
+                word_length_actual,
+                _letter_bits_array(word_length_actual),
+            )
+            bag, _ = create_bag_transform(
+                X_index,
+                len(fit_info["sel_idx"]),
+                "chi2_top_k",
+                fit_info["relevant_features"],
+                words,
+                False,
+            )
+            words_cache[full_key] = bag
+            member_blocks[(i, first_difference)] = bag
+        return member_blocks
 
 
 class WEASEL_V2(BaseClassifier):
@@ -340,6 +676,9 @@ class WEASELTransformerV2:
         self.n_cases_ = 0
 
         self.SFA_transformers = []
+        # Set at fit time only for feature_selection == "chi2_top_k" (see
+        # _GroupedWeaselEnsemble); SFA_transformers is left empty then.
+        self._grouped_ensemble = None
 
     def fit_transform(self, X, y=None):
         """Build a WEASEL model from the training set (X, y).
@@ -390,6 +729,24 @@ class WEASELTransformerV2:
 
         # Randomly choose window sizes
         self.window_sizes = np.arange(self.min_window, self.max_window + 1, 1)
+
+        if self.feature_selection == "chi2_top_k":
+            # See _GroupedWeaselEnsemble: shares work across ensemble
+            # members whose random draws collide, same output otherwise.
+            self._grouped_ensemble = _GroupedWeaselEnsemble(
+                ensemble_size=self.ensemble_size,
+                window_sizes=self.window_sizes,
+                norm_options=self.norm_options,
+                word_lengths=self.word_lengths,
+                binning_strategies=self.binning_strategies,
+                use_first_differences=self.use_first_differences,
+                max_feature_count=self.max_feature_count,
+                random_state=self.random_state,
+                n_jobs=self.n_jobs,
+            )
+            all_words = self._grouped_ensemble.fit_transform(XX, y)
+            self.total_features_count = all_words.shape[1]
+            return all_words.astype(np.float32, copy=False)
 
         parallel_res = Parallel(n_jobs=self.n_jobs, prefer="threads")(
             delayed(_parallel_fit)(
@@ -448,6 +805,10 @@ class WEASELTransformerV2:
 
     def _transform_words(self, X):
         XX = X.squeeze(1)
+
+        if self._grouped_ensemble is not None:
+            all_words = self._grouped_ensemble.transform(XX)
+            return all_words.astype(np.float32, copy=False)
 
         parallel_res = Parallel(n_jobs=self.n_jobs, prefer="threads")(
             delayed(transformer.transform)(XX) for transformer in self.SFA_transformers
