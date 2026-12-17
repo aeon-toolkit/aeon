@@ -12,9 +12,11 @@ import math
 
 import numpy as np
 from joblib import Parallel, delayed
-from scipy.sparse import hstack
-from sklearn.feature_selection import chi2
+from numba import njit, prange
+from scipy import special
+from scipy.sparse import hstack, issparse
 from sklearn.linear_model import RidgeClassifierCV
+from sklearn.preprocessing import LabelBinarizer
 from sklearn.utils import check_random_state
 
 from aeon.classification.base import BaseClassifier
@@ -28,7 +30,6 @@ from aeon.transformations.collection.dictionary_based._sfa_fast import (
     create_dict,
     create_feature_names,
     generate_words,
-    mcb,
 )
 from aeon.utils.validation import check_n_jobs
 
@@ -45,18 +46,17 @@ MAX_WINDOW_MEDIUM = 44
 MAX_WINDOW_LARGE = 84
 
 # WEASEL 2.0 always uses a fixed alphabet size of 2 (never dynamic per-letter
-# allocation), but generate_words/mcb still expect per-letter arrays.
+# allocation), but generate_words still expects per-letter arrays.
 _ALPHABET_SIZE = 2
 _LETTER_BITS_PER_POSITION = int(math.ceil(math.log2(_ALPHABET_SIZE)))
 
+# Words below this value are counted with a lookup array instead of a dictionary.
+_MAX_LOOKUP_WORD = 2**24
+
 
 def _letter_bits_array(word_length_actual):
-    """Per-letter bit-width array expected by ``generate_words``/``mcb``."""
+    """Per-letter bit-width array expected by ``generate_words``."""
     return np.full(word_length_actual, _LETTER_BITS_PER_POSITION, dtype=np.uint32)
-
-
-def _alphabet_sizes_array(word_length_actual):
-    return np.full(word_length_actual, _ALPHABET_SIZE, dtype=np.int64)
 
 
 def _inverse_sqrt_win_size(window_size):
@@ -114,6 +114,122 @@ def _draw_ensemble_configs(
     return configs
 
 
+def _chi2_class_stats(y):
+    """Compute the part of sklearn's ``chi2`` that depends on ``y`` only."""
+    Y = LabelBinarizer(sparse_output=True).fit_transform(y)
+    if Y.shape[1] == 1:
+        Y = Y.toarray()
+        Y = np.append(1 - Y, Y, axis=1)
+    class_prob = Y.mean(axis=0).reshape(1, -1)
+    Y = Y.toarray() if issparse(Y) else Y
+    return np.ascontiguousarray(Y.T, dtype=np.float64), class_prob
+
+
+def _chi2_pvalues(bag, class_stats):
+    """Return the p-values of sklearn's ``chi2(bag, y)``, bit for bit.
+
+    Same operations as sklearn's ``chi2`` and ``_chisquare``, without the input
+    validation and the binarization of ``y`` at every call. The observed counts are
+    integers, so they are exact in float64 however the product is computed.
+    """
+    Yt, class_prob = class_stats
+    X = bag.astype(np.float64)
+    chisq = Yt @ X
+    expected = np.dot(class_prob.T, X.sum(axis=0).reshape(1, -1))
+    chisq -= expected
+    chisq **= 2
+    with np.errstate(invalid="ignore"):
+        chisq /= expected
+    return special.chdtrc(len(Yt) - 1, chisq.sum(axis=0))
+
+
+@njit(cache=True, nogil=True)
+def _feature_name_set(words):
+    """Return the same set as ``create_feature_names(words)``, faster.
+
+    Adding a word that is already in a set leaves the set unchanged, so adding each
+    distinct word once, in order of first occurrence, builds the same set, with the
+    same iteration order.
+    """
+    seen = np.zeros(int(words.max()) + 1, dtype=np.bool_)
+    feature_names = set()
+    for t_words in words:
+        for t_word in t_words:
+            if not seen[t_word]:
+                seen[t_word] = True
+                feature_names.add(t_word)
+    return feature_names
+
+
+def _feature_names(words):
+    if words.size > 0 and words.max() < _MAX_LOOKUP_WORD:
+        return np.array(list(_feature_name_set(words)))
+    return np.array(list(create_feature_names(words)))
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _count_words(words, feature_names):
+    """Count the occurrences of ``feature_names[k]`` in each row into column k."""
+    max_name = feature_names.max()
+    lookup = np.full(max_name + 1, -1, dtype=np.int64)
+    for k in range(len(feature_names)):
+        lookup[feature_names[k]] = k
+    bag = np.zeros((words.shape[0], len(feature_names)), dtype=np.uint32)
+    for j in prange(words.shape[0]):
+        for word in words[j]:
+            if word <= max_name and lookup[word] >= 0:
+                bag[j, lookup[word]] += 1
+    return bag
+
+
+def _bag_of_words(words, feature_names, X_index, fit):
+    """Bag of words of ``words`` over ``feature_names``, in that column order."""
+    if len(feature_names) == 0:
+        return np.zeros((words.shape[0], 0), dtype=np.uint32)
+    if feature_names.max() < _MAX_LOOKUP_WORD:
+        return _count_words(words, feature_names)
+    idx = np.arange(len(feature_names), dtype=np.uint32)
+    if fit:
+        return create_bag_feature_selection(
+            X_index, words.shape[0], idx, feature_names, words, False
+        )[0]
+    relevant_features = create_dict(feature_names, idx)
+    return create_bag_transform(
+        X_index, len(feature_names), "chi2_top_k", relevant_features, words, False
+    )[0]
+
+
+@njit(fastmath={"contract"}, cache=True, parallel=True)
+def _sorted_rounded_columns(dft):
+    """Return the sorted columns of ``np.round(dft, 2)``, as ``mcb`` computes them."""
+    dft = np.round(dft, 2)
+    columns = np.empty((dft.shape[1], dft.shape[0]))
+    for letter in prange(dft.shape[1]):
+        columns[letter] = np.sort(dft[:, letter])
+    return columns
+
+
+@njit(fastmath={"contract"}, cache=True)
+def _breakpoints(columns, equi_depth):
+    """Return the breakpoints of ``mcb`` for an alphabet of size 2.
+
+    ``columns`` is the output of ``_sorted_rounded_columns``, which is shared by
+    both binning strategies.
+    """
+    breakpoints = np.full(
+        (columns.shape[0], _ALPHABET_SIZE), np.finfo(np.float32).max, dtype=np.float32
+    )
+    for letter in range(columns.shape[0]):
+        column = columns[letter]
+        if equi_depth:
+            bin_index = 0 + columns.shape[1] / _ALPHABET_SIZE
+            breakpoints[letter, 0] = column[int(bin_index)]
+        else:
+            target_bin_width = (column[-1] - column[0]) / _ALPHABET_SIZE
+            breakpoints[letter, 0] = (0 + 1) * target_bin_width + column[0]
+    return breakpoints
+
+
 class _GroupedWeaselEnsemble:
     """Ensemble-sharing implementation of WEASEL 2.0's ``chi2_top_k`` path.
 
@@ -128,7 +244,8 @@ class _GroupedWeaselEnsemble:
     (``_mft``).
 
     L3 ``(..., binning_strategy)``: breakpoints, words, and the fully assembled,
-    feature-selected bag-of-words block itself.
+    feature-selected bag-of-words block itself. The sorted columns from which the
+    breakpoints are taken are shared at L2.
 
     L1 groups share no state and are processed in parallel with ``n_jobs`` threads.
 
@@ -194,10 +311,11 @@ class _GroupedWeaselEnsemble:
             self.binning_strategies,
             self.random_state,
         )
+        class_stats = _chi2_class_stats(y)
         # L1 groups share no state, so they can run in parallel; each group's
         # large arrays are freed when its task returns.
         results = Parallel(n_jobs=self.n_jobs, prefer="threads")(
-            delayed(self._fit_group)(X, y, l1_key, members)
+            delayed(self._fit_group)(X, class_stats, l1_key, members)
             for l1_key, members in self._group_members()
         )
         member_blocks = {}
@@ -218,7 +336,7 @@ class _GroupedWeaselEnsemble:
             member_blocks.update(blocks)
         return self._concatenate(member_blocks)
 
-    def _fit_group(self, X, y, l1_key, members):
+    def _fit_group(self, X, class_stats, l1_key, members):
         ws, d, norm, first_difference = l1_key
         X2, X_index = _dilation(X, d, first_difference)
         dft_var_input = _binning_dft(
@@ -262,16 +380,11 @@ class _GroupedWeaselEnsemble:
                 )
                 # breakpoints are fit from the _binning_dft sample, not from
                 # _mft's output (matches SFAFast._binning()).
-                binning_input = dft_var_input[:, support]
-                l2_cache[wl] = (support, dfts, word_length_actual, binning_input)
-            support, dfts, word_length_actual, binning_input = l2_cache[wl]
+                columns = _sorted_rounded_columns(dft_var_input[:, support])
+                l2_cache[wl] = (support, dfts, word_length_actual, columns)
+            support, dfts, word_length_actual, columns = l2_cache[wl]
 
-            breakpoints = mcb(
-                binning_input,
-                _alphabet_sizes_array(word_length_actual),
-                word_length_actual,
-                bstrat,
-            )
+            breakpoints = _breakpoints(columns, bstrat == "equi-depth")
             words = generate_words(
                 dfts,
                 False,
@@ -282,22 +395,10 @@ class _GroupedWeaselEnsemble:
                 _letter_bits_array(word_length_actual),
             )
 
-            feature_names_array = np.array(list(create_feature_names(words)))
-            relevant_idx = np.arange(len(feature_names_array), dtype=np.uint32)
-            bag_of_words, _ = create_bag_feature_selection(
-                X_index,
-                words.shape[0],
-                relevant_idx,
-                feature_names_array,
-                words,
-                False,
-            )
-            _, p = chi2(bag_of_words, y)
+            feature_names = _feature_names(words)
+            bag_of_words = _bag_of_words(words, feature_names, X_index, fit=True)
+            p = _chi2_pvalues(bag_of_words, class_stats)
             sel_idx = np.argsort(p)[: self.max_feature_count]
-            relevant_features = create_dict(
-                feature_names_array[sel_idx],
-                np.arange(len(sel_idx), dtype=np.uint32),
-            )
             bag_of_words = bag_of_words[:, sel_idx]
 
             l3_cache[full_key] = bag_of_words
@@ -305,8 +406,7 @@ class _GroupedWeaselEnsemble:
             fit_info[full_key] = dict(
                 breakpoints=breakpoints,
                 word_length_actual=word_length_actual,
-                sel_idx=sel_idx,
-                relevant_features=relevant_features,
+                feature_names=feature_names[sel_idx],
                 support=support,
             )
         return member_blocks, fit_info
@@ -354,14 +454,7 @@ class _GroupedWeaselEnsemble:
                 word_length_actual,
                 _letter_bits_array(word_length_actual),
             )
-            bag, _ = create_bag_transform(
-                X_index,
-                len(fit_info["sel_idx"]),
-                "chi2_top_k",
-                fit_info["relevant_features"],
-                words,
-                False,
-            )
+            bag = _bag_of_words(words, fit_info["feature_names"], X_index, fit=False)
             words_cache[full_key] = bag
             member_blocks[(i, first_difference)] = bag
         return member_blocks
