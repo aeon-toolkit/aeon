@@ -82,6 +82,7 @@ def edr_distance(
         Matching threshold to determine if two subsequences are considered close
         enough to be considered 'common'. If not specified as per the original paper
         epsilon is set to a quarter of the maximum standard deviation.
+        When both series are constant, the default allows exact matches.
         Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
@@ -169,6 +170,7 @@ def edr_cost_matrix(
         Matching threshold to determine if two subsequences are considered close
         enough to be considered 'common'. If not specified as per the original paper
         epsilon is set to a quarter of the maximum standard deviation.
+        When both series are constant, the default allows exact matches.
         Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
@@ -227,6 +229,23 @@ def edr_cost_matrix(
 
 
 @njit(cache=True, fastmath=True)
+def _edr_epsilon(x: np.ndarray, y: np.ndarray, epsilon: float | None) -> float | None:
+    if epsilon is not None:
+        return epsilon
+    threshold = float(max(np.std(x), np.std(y))) / 4
+    # A strict threshold of zero rejects even identical points. Use exact
+    # matching only when the automatic threshold vanishes.
+    return None if threshold == 0 else threshold
+
+
+@njit(cache=True, fastmath=True)
+def _edr_match(x: np.ndarray, y: np.ndarray, epsilon: float | None) -> bool:
+    if epsilon is None:
+        return np.array_equal(x, y)
+    return _univariate_euclidean_distance(x, y) < epsilon
+
+
+@njit(cache=True, fastmath=True)
 def _edr_distance(
     x: np.ndarray,
     y: np.ndarray,
@@ -241,8 +260,7 @@ def _edr_distance(
     """
     x_size = x.shape[1]
     y_size = y.shape[1]
-    if epsilon is None:
-        epsilon = float(max(np.std(x), np.std(y))) / 4
+    epsilon = _edr_epsilon(x, y, epsilon)
 
     prev = np.full(y_size + 1, np.inf)
     curr = np.full(y_size + 1, np.inf)
@@ -261,7 +279,7 @@ def _edr_distance(
             curr[0] = np.inf
         for j in range(1, y_size + 1):
             if bounding_matrix[i - 1, j - 1]:
-                if _univariate_euclidean_distance(x[:, i - 1], y[:, j - 1]) < epsilon:
+                if _edr_match(x[:, i - 1], y[:, j - 1], epsilon):
                     cost = 0
                 else:
                     cost = 1
@@ -286,8 +304,7 @@ def _edr_distance_unbounded(
     """Compute unbounded EDR with two rolling rows and no bounding matrix."""
     x_size = x.shape[1]
     y_size = y.shape[1]
-    if epsilon is None:
-        epsilon = float(max(np.std(x), np.std(y))) / 4
+    epsilon = _edr_epsilon(x, y, epsilon)
 
     prev = np.arange(y_size + 1, dtype=np.float64)
     curr = np.empty(y_size + 1)
@@ -295,7 +312,7 @@ def _edr_distance_unbounded(
     for i in range(1, x_size + 1):
         curr[0] = i
         for j in range(1, y_size + 1):
-            if _univariate_euclidean_distance(x[:, i - 1], y[:, j - 1]) < epsilon:
+            if _edr_match(x[:, i - 1], y[:, j - 1], epsilon):
                 cost = 0
             else:
                 cost = 1
@@ -318,8 +335,7 @@ def _edr_cost_matrix(
 ) -> np.ndarray:
     x_size = x.shape[1]
     y_size = y.shape[1]
-    if epsilon is None:
-        epsilon = float(max(np.std(x), np.std(y))) / 4
+    epsilon = _edr_epsilon(x, y, epsilon)
 
     cost_matrix = np.full((x_size + 1, y_size + 1), np.inf)
 
@@ -334,7 +350,7 @@ def _edr_cost_matrix(
     for i in range(1, x_size + 1):
         for j in range(1, y_size + 1):
             if bounding_matrix[i - 1, j - 1]:
-                if _univariate_euclidean_distance(x[:, i - 1], y[:, j - 1]) < epsilon:
+                if _edr_match(x[:, i - 1], y[:, j - 1], epsilon):
                     cost = 0
                 else:
                     cost = 1
@@ -377,6 +393,7 @@ def edr_pairwise_distance(
         Matching threshold to determine if two subsequences are considered close
         enough to be considered 'common'. If not specified as per the original paper
         epsilon is set to a quarter of the maximum standard deviation.
+        When both series are constant, the default allows exact matches.
         Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
@@ -554,6 +571,7 @@ def edr_alignment_path(
         Matching threshold to determine if two subsequences are considered close
         enough to be considered 'common'. If not specified as per the original paper
         epsilon is set to a quarter of the maximum standard deviation.
+        When both series are constant, the default allows exact matches.
         Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create

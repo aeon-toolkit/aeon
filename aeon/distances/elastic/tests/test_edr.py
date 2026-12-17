@@ -21,6 +21,26 @@ def _edr_reference(x, y, epsilon):
     return edr(0, 0) / max(len(x), len(y))
 
 
+def test_edr_constant_series():
+    """Equal constants match by default, leaving only the length difference."""
+    x = np.ones(4)
+    assert edr_distance(x, x) == 0.0
+    assert edr_distance(x, x[:3]) == 0.25
+    assert edr_distance(x, np.zeros(4)) == 1.0
+    assert edr_distance(np.zeros(4), np.full(4, 1e-180)) == 1.0
+    assert edr_cost_matrix(x, x[:3])[-1, -1] == 1
+    with pytest.warns(FutureWarning):
+        assert edr_distance(x, x[:3], window=1.0) == 0.25
+    series = np.stack([x, x])
+    assert_allclose(edr_pairwise_distance(series), np.zeros((2, 2)))
+
+
+def test_edr_explicit_zero_epsilon():
+    """A user-supplied threshold still uses the strict less-than comparison."""
+    x = np.ones(4)
+    assert edr_distance(x, x, epsilon=0.0) == 1.0
+
+
 def test_edr_dissimilar_series_of_different_length():
     """Nothing in x can match y, so every point is edited and the distance is 1."""
     x = np.zeros((1, 10))
