@@ -66,8 +66,9 @@ class BaseDeepLearningNetwork(ABC):
             raise ValueError(
                 f"Add default value for parameter {param_name} or set allow_none=True."
             )
-        if (default is not None) and (allow_none):
-            raise ValueError("Default value can only be used when allow_none=True.")
+        if (allow_none) and (default is not None):
+            error = "When allow_none=True, no default value should be specified."
+            raise ValueError(error)
         elif param is None:
             param = default
             param_name = f"default {param_name}"
@@ -139,10 +140,9 @@ class BaseDeepLearningNetwork(ABC):
                 )
         return param
 
-    @abstractmethod
     def _check_params(self):
         """Check and convert parameters to lists of length n_layers before building."""
-        pass
+        return
 
     def build_base_graph(self, x):
         """Construct the network graph without input and output layers.

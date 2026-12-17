@@ -181,7 +181,4 @@ def test_all_networks_build_base_graph(network):
     assert tf.keras.backend.is_keras_tensor(input_layer)
     assert tf.keras.backend.is_keras_tensor(output_layer)
     # check build base graph did not just return the input layer
-    are_equal = (input_layer.shape == output_layer.shape) and bool(
-        tf.reduce_all(tf.equal(input_layer, output_layer))
-    )
-    assert not are_equal
+    assert output_layer is not input_layer

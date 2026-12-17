@@ -72,6 +72,7 @@ class NBeatsNetwork(BaseDeepLearningNetwork):
         share_coefficients="deprecated",
     ):
         """Initialize the N-BEATS network."""
+        super().__init__()
         self.horizon = horizon
         self.stacks = stacks
         self.num_blocks_per_stack = num_blocks_per_stack
