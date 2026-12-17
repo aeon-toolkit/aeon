@@ -37,7 +37,7 @@ def test_nemenyi_test():
     test_clique = np.array(
         [
             [True, False, False, False],
-            [False, True, True, True],
+            [False, True, True, False],
             [False, False, True, True],
             [False, False, False, True],
         ]
@@ -65,6 +65,16 @@ def test_nemenyi_test():
     )
 
     assert np.all(cliques == test_clique)
+
+
+def test_nemenyi_test_qalpha_indexing():
+    """Verify Nemenyi critical difference uses q_alpha for k = n_estimators."""
+    # For k=2 estimators and n=10 datasets at alpha=0.05:
+    # CD(k=2) = 1.960 * sqrt(2 * 3 / 60) ~= 0.6198, whereas CD(k=3) ~= 0.7412.
+    avranks = np.array([1.16, 1.84])
+    cliques = nemenyi_test(avranks, n_datasets=10, alpha=0.05)
+    expected = np.array([[True, False], [False, True]])
+    assert np.array_equal(cliques, expected)
 
 
 def test_wilcoxon_test():
