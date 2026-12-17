@@ -293,9 +293,7 @@ class TestBaseDistanceProfileSearch:
         )
         assert np.all(np.isfinite(distances))
         exclusion_size = int(length * 0.5)
-        in_mask = (indexes[:, 0] == 2) & (
-            np.abs(indexes[:, 1] - 20) <= exclusion_size
-        )
+        in_mask = (indexes[:, 0] == 2) & (np.abs(indexes[:, 1] - 20) <= exclusion_size)
         assert not np.any(in_mask)
         if allow_trivial_matches:
             # every candidate except the masked window around X_index
