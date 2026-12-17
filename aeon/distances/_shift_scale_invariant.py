@@ -228,18 +228,16 @@ def shift_scale_invariant_pairwise_distance(
     >>> y_univariate = np.array([11., 12., 13.])
     >>> single_pw =shift_scale_invariant_pairwise_distance(X, y_univariate)
     """
-    if max_shift is None:
-        if y is None:
-            max_shift = X.shape[-1]
-        else:
-            max_shift = min(X.shape[-1], y.shape[-1])
     multivariate_conversion = _is_numpy_list_multivariate(X, y)
     _X, _ = _convert_collection_to_numba_list(X, "", multivariate_conversion)
+    _y = _X
+    if y is not None:
+        _y, _ = _convert_collection_to_numba_list(y, "y", multivariate_conversion)
 
-    if y is None:
-        return _shift_invariant_pairwise_distance(_X, _X, max_shift)
+    # read from the converted series, as X and y may be lists with no shape
+    if max_shift is None:
+        max_shift = min(_X[0].shape[-1], _y[0].shape[-1])
 
-    _y, _ = _convert_collection_to_numba_list(y, "y", multivariate_conversion)
     return _shift_invariant_pairwise_distance(_X, _y, max_shift)
 
 
