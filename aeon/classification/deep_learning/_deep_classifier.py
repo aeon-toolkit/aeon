@@ -285,16 +285,13 @@ class DeepClassifier(BaseClassifier):
             else:
                 model = deepcopy(self.training_model_)
 
-            if self.save_last_model:
-                self.save_last_model_to_file(file_path=self.file_path)
-
             self.models_.append(model)
             self.histories.append(history)
             self.training_models_.append(self.training_model_)
 
             if self.save_last_model:
                 last_name = self._get_file_name(self.last_file_name, i)
-                model.save(self._get_model_path(last_name))
+                self.training_model_.save(self._get_model_path(last_name))
 
             gc.collect()
 
@@ -350,7 +347,7 @@ class DeepClassifier(BaseClassifier):
         if file_path is None:
             file_path = self.file_path
 
-        for i, model in enumerate(self.models_):
+        for i, model in enumerate(self.training_models_):
             file_name = self._get_file_name(self.last_file_name, i)
             model.save(os.path.join(file_path, file_name + ".keras"))
 
