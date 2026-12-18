@@ -304,8 +304,8 @@ class InceptionTimeClassifier(DeepClassifier):
         classifier.models_ = [
             tf.keras.models.load_model(path, compile=False) for path in model_path
         ]
-
         classifier.ensemble_size = len(classifier.models_)
+        classifier.n_classifiers = len(classifier.models_)
 
         classifier.classes_ = classes
         classifier.n_classes_ = len(classes)

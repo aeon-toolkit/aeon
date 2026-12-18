@@ -230,6 +230,7 @@ class LITETimeClassifier(DeepClassifier):
         ]
 
         classifier.ensemble_size = len(classifier.models_)
+        classifier.n_classifiers = len(classifier.models_)
 
         classifier.classes_ = classes
         classifier.n_classes_ = len(classes)
