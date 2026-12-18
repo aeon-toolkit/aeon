@@ -46,7 +46,7 @@ def test_nbeats_network_build_and_shapes(
 
     model = tf.keras.Model(inputs=input_layer, outputs=output_layer)
 
-    expected_input_shape = (None, input_shape[0])
+    expected_input_shape = (None, input_shape[0], 1)
     assert input_layer.shape == expected_input_shape
 
     assert output_layer.shape == (None, horizon)
