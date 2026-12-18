@@ -84,10 +84,10 @@ def calc_seasonal_period(data):
     Estimate the seasonal period of a time series using autocorrelation analysis.
 
     This function computes the autocorrelation function (ACF) of
-    the input series up to lag 24. It then identifies peaks in the
-    ACF above the mean value, treating the first such peak
-    as the estimated seasonal period. If no peak is found,
-    a period of 1 is returned.
+    the input series up to half the series length, capped at 168
+    (a week of hourly data). It then identifies the strongest peak in
+    the ACF above the mean value and returns its lag as the estimated
+    seasonal period. If no peak is found, a period of 1 is returned.
 
     Parameters
     ----------
@@ -100,10 +100,14 @@ def calc_seasonal_period(data):
         The estimated seasonal period (lag) of the series. Returns 1 if no significant
         peak is detected in the autocorrelation.
     """
-    lags = acf(data, min(24, len(data) - 3))
+    max_lag = max(1, min(len(data) // 2, 168))
+    lags = acf(data, max_lag)
     lags = np.concatenate((np.array([1.0]), lags))
     mean_lags = np.mean(lags)
-    for i in range(1, len(lags) - 1):  # Skip the first (lag 0) and last elements
-        if lags[i] >= lags[i - 1] and lags[i] >= lags[i + 1] and lags[i] > mean_lags:
+    for i in range(1, len(lags)):
+        is_peak = lags[i] >= lags[i - 1] and (
+            i + 1 == len(lags) or lags[i] >= lags[i + 1]
+        )
+        if is_peak and lags[i] > mean_lags:
             return i
     return 1
