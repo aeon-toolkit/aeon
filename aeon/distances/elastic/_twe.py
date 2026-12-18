@@ -11,6 +11,7 @@ from numba.typed import List as NumbaList
 
 from aeon.distances.elastic._alignment_paths import compute_min_return_path
 from aeon.distances.elastic._bounding_matrix import create_bounding_matrix
+from aeon.distances.elastic._validation import _check_non_negative
 from aeon.distances.pointwise._euclidean import _univariate_euclidean_distance
 from aeon.utils.conversion._convert_collection import _convert_collection_to_numba_list
 from aeon.utils.decorators.numba_threading import numba_thread_handler
@@ -96,7 +97,7 @@ def twe_distance(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if nu or lmbda is negative or NaN.
 
     References
     ----------
@@ -113,6 +114,8 @@ def twe_distance(
     >>> twe_distance(x, y)
     46.017999999999994
     """
+    _check_non_negative(nu, "nu")
+    _check_non_negative(lmbda, "lmbda")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -181,7 +184,7 @@ def twe_cost_matrix(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if nu or lmbda is negative or NaN.
 
     Examples
     --------
@@ -199,6 +202,8 @@ def twe_cost_matrix(
            [12.006, 10.005,  8.004,  6.003,  4.002,  2.001,  0.   ,  2.001],
            [14.007, 12.006, 10.005,  8.004,  6.003,  4.002,  2.001,  0.   ]])
     """
+    _check_non_negative(nu, "nu")
+    _check_non_negative(lmbda, "lmbda")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -506,6 +511,7 @@ def twe_pairwise_distance(
     ValueError
         If X is not 2D or 3D array when only passing X.
         If X and y are not 1D, 2D or 3D arrays when passing both X and y.
+        If nu or lmbda is negative or NaN.
 
     Examples
     --------
@@ -540,6 +546,8 @@ def twe_pairwise_distance(
            [13.005,  0.   , 18.007],
            [19.006, 18.007,  0.   ]])
     """
+    _check_non_negative(nu, "nu")
+    _check_non_negative(lmbda, "lmbda")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)
 
