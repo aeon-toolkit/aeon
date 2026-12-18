@@ -1693,6 +1693,14 @@ def _load_collection(
                 f"{type(e).__name__}: {e}"
             ) from e
 
+        zip_name = f"{name}.zip"
+        if zip_name in downloaded_files:
+            zip_path = os.path.join(full_path, zip_name)
+            with zipfile.ZipFile(zip_path) as z:
+                z.extractall(full_path)
+                downloaded_files |= set(z.namelist())
+            os.remove(zip_path)
+
         eq_present = (
             f"{name}_eq_TRAIN.ts" in downloaded_files
             and f"{name}_eq_TEST.ts" in downloaded_files

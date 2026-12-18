@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aeon"
-version = "1.6.0"
+version = "1.7.0"
 description = "A toolkit for time series machine learning"
 authors = [
     {name = "aeon developers", email = "contact@aeon-toolkit.org"},
@@ -200,6 +200,9 @@ addopts = [
     "--rerun-except=^(?!PermissionError:).*Error:",
     "--rerun-except=Exception:",
     "--rerun-except=Skipping test",
+]
+markers = [
+    "multithreading: tests using n_jobs, skipped unless --enablethreading true",
 ]
 filterwarnings = [
     "ignore::UserWarning",
