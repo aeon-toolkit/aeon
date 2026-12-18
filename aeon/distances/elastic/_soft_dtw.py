@@ -332,9 +332,10 @@ def soft_dtw_pairwise_distance(
         return _soft_dtw_pairwise_distance(
             _X, window, itakura_max_slope, unequal_length, gamma
         )
-    _y, unequal_length = _convert_collection_to_numba_list(
+    _y, y_unequal_length = _convert_collection_to_numba_list(
         y, "y", multivariate_conversion
     )
+    unequal_length = unequal_length or y_unequal_length
     return _soft_dtw_from_multiple_to_multiple_distance(
         _X, _y, window, itakura_max_slope, unequal_length, gamma
     )
