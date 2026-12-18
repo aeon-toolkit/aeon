@@ -116,6 +116,10 @@ class YeoJohnsonTransformer(BaseSeriesTransformer):
         Xt : 2D np.ndarray
             transformed version of X
         """
+        if not np.issubdtype(X.dtype, np.floating):
+            # The transform writes its real valued result into a copy of X, so
+            # integer input must be promoted first or the result is truncated.
+            X = X.astype(np.float64)
         return _yeo_johnson_transform(X, self._lambda)
 
 

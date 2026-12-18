@@ -5,6 +5,8 @@ import pytest
 from aeon.networks import AEFCNNetwork
 from aeon.utils.validation._dependencies import _check_soft_dependencies
 
+_INPUT_SHAPE = (50, 5)
+
 
 @pytest.mark.skipif(
     not _check_soft_dependencies(["tensorflow"], severity="none"),
@@ -35,7 +37,7 @@ def test_aefcn_latent_space(latent_space_dim):
     import tensorflow as tf
 
     aefcn = AEFCNNetwork(latent_space_dim=latent_space_dim)
-    encoder, decoder = aefcn.build_network((1000, 5))
+    encoder, decoder = aefcn.build_network(_INPUT_SHAPE)
     assert isinstance(encoder, tf.keras.models.Model)
     assert isinstance(decoder, tf.keras.models.Model)
 
@@ -60,12 +62,15 @@ def test_aefcnnetwork_kernel_size(kernel_size, should_raise):
     if should_raise:
         with pytest.raises(
             ValueError,
-            match="Number of kernels .* should be the same as number of layers",
+            match="Number of kernels \\(.*\\) should be "
+            "the same as number of layers \\(.*\\)",
         ):
-            AEFCNNetwork(kernel_size=kernel_size, n_layers=3).build_network((1000, 5))
+            AEFCNNetwork(kernel_size=kernel_size, n_layers=3).build_network(
+                _INPUT_SHAPE
+            )
     else:
         aefcn = AEFCNNetwork(kernel_size=kernel_size, n_layers=3)
-        encoder, decoder = aefcn.build_network((1000, 5))
+        encoder, decoder = aefcn.build_network(_INPUT_SHAPE)
         assert isinstance(encoder, tf.keras.models.Model)
         assert isinstance(decoder, tf.keras.models.Model)
 
@@ -90,12 +95,13 @@ def test_aefcnnetwork_n_filters(n_filters, should_raise):
     if should_raise:
         with pytest.raises(
             ValueError,
-            match="Number of filters .* should be the same as number of layers",
+            match="Number of filters \\(.*\\) should be "
+            "the same as number of layers \\(.*\\)",
         ):
-            AEFCNNetwork(n_filters=n_filters, n_layers=3).build_network((1000, 5))
+            AEFCNNetwork(n_filters=n_filters, n_layers=3).build_network(_INPUT_SHAPE)
     else:
         aefcn = AEFCNNetwork(n_filters=n_filters, n_layers=3)
-        encoder, decoder = aefcn.build_network((1000, 5))
+        encoder, decoder = aefcn.build_network(_INPUT_SHAPE)
         assert isinstance(encoder, tf.keras.models.Model)
         assert isinstance(decoder, tf.keras.models.Model)
 
@@ -120,14 +126,15 @@ def test_aefcnnetwork_dilation_rate(dilation_rate, should_raise):
     if should_raise:
         with pytest.raises(
             ValueError,
-            match="Number of dilations .* should be the same as number of layers",
+            match="Number of dilation rates \\(.*\\) should be "
+            "the same as number of layers \\(.*\\)",
         ):
             AEFCNNetwork(dilation_rate=dilation_rate, n_layers=3).build_network(
-                (1000, 5)
+                _INPUT_SHAPE
             )
     else:
         aefcn = AEFCNNetwork(dilation_rate=dilation_rate, n_layers=3)
-        encoder, decoder = aefcn.build_network((1000, 5))
+        encoder, decoder = aefcn.build_network(_INPUT_SHAPE)
         assert isinstance(encoder, tf.keras.models.Model)
         assert isinstance(decoder, tf.keras.models.Model)
 
@@ -152,12 +159,13 @@ def test_aefcnnetwork_strides(strides, should_raise):
     if should_raise:
         with pytest.raises(
             ValueError,
-            match="Number of strides .* should be the same as number of layers",
+            match="Number of strides \\(.*\\) should be "
+            "the same as number of layers \\(.*\\)",
         ):
-            AEFCNNetwork(strides=strides, n_layers=3).build_network((1000, 5))
+            AEFCNNetwork(strides=strides, n_layers=3).build_network(_INPUT_SHAPE)
     else:
         aefcn = AEFCNNetwork(strides=strides, n_layers=3)
-        encoder, decoder = aefcn.build_network((1000, 5))
+        encoder, decoder = aefcn.build_network(_INPUT_SHAPE)
         assert isinstance(encoder, tf.keras.models.Model)
         assert isinstance(decoder, tf.keras.models.Model)
 
@@ -187,10 +195,10 @@ def test_aefcnnetwork_padding(padding, should_raise):
             ValueError,
             match="Number of paddings .* should be the same as number of layers",
         ):
-            AEFCNNetwork(padding=padding, n_layers=3).build_network((1000, 5))
+            AEFCNNetwork(padding=padding, n_layers=3).build_network(_INPUT_SHAPE)
     else:
         aefcn = AEFCNNetwork(padding=padding, n_layers=3)
-        encoder, decoder = aefcn.build_network((1000, 5))
+        encoder, decoder = aefcn.build_network(_INPUT_SHAPE)
         assert isinstance(encoder, tf.keras.models.Model)
         assert isinstance(decoder, tf.keras.models.Model)
 
@@ -220,10 +228,10 @@ def test_aefcnnetwork_activation(activation, should_raise):
             ValueError,
             match="Number of activations .* should be the same as number of layers",
         ):
-            AEFCNNetwork(activation=activation, n_layers=3).build_network((1000, 5))
+            AEFCNNetwork(activation=activation, n_layers=3).build_network(_INPUT_SHAPE)
     else:
         aefcn = AEFCNNetwork(activation=activation, n_layers=3)
-        encoder, decoder = aefcn.build_network((1000, 5))
+        encoder, decoder = aefcn.build_network(_INPUT_SHAPE)
         assert isinstance(encoder, tf.keras.models.Model)
         assert isinstance(decoder, tf.keras.models.Model)
 
@@ -248,12 +256,13 @@ def test_aefcnnetwork_use_bias(use_bias, should_raise):
     if should_raise:
         with pytest.raises(
             ValueError,
-            match="Number of biases .* should be the same as number of layers",
+            match="Number of use bias \\(.*\\) should be "
+            "the same as number of layers \\(.*\\)",
         ):
-            AEFCNNetwork(use_bias=use_bias, n_layers=3).build_network((1000, 5))
+            AEFCNNetwork(use_bias=use_bias, n_layers=3).build_network(_INPUT_SHAPE)
     else:
         aefcn = AEFCNNetwork(use_bias=use_bias, n_layers=3)
-        encoder, decoder = aefcn.build_network((1000, 5))
+        encoder, decoder = aefcn.build_network(_INPUT_SHAPE)
         assert isinstance(encoder, tf.keras.models.Model)
         assert isinstance(decoder, tf.keras.models.Model)
 
@@ -267,7 +276,7 @@ def test_aefcnnetwork_temporal_latent_space(temporal_latent_space):
     """Test for temporal latent space."""
     import tensorflow as tf
 
-    input_shape = (1000, 5)
+    input_shape = _INPUT_SHAPE
 
     aefcn = AEFCNNetwork(
         latent_space_dim=128, temporal_latent_space=temporal_latent_space

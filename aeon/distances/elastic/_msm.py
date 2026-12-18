@@ -715,9 +715,10 @@ def msm_pairwise_distance(
             _X, window, independent, c, itakura_max_slope, unequal_length
         )
 
-    _y, unequal_length = _convert_collection_to_numba_list(
+    _y, y_unequal_length = _convert_collection_to_numba_list(
         y, "y", multivariate_conversion
     )
+    unequal_length = unequal_length or y_unequal_length
     return _msm_from_multiple_to_multiple_distance(
         _X, _y, window, independent, c, itakura_max_slope, unequal_length
     )

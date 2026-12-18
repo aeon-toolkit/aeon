@@ -14,6 +14,7 @@ __all__ = [
 import numpy as np
 import pandas as pd
 
+from aeon.utils.numba.general import AEON_LOW_VARIANCE_THRESHOLD
 from aeon.utils.validation import _is_float_or_int_dtype
 
 
@@ -206,7 +207,7 @@ def has_missing(X):
 
 
 def is_univariate(X, axis=None):
-    """Check if X is multivariate.
+    """Check if X is univariate.
 
     Parameters
     ----------
@@ -232,6 +233,18 @@ def is_univariate(X, axis=None):
     ValueError
         Input_type not in SERIES_DATA_TYPES.
         X is 2D but axis is not 0 or 1.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import pandas as pd
+    >>> from aeon.utils.validation.series import is_univariate
+    >>> is_univariate(np.array([1, 2, 3, 4, 5]))
+    True
+    >>> is_univariate(pd.Series([1.0, 2.0, 3.0, 4.0, 5.0]))
+    True
+    >>> is_univariate(np.array([[1, 2], [3, 4], [5, 6]]), axis=0)
+    False
     """
     return get_n_channels(X, axis) == 1
 
@@ -307,7 +320,9 @@ def get_type(X, raise_error=True):
     return None
 
 
-def check_series_variance(X, threshold=1e-7, axis=None, raise_error=True):
+def check_series_variance(
+    X, threshold=AEON_LOW_VARIANCE_THRESHOLD, axis=None, raise_error=True
+):
     """Check a series has sufficient variation.
 
     Checks series is constant or per-channel std is greater than threshold.
@@ -346,6 +361,20 @@ def check_series_variance(X, threshold=1e-7, axis=None, raise_error=True):
         threshold is negative.
         Input_type not in SERIES_DATA_TYPES.
         X is 2D but axis is not 0 or 1.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import pandas as pd
+    >>> from aeon.utils.validation.series import check_series_variance
+    >>> check_series_variance(np.array([1, 2, 3, 4, 5]), threshold=1e-7)
+    True
+    >>> check_series_variance(pd.Series([1.0, 2.0, 3.0, 4.0, 5.0]), threshold=1e-7)
+    True
+    >>> x = np.ones(20)
+    >>> x[0] += 1e-9
+    >>> check_series_variance(x, raise_error=False)
+    False
     """
     if threshold < 0:
         raise ValueError("threshold must be non-negative.")
