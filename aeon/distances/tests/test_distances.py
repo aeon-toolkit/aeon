@@ -16,6 +16,7 @@ from aeon.distances._distance import (
     MIN_DISTANCES,
     SINGLE_POINT_NOT_SUPPORTED_DISTANCES,
     UNEQUAL_LENGTH_SUPPORT_DISTANCES,
+    DistanceType,
     _custom_func_pairwise,
     _resolve_key_from_distance,
 )
@@ -301,3 +302,30 @@ def test_dtw_gi_float32(dtype_x, dtype_y):
     assert dtw_gi_distance(x_, y_, init_p=init_p) == pytest.approx(
         dtw_gi_distance(x, y), rel=1e-5
     )
+
+
+@pytest.mark.parametrize(
+    "dist",
+    [d for d in DISTANCES if d["type"] == DistanceType.ELASTIC],
+    ids=lambda d: d["name"],
+)
+def test_elastic_distances_non_contiguous_1d(dist):
+    """Test elastic distances accept non-contiguous 1D arrays, such as x[::-1]."""
+    x = make_example_1d_numpy(n_timepoints=12, random_state=1)
+    y = make_example_1d_numpy(n_timepoints=12, random_state=2)
+    x_view, y_view = x[::-1], y[::2]
+    x_copy, y_copy = x_view.copy(), y_view.copy()
+    assert not x_view.flags.c_contiguous and not y_view.flags.c_contiguous
+
+    assert_almost_equal(
+        dist["distance"](x_view, y_view), dist["distance"](x_copy, y_copy)
+    )
+    if dist.get("cost_matrix") is not None:
+        np.testing.assert_allclose(
+            dist["cost_matrix"](x_view, y_view), dist["cost_matrix"](x_copy, y_copy)
+        )
+    if dist.get("alignment_path") is not None:
+        path, distance = dist["alignment_path"](x_view, y_view)
+        path_copy, distance_copy = dist["alignment_path"](x_copy, y_copy)
+        assert path == path_copy
+        assert_almost_equal(distance, distance_copy)
