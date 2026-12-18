@@ -71,11 +71,6 @@ class LITENetwork(BaseDeepLearningNetwork):
 
         super().__init__()
 
-    def _check_params(self):
-        pass
-        # nothing to check but mandatory to override
-        # abstract method from BaseDeepLearningNetwork
-
     def build_base_graph(self, x):
 
         self._check_params()  # Do noting but called for consistency...

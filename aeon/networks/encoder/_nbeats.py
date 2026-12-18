@@ -98,7 +98,7 @@ class NBeatsNetwork(BaseDeepLearningNetwork):
             None, self.stacks, "stacks", valid, default
         )
 
-        if len(input_shape) == 2 and input_shape[-1] > 1:
+        if input_shape[-1] > 1:
             raise ValueError("NBeats only supports univariate series .")
         self._lookback_period = input_shape[0]
 
@@ -106,6 +106,8 @@ class NBeatsNetwork(BaseDeepLearningNetwork):
         import tensorflow as tf
 
         self._check_params(x.shape[1:])
+
+        x = tf.keras.layers.Flatten()(x)
 
         outputs = []
         for stack_type in self._stacks:
@@ -143,10 +145,8 @@ class NBeatsNetwork(BaseDeepLearningNetwork):
         """
         import tensorflow as tf
 
-        self._check_params(input_shape)
-        input_layer = tf.keras.layers.Input(shape=(self._lookback_period,))
+        input_layer = tf.keras.layers.Input(shape=input_shape)
         x = self.build_base_graph(input_layer)
-
         return input_layer, x
 
     def _build_dense_block(self, units, activation="relu", n_layers=4):

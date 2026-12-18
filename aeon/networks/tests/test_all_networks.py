@@ -163,12 +163,9 @@ def test_all_networks_build_base_graph(network):
 
     my_network = network()
     input_shape = (100, 2)
-    input_layer = tf.keras.layers.Input(input_shape)
-
-    # # todo does not fit the structure?
     if network.__name__ == "NBeatsNetwork":
         input_shape = (100, 1)  # only works with univariate data
-        input_layer = tf.keras.layers.Input((input_shape[0],))
+    input_layer = tf.keras.layers.Input(input_shape)
 
     # if build base graph is not implemented, skip the test
     try:
