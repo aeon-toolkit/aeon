@@ -51,7 +51,6 @@ class CollectionToSeriesWrapper(SeriesInverseTransformerMixin, BaseSeriesTransfo
     _tags = {
         "input_data_type": "Series",
         "output_data_type": "Series",
-        "capability:inverse_transform": True,
         "X_inner_type": "np.ndarray",
     }
 
@@ -92,6 +91,10 @@ class CollectionToSeriesWrapper(SeriesInverseTransformerMixin, BaseSeriesTransfo
         return _single_case(self.collection_transformer_.fit_transform(X, y))
 
     def _inverse_transform(self, X, y=None):
+        if not self.get_tag("capability:inverse_transform"):
+            raise NotImplementedError(
+                f"{type(self.transformer).__name__} does not support inverse_transform."
+            )
         X = X.reshape(1, X.shape[0], X.shape[1])
 
         t = self.transformer

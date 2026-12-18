@@ -54,9 +54,9 @@ class SAST(BaseCollectionTransformer):
         the stride used when generating subsequences
     nb_inst_per_class : int, default = 1
         the number of reference time series to select per class
-    seed : int, default = None
+    random_state : int, default = None
         the seed of the random generator
-    n_jobs : int, default -1
+    n_jobs : int, default = 1
         Number of threads to use for the transform.
         The available CPU count is used if this value is less than 1
 
@@ -102,12 +102,6 @@ class SAST(BaseCollectionTransformer):
         self.lengths = lengths
         self.stride = stride
         self.nb_inst_per_class = nb_inst_per_class
-        self._kernels = None  # z-normalized subsequences
-        self._kernel_orig = None  # non z-normalized subsequences
-        self._start_points = []  # To store the start positions
-        self._classes = []  # To store the class of each shapelet
-        self._source_series = []  # To store the index of the original time series
-        self.kernels_generators_ = {}  # Reference time series
         self.n_jobs = n_jobs
         self.random_state = random_state
 
@@ -128,6 +122,13 @@ class SAST(BaseCollectionTransformer):
 
         """
         self._n_jobs = check_n_jobs(self.n_jobs)
+
+        self._kernels = None  # z-normalized subsequences
+        self._kernel_orig = []  # non z-normalized subsequences
+        self._start_points = []  # To store the start positions
+        self._classes = []  # To store the class of each shapelet
+        self._source_series = []  # To store the index of the original time series
+        self.kernels_generators_ = {}  # Reference time series
 
         X_ = np.reshape(X, (X.shape[0], X.shape[-1]))
         self._length_list = (
@@ -173,10 +174,6 @@ class SAST(BaseCollectionTransformer):
         self._kernels = np.full(
             (n_kernels, max_shp_length), dtype=np.float32, fill_value=np.nan
         )
-        self._kernel_orig = []
-        self._start_points = []  # Reset start positions
-        self._classes = []  # Reset class information
-        self._source_series = []  # Reset source series information
 
         k = 0
         for shp_length in self._length_list:
