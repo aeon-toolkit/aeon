@@ -3,8 +3,9 @@
 import os
 
 import numpy as np
+import pytest
 from numpy.testing import assert_almost_equal
-from scipy.stats import rankdata
+from scipy.stats import rankdata, studentized_range
 
 import aeon
 from aeon.benchmarking.results_loaders import get_estimator_results_as_array
@@ -75,6 +76,19 @@ def test_nemenyi_test_qalpha_indexing():
     cliques = nemenyi_test(avranks, n_datasets=10, alpha=0.05)
     expected = np.array([[True, False], [False, True]])
     assert np.array_equal(cliques, expected)
+
+
+@pytest.mark.parametrize("alpha", [0.01, 0.05, 0.1])
+@pytest.mark.parametrize("n_estimators", [2, 3, 4, 10])
+def test_nemenyi_critical_difference(alpha, n_estimators):
+    """Verify Nemenyi critical difference matches scipy studentized_range."""
+    n_datasets = 100
+    q = studentized_range.ppf(1 - alpha, n_estimators, np.inf) / np.sqrt(2)
+    cd = q * np.sqrt(n_estimators * (n_estimators + 1) / (6 * n_datasets))
+    for scale, same_clique in [(0.995, True), (1.005, False)]:
+        ranks = np.arange(n_estimators) * 10 * cd + 1
+        ranks[1:] += scale * cd - 10 * cd
+        assert nemenyi_test(ranks, n_datasets, alpha)[0, 1] == same_clique
 
 
 def test_wilcoxon_test():
