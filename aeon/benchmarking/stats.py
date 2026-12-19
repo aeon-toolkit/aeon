@@ -70,8 +70,8 @@ def nemenyi_test(ordered_avg_ranks, n_datasets, alpha):
     """
     n_estimators = len(ordered_avg_ranks)
     qalpha = _get_qalpha(alpha)
-    # calculate critical difference with Nemenyi
-    cd = qalpha[n_estimators] * np.sqrt(
+    # calculate critical difference with Nemenyi (qalpha[0] is a 0.000 placeholder)
+    cd = qalpha[n_estimators - 1] * np.sqrt(
         n_estimators * (n_estimators + 1) / (6 * n_datasets)
     )
     # compute statistically similar cliques
