@@ -25,7 +25,21 @@ def test_percentile_thresholding():
 def test_top_k_points_thresholding():
     """Test top k points thresholding."""
     threshold = top_k_points_threshold(y_true, y_score, k=2)
-    np.testing.assert_almost_equal(threshold, 0.58, decimal=2)
+    np.testing.assert_almost_equal(threshold, 0.56, decimal=2)
+    assert np.sum(y_score >= threshold) == 2
+
+
+@pytest.mark.parametrize("k", [1, 2, 3, 4])
+def test_top_k_points_thresholding_ignores_nan_scores(k):
+    """NaN scores are not counted when finding the top k points."""
+    scores = np.array([0.9, 0.8, 0.7, 0.1, np.nan, np.nan, np.nan, np.nan])
+    labels = np.zeros(8, dtype=int)
+    threshold = top_k_points_threshold(labels, scores, k=k)
+    assert np.sum(scores >= threshold) == k
+    # k from the ground truth
+    labels[:k] = 1
+    threshold = top_k_points_threshold(labels, scores)
+    assert np.sum(scores >= threshold) == k
 
 
 def test_top_k_ranges_thresholding():
