@@ -174,6 +174,7 @@ def reverse_windowing(
     mapped : np.ndarray
         Array of mapped results with the shape (n_timepoints,). The mapped results are
         aggregated windowed results for each point of the original time series.
+        Points not covered by any window are set to zero.
 
     Examples
     --------
@@ -264,11 +265,12 @@ def _reverse_windowing_strided(
     unwindowed_length = stride * (scores.shape[0] - 1) + window_size + padding_length
     mapped = np.full(unwindowed_length, fill_value=np.nan)
 
-    # only iterate over window intersections
+    # Between consecutive boundaries the set of covering windows is constant.
     indices = np.unique(np.r_[begins, ends])
     for i, j in zip(indices[:-1], indices[1:]):
         window_indices = np.flatnonzero((begins <= i) & (j - 1 < ends))
-        mapped[i:j] = reduction(scores[window_indices])
+        if window_indices.size:
+            mapped[i:j] = reduction(scores[window_indices])
 
     # replace untouched indices with 0 (especially for the padding at the end)
     np.nan_to_num(mapped, copy=False)
