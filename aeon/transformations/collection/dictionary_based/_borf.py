@@ -19,6 +19,7 @@ from sklearn.pipeline import FeatureUnion
 from sklearn.pipeline import make_pipeline as make_pipeline_sklearn
 
 from aeon.transformations.collection import BaseCollectionTransformer
+from aeon.utils.numba.general import is_constant
 from aeon.utils.validation import check_n_jobs
 
 
@@ -623,7 +624,7 @@ def _sax(
     n_windows_moving = _get_n_windows(
         sequence_size=a.size, window_size=window_size, dilation=dilation
     )
-    global_std = np.std(a)
+    global_std = 0.0 if is_constant(a) else np.std(a)
     if global_std == 0:
         return np.zeros((n_windows, word_length), dtype=np.uint16)
     seg_size = window_size // word_length
