@@ -99,6 +99,25 @@ def pytest_configure(config):
         )
 
 
+def pytest_collection_modifyitems(config, items):
+    """Mark and skip tests which use multiple threads.
+
+    Tests marked with multithreading are skipped unless --enablethreading is set.
+    The generated estimator multithreading checks are also marked, so that all
+    multithreading tests can be selected using -m multithreading.
+    """
+    from aeon.testing import testing_config
+
+    skip = pytest.mark.skip(reason="Only run with --enablethreading true")
+    for item in items:
+        if "check_estimator_multithreading" in item.name:
+            item.add_marker(pytest.mark.multithreading)
+        elif not testing_config.MULTITHREAD_TESTING and item.get_closest_marker(
+            "multithreading"
+        ):
+            item.add_marker(skip)
+
+
 class _CheckSoftDependencySkips:
     _SOFT_DEPENDENCY_TERMS = (
         "soft dependency",

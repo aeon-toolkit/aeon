@@ -47,9 +47,8 @@ class KASBA(BaseClusterer):
         Maximum number of iterations of the k-means algorithm before it is forcibly
         stopped.
     tol : float, default=1e-6
-        Relative tolerance in regard to Frobenius norm of the difference
-        in the cluster centers of two consecutive iterations to declare
-        convergence.
+        Absolute tolerance on the change in cost between iterations of barycenter
+        averaging. The outer clustering loop checks for unchanged cluster labels.
     distance_params : dict, default=None
         Dictionary containing kwargs for the distance being used. For example if you
         wanted to specify a cost for MSM you would pass
@@ -154,12 +153,16 @@ class KASBA(BaseClusterer):
                 return_distance_and_labels=True,
             )
         )
-        self.labels_, self.cluster_centers_, self.inertia_, self.n_iter_ = self._kasba(
-            X,
-            cluster_centers,
-            distances_to_centers,
-            labels,
-        )
+        try:
+            self.labels_, self.cluster_centers_, self.inertia_, self.n_iter_ = (
+                self._kasba(X, cluster_centers, distances_to_centers, labels)
+            )
+        except EmptyClusterError as err:
+            raise ValueError(
+                "Unable to find a valid cluster configuration with parameters "
+                "specified (empty clusters kept forming). Try lowering your "
+                "n_clusters."
+            ) from err
 
         return self
 
@@ -280,6 +283,10 @@ class KASBA(BaseClusterer):
     ):
         for j in range(self.n_clusters):
             current_cluster_indices = labels == j
+
+            # An empty cluster has nothing to average, keep its previous centre
+            if not np.any(current_cluster_indices):
+                continue
 
             previous_distance_to_center = distances_to_centers[current_cluster_indices]
             previous_cost = np.sum(previous_distance_to_center)

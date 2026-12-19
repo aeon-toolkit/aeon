@@ -25,7 +25,6 @@ NUMBA_DISABLED = os.environ.get("NUMBA_DISABLE_JIT") == "1"
 # exclude estimators here for short term fixes
 EXCLUDE_ESTIMATORS = [
     "HydraTransformer",  # returns a pytorch Tensor
-    "TimeSeriesAgglomerative",  # awaiting #3613
 ]
 
 # Exclude specific tests for estimators here
@@ -52,19 +51,12 @@ EXCLUDED_TESTS = {
     # missed in legacy testing, changes state in predict/transform
     "FLUSSSegmenter": ["check_non_state_changing_method"],
     "ClaSPSegmenter": ["check_non_state_changing_method"],
-    "HMMSegmenter": ["check_non_state_changing_method"],
-    "ROCKAD": ["check_non_state_changing_method"],
-    "InformationGainSegmenter": ["check_non_state_changing_method"],
     "GreedyGaussianSegmenter": ["check_non_state_changing_method"],
-    "COPOD": ["check_non_state_changing_method"],
     # Unknown issue not producing the same results
     "RISTRegressor": ["check_regressor_against_expected_results"],
     # Requires y to be passed in inverse_transform,
     # but this is not currently enabled/supported
     "DifferenceTransformer": ["check_transform_inverse_transform_equivalent"],
-    # broken by 0.63.0 numba update, see #3307 attempt to fix
-    "HIVECOTEV2": ["check_classifier_against_expected_results"],
-    "TemporalDictionaryEnsemble": ["check_classifier_against_expected_results"],
     # broken by 0.67.0 numba update on CardanoSentiment, float32 predictions lose
     # precision so small feature changes alter results
     "MultiRocketRegressor": ["check_regressor_against_expected_results"],
@@ -81,10 +73,7 @@ EXCLUDED_TESTS = {
 
 # Exclude specific tests for estimators here only when numba is disabled
 EXCLUDED_TESTS_NO_NUMBA = {
-    # See issue #622
-    "HIVECOTEV2": ["check_classifier_against_expected_results"],
     # Other failures
-    "TemporalDictionaryEnsemble": ["check_classifier_against_expected_results"],
     "OrdinalTDE": ["check_classifier_against_expected_results"],
     "MultiRocketRegressor": ["check_regressor_against_expected_results"],
     "MultiRocketHydraRegressor": ["check_regressor_against_expected_results"],
@@ -98,6 +87,7 @@ NON_STATE_CHANGING_METHODS_ARRAYLIKE = (
     "predict",
     "predict_proba",
     "transform",
+    "predict_scores",
 )
 
 # all non-state-changing methods
@@ -112,11 +102,11 @@ def _get_pr_subsample_index(python_minor, os_str):
     Map the Python versions used in the PR pytest matrix to distinct indices.
     """
     i = python_minor
-    if i == 12:
+    if i == 11:
         i = 0
     elif i == 13:
         i = 1
-    elif i == 14:
+    elif i == 15:
         i = 2
 
     if os_str == "Linux":

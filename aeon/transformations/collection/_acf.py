@@ -21,6 +21,9 @@ class AutocorrelationFunctionTransformer(BaseCollectionTransformer):
 
     Efficient implementation for collections using numba
 
+    Float32 input produces float32 output. Other numeric input produces float64
+    output.
+
     Parameters
     ----------
     n_lags : int, None or callable, default=None
@@ -80,7 +83,9 @@ class AutocorrelationFunctionTransformer(BaseCollectionTransformer):
                 f"({n_timepoints - 1})."
             )
 
-        Xt = np.zeros((n_cases, n_channels, lags))
+        dtype = np.float32 if X.dtype == np.float32 else np.float64
+        X = X.astype(dtype, copy=False)
+        Xt = np.zeros((n_cases, n_channels, lags), dtype=X.dtype)
         for n in range(n_channels):
             Xt[:, n, :] = self._acf_2d(X[:, n, :], lags)
 
@@ -91,7 +96,7 @@ class AutocorrelationFunctionTransformer(BaseCollectionTransformer):
     def _acf_2d(X, max_lag):
         n_cases, length = X.shape
 
-        X_t = np.zeros((n_cases, max_lag))
+        X_t = np.zeros((n_cases, max_lag), dtype=X.dtype)
         for i, x in enumerate(X):
             for lag in range(1, max_lag + 1):
                 lag_length = length - lag

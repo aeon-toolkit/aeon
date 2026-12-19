@@ -76,6 +76,73 @@ class RecurrentNetwork(BaseDeepLearningNetwork):
 
         super().__init__()
 
+    def _check_params(self):
+        RNN_TYPES = ["lstm", "gru", "simple"]
+        BaseDeepLearningNetwork._check_enum_param(
+            None, self.rnn_type, "rnn_type", RNN_TYPES, default="simple"
+        )
+        self._n_units = BaseDeepLearningNetwork._check_layer_param(
+            self.n_layers, self.n_units, "units", default=64
+        )
+        self._activation = BaseDeepLearningNetwork._check_layer_param(
+            self.n_layers, self.activation, "activations", allow_none=True
+        )
+
+    def build_base_graph(self, x):
+        import tensorflow as tf
+
+        self._check_params()
+
+        # Select RNN cell type
+        if self.rnn_type == "lstm":
+            self._rnn_cell = tf.keras.layers.LSTM
+        elif self.rnn_type == "gru":
+            self._rnn_cell = tf.keras.layers.GRU
+        else:  # simple
+            self._rnn_cell = tf.keras.layers.SimpleRNN
+
+        # Build RNN layers
+        for i in range(self.n_layers):
+            # Determine return_sequences for current layer
+            # All layers except the last must return sequences for stacking
+            # The last layer uses the return_sequence_last parameter
+            is_last_layer = i == (self.n_layers - 1)
+            return_sequences = (not is_last_layer) or self.return_sequence_last
+
+            # Create the recurrent layer
+            if self.bidirectional:
+                x = tf.keras.layers.Bidirectional(
+                    self._rnn_cell(
+                        units=self._n_units[i],
+                        activation=self._activation[i],
+                        return_sequences=return_sequences,
+                        name=f"{self.rnn_type}_{i + 1}",
+                    )
+                )(x)
+            else:
+                x = self._rnn_cell(
+                    units=self._n_units[i],
+                    activation=self._activation[i],
+                    return_sequences=return_sequences,
+                    name=f"{self.rnn_type}_{i + 1}",
+                )(x)
+
+            # Add appropriate dropout based on layer position
+            if is_last_layer:
+                # Apply output dropout to the last layer
+                if self.dropout_output > 0:
+                    x = tf.keras.layers.Dropout(
+                        self.dropout_output, name="dropout_output"
+                    )(x)
+            else:
+                # Apply intermediate dropout to all layers except the last
+                if self.dropout_intermediate > 0:
+                    x = tf.keras.layers.Dropout(
+                        self.dropout_intermediate, name=f"dropout_intermediate_{i + 1}"
+                    )(x)
+
+        return x
+
     def build_network(self, input_shape, **kwargs):
         """Construct a network and return its input and output layers.
 
@@ -93,87 +160,7 @@ class RecurrentNetwork(BaseDeepLearningNetwork):
         """
         import tensorflow as tf
 
-        # Validate parameters
-        if self.rnn_type not in ["lstm", "gru", "simple"]:
-            raise ValueError(
-                f"Unknown RNN type: {self.rnn_type}. Should be 'lstm', 'gru' 'simple'"
-            )
-
-        # Process n_units to a list
-        if isinstance(self.n_units, list):
-            if len(self.n_units) != self.n_layers:
-                raise ValueError(
-                    f"Number of units {len(self.n_units)} should be"
-                    f" the same as number of layers but is"
-                    f" not: {self.n_layers}"
-                )
-            self._n_units = self.n_units
-        else:
-            self._n_units = [self.n_units] * self.n_layers
-
-        # Process activation to a list
-        if isinstance(self.activation, list):
-            if len(self.activation) != self.n_layers:
-                raise ValueError(
-                    f"Number of activations {len(self.activation)} should be"
-                    f" the same as number of layers but is"
-                    f" not: {self.n_layers}"
-                )
-            self._activation = self.activation
-        else:
-            self._activation = [self.activation] * self.n_layers
-
-        # Select RNN cell type
-        if self.rnn_type == "lstm":
-            self._rnn_cell = tf.keras.layers.LSTM
-        elif self.rnn_type == "gru":
-            self._rnn_cell = tf.keras.layers.GRU
-        else:  # simple
-            self._rnn_cell = tf.keras.layers.SimpleRNN
-
-        # Create input layer
         input_layer = tf.keras.layers.Input(shape=input_shape)
-        x = input_layer
+        x = self.build_base_graph(input_layer)
 
-        # Build RNN layers
-        for i in range(self.n_layers):
-            # Determine return_sequences for current layer
-            # All layers except the last must return sequences for stacking
-            # The last layer uses the return_sequence_last parameter
-            is_last_layer = i == (self.n_layers - 1)
-            return_sequences = (not is_last_layer) or self.return_sequence_last
-
-            # Create the recurrent layer
-            if self.bidirectional:
-                x = tf.keras.layers.Bidirectional(
-                    self._rnn_cell(
-                        units=self._n_units[i],
-                        activation=self._activation[i],
-                        return_sequences=return_sequences,
-                        name=f"{self.rnn_type}_{i+1}",
-                    )
-                )(x)
-            else:
-                x = self._rnn_cell(
-                    units=self._n_units[i],
-                    activation=self._activation[i],
-                    return_sequences=return_sequences,
-                    name=f"{self.rnn_type}_{i+1}",
-                )(x)
-
-            # Add appropriate dropout based on layer position
-            if is_last_layer:
-                # Apply output dropout to the last layer
-                if self.dropout_output > 0:
-                    x = tf.keras.layers.Dropout(
-                        self.dropout_output, name="dropout_output"
-                    )(x)
-            else:
-                # Apply intermediate dropout to all layers except the last
-                if self.dropout_intermediate > 0:
-                    x = tf.keras.layers.Dropout(
-                        self.dropout_intermediate, name=f"dropout_intermediate_{i+1}"
-                    )(x)
-
-        # Return input and output layers
         return input_layer, x

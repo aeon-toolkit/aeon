@@ -7,8 +7,12 @@ import numpy as np
 from numba import njit, prange
 from numba.typed import List as NumbaList
 
-from aeon.distances.elastic._alignment_paths import compute_min_return_path
+from aeon.distances.elastic._alignment_paths import (
+    compute_min_return_path,
+    derivative_path_to_original_path,
+)
 from aeon.distances.elastic._bounding_matrix import create_bounding_matrix
+from aeon.distances.elastic._validation import _check_non_negative
 from aeon.distances.elastic._wdtw import _wdtw_cost_matrix, _wdtw_distance
 from aeon.utils.conversion._convert_collection import _convert_collection_to_numba_list
 from aeon.utils.decorators.numba_threading import numba_thread_handler
@@ -53,7 +57,7 @@ def wddtw_distance(
         is used.
     g : float, default=0.05
         Constant that controls the level of penalisation for the points with larger
-        phase difference. Default is 0.05.
+        phase difference. Default is 0.05. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -66,7 +70,7 @@ def wddtw_distance(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if g is negative or NaN.
         If n_timepoints or m_timepoints are less than 2.
 
     References
@@ -84,6 +88,7 @@ def wddtw_distance(
     >>> round(wddtw_distance(x, y))
     981
     """
+    _check_non_negative(g, "g")
     if x.ndim == 1 and y.ndim == 1:
         _x = slope_derivative_2d(x.reshape((1, x.shape[0])))
         _y = slope_derivative_2d(y.reshape((1, y.shape[0])))
@@ -122,7 +127,7 @@ def wddtw_cost_matrix(
         is used.
     g : float, default=0.05
         Constant that controls the level of penalisation for the points with larger
-        phase difference. Default is 0.05.
+        phase difference. Default is 0.05. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -135,7 +140,7 @@ def wddtw_cost_matrix(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if g is negative or NaN.
         If n_timepoints or m_timepoints are less than 2.
 
     Examples
@@ -154,6 +159,7 @@ def wddtw_cost_matrix(
            [0., 0., 0., 0., 0., 0., 0., 0.],
            [0., 0., 0., 0., 0., 0., 0., 0.]])
     """
+    _check_non_negative(g, "g")
     if x.ndim == 1 and y.ndim == 1:
         _x = slope_derivative_2d(x.reshape((1, x.shape[0])))
         _y = slope_derivative_2d(y.reshape((1, y.shape[0])))
@@ -197,7 +203,7 @@ def wddtw_pairwise_distance(
         is used.
     g : float, default=0.05
         Constant that controls the level of penalisation for the points with larger
-        phase difference. Default is 0.05.
+        phase difference. Default is 0.05. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -211,7 +217,7 @@ def wddtw_pairwise_distance(
     ValueError
         If X is not 2D or 3D array when only passing X.
         If X and y are not 1D, 2D or 3D arrays when passing both X and y.
-        If n_timepoints is less than 2.
+        If n_timepoints is less than 2, or if g is negative or NaN.
 
     Examples
     --------
@@ -246,6 +252,7 @@ def wddtw_pairwise_distance(
            [0., 0., 0.],
            [0., 0., 0.]])
     """
+    _check_non_negative(g, "g")
     multivariate_conversion = _is_numpy_list_multivariate(X, y)
     _X, unequal_length = _convert_collection_to_numba_list(
         X, "X", multivariate_conversion
@@ -256,9 +263,10 @@ def wddtw_pairwise_distance(
             _X, window, g, itakura_max_slope, unequal_length
         )
 
-    _y, unequal_length = _convert_collection_to_numba_list(
+    _y, y_unequal_length = _convert_collection_to_numba_list(
         y, "y", multivariate_conversion
     )
+    unequal_length = unequal_length or y_unequal_length
     return _wddtw_from_multiple_to_multiple_distance(
         _X, _y, window, g, itakura_max_slope, unequal_length
     )
@@ -275,14 +283,15 @@ def _wddtw_pairwise_distance(
     n_cases = len(X)
     distances = np.zeros((n_cases, n_cases))
 
-    if not unequal_length:
-        n_timepoints = X[0].shape[1]
-        bounding_matrix = create_bounding_matrix(
-            n_timepoints, n_timepoints, window, itakura_max_slope
-        )
     X_average_of_slope = NumbaList()
     for i in range(n_cases):
         X_average_of_slope.append(slope_derivative_2d(X[i]))
+
+    if not unequal_length:
+        n_timepoints = X_average_of_slope[0].shape[1]
+        bounding_matrix = create_bounding_matrix(
+            n_timepoints, n_timepoints, window, itakura_max_slope
+        )
 
     for i in prange(n_cases):
         for j in range(i + 1, n_cases):
@@ -310,11 +319,6 @@ def _wddtw_from_multiple_to_multiple_distance(
     m_cases = len(y)
     distances = np.zeros((n_cases, m_cases))
 
-    if not unequal_length:
-        bounding_matrix = create_bounding_matrix(
-            x[0].shape[1], y[0].shape[1], window, itakura_max_slope
-        )
-
     # Derive the arrays before so that we dont have to redo every iteration
     x_average_of_slope = NumbaList()
     for i in range(n_cases):
@@ -323,6 +327,14 @@ def _wddtw_from_multiple_to_multiple_distance(
     y_average_of_slope = NumbaList()
     for i in range(m_cases):
         y_average_of_slope.append(slope_derivative_2d(y[i]))
+
+    if not unequal_length:
+        bounding_matrix = create_bounding_matrix(
+            x_average_of_slope[0].shape[1],
+            y_average_of_slope[0].shape[1],
+            window,
+            itakura_max_slope,
+        )
 
     for i in prange(n_cases):
         for j in range(m_cases):
@@ -356,7 +368,7 @@ def wddtw_alignment_path(
         is used.
     g : float, default=0.05
         Constant that controls the level of penalisation for the points with larger
-        phase difference. Default is 0.05.
+        phase difference. Default is 0.05. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -366,14 +378,16 @@ def wddtw_alignment_path(
     List[Tuple[int, int]]
         The alignment path between the two time series where each element is a tuple
         of the index in x and the index in y that have the best alignment according
-        to the cost matrix.
+        to the cost matrix. The indices refer to the original series, not to their
+        derivatives. The path starts at (0, 0) and ends at
+        (n_timepoints - 1, m_timepoints - 1).
     float
         The wddtw distance between the two time series.
 
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if g is negative or NaN.
         If n_timepoints or m_timepoints are less than 2.
 
     Examples
@@ -384,10 +398,9 @@ def wddtw_alignment_path(
     >>> y = np.array([[1, 2, 3, 4]])
     >>> path, dist = wddtw_alignment_path(x, y)
     >>> path
-    [(0, 0), (1, 1)]
+    [(0, 0), (1, 1), (2, 2), (3, 3)]
     """
     cost_matrix = wddtw_cost_matrix(x, y, window, g, itakura_max_slope)
-    return (
-        compute_min_return_path(cost_matrix),
-        cost_matrix[x.shape[-1] - 3, y.shape[-1] - 3],
-    )
+    derivative_path = compute_min_return_path(cost_matrix)
+    path = derivative_path_to_original_path(derivative_path, x.shape[-1], y.shape[-1])
+    return path, cost_matrix[x.shape[-1] - 3, y.shape[-1] - 3]
