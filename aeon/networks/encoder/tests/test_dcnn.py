@@ -39,7 +39,7 @@ def test_dcnnnetwork_init(latent_space_dim, n_layers):
     not _check_soft_dependencies(["tensorflow"], severity="none"),
     reason="Tensorflow soft dependency unavailable.",
 )
-@pytest.mark.parametrize("activation", ["relu", "tanh"])
+@pytest.mark.parametrize("activation", ["relu", "tanh", None])
 def test_dcnnnetwork_activations(activation):
     """Test whether DCNNNetwork initializes correctly with different activations."""
     dcnnnet = DCNNNetwork(
