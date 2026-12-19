@@ -1020,6 +1020,7 @@ class RandomShapeletTransform(BaseCollectionTransformer):
             for n in range(i + 1, len(shapelets)):
                 if (
                     to_keep[n]
+                    and shapelets[i][_CHANNEL] == shapelets[n][_CHANNEL]
                     and shapelets[i][_LENGTH] == shapelets[n][_LENGTH]
                     and np.array_equal(shapelets[i][_VALUES], shapelets[n][_VALUES])
                 ):
