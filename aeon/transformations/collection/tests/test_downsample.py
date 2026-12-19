@@ -23,9 +23,9 @@ test_cases = [
         ],  # X_expected
     ),
     (
-        10,
+        9,
         3,
-        0.7,
+        2 / 3,
         X,
         [
             np.array([[1, 4, 7, 10], [10, 7, 4, 1]]),
@@ -103,3 +103,26 @@ def test_value_errors():
     ):
         transformer = DownsampleTransformer(downsample_by="proportion", proportion=0)
         transformer.fit_transform(X)
+
+    with pytest.raises(
+        ValueError, match="source_sfreq and target_sfreq must be strictly positive."
+    ):
+        DownsampleTransformer(
+            downsample_by="frequency", source_sfreq=10, target_sfreq=0
+        ).fit_transform(X)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"downsample_by": "proportion", "proportion": 0.1},
+        {"downsample_by": "proportion", "proportion": 0.6},
+        {"downsample_by": "frequency", "source_sfreq": 250, "target_sfreq": 100},
+        {"downsample_by": "frequency", "source_sfreq": 1000, "target_sfreq": 256},
+        {"downsample_by": "frequency", "source_sfreq": 10, "target_sfreq": 3},
+    ],
+)
+def test_unachievable_ratios_raise(params):
+    """Non-integral decimation ratios must raise ValueError instead of truncating."""
+    with pytest.raises(ValueError, match="not achievable"):
+        DownsampleTransformer(**params).fit_transform(X)
