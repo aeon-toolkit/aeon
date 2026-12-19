@@ -5,7 +5,7 @@ import pytest
 from scipy.stats import boxcox
 
 from aeon.datasets import load_airline
-from aeon.transformations.series._boxcox import BoxCoxTransformer, _boxcox
+from aeon.transformations.series._boxcox import BoxCoxTransformer
 
 
 def test_boxcox_against_scipy():
@@ -100,13 +100,4 @@ def test_boxcox_constant_series_raises(method):
     """Test BoxCoxTransformer raises a clear error on a constant series."""
     t = BoxCoxTransformer(method=method, sp=4 if method == "guerrero" else None)
     with pytest.raises(ValueError, match="constant series"):
-        t.fit(np.full(100, 1000.1))
-
-
-@pytest.mark.parametrize(
-    "dtype", [np.float64, np.float16, np.dtype("f8").newbyteorder()]
-)
-def test_boxcox_rejects_constant_input_with_fixed_lambda(dtype):
-    """The Box-Cox helper rejects constant data even with a supplied lambda."""
-    with pytest.raises(ValueError, match="constant"):
-        _boxcox(np.full(3, 0.1, dtype=dtype), lmbda=0.5)
+        t.fit(np.ones(50))

@@ -12,23 +12,6 @@ from aeon.transformations.series.base import (
     BaseSeriesTransformer,
     SeriesInverseTransformerMixin,
 )
-from aeon.utils.numba.general import is_constant
-
-
-def _is_boxcox_constant(x: np.ndarray) -> bool:
-    """Check for constant data without narrowing the input types accepted by SciPy."""
-    if (
-        x.ndim == 1
-        and x.size
-        and x.dtype.isnative
-        and (x.dtype.kind in "iu" or x.dtype in (np.float32, np.float64))
-    ):
-        return is_constant(x)
-
-    # Numba cannot handle e.g. float16 or non-native byte order. Indexing first
-    # also preserves the existing errors for scalar and empty inputs to fit.
-    first = x[0]
-    return all(value == first for value in x)
 
 
 # copy-pasted from scipy 1.7.3 since it moved in 1.8.0 and broke this estimator
@@ -158,7 +141,7 @@ class BoxCoxTransformer(SeriesInverseTransformerMixin, BaseSeriesTransformer):
         """
         X = X.squeeze()
         # Lambda cannot be estimated from constant data.
-        if _is_boxcox_constant(X):
+        if np.all(X == X[0]):
             raise ValueError(
                 "BoxCoxTransformer cannot be fitted on a constant series, as the "
                 "Box-Cox lambda is not defined for constant data."
@@ -385,7 +368,7 @@ def _boxcox(x, lmbda=None, bounds=None):
     if x.size == 0:
         return x
 
-    if _is_boxcox_constant(x):
+    if np.all(x == x[0]):
         raise ValueError("Data must not be constant.")
 
     if any(x <= 0):
