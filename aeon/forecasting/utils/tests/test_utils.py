@@ -186,6 +186,26 @@ def test_acf_degenerate_variance_branches():
     assert out2[9] == 0.0
 
 
+def test_calc_seasonal_period_finds_periods_above_24():
+    """Hourly series with a daily cycle must yield period 24, not 1."""
+    from aeon.forecasting.utils._seasonality import calc_seasonal_period
+
+    rng = np.random.default_rng(42)
+    t = np.arange(240)
+    x = 10 * np.sin(2 * np.pi * t / 24) + rng.normal(0, 1, 240)
+    assert calc_seasonal_period(x) == 24
+
+
+def test_calc_seasonal_period_keeps_periods_below_24():
+    """A 12-step cycle still returns 12 with the wider search range."""
+    from aeon.forecasting.utils._seasonality import calc_seasonal_period
+
+    rng = np.random.default_rng(0)
+    t = np.arange(240)
+    x = 10 * np.sin(2 * np.pi * t / 12) + rng.normal(0, 1, 240)
+    assert calc_seasonal_period(x) == 12
+
+
 def test_comb_edge_cases():
     """Binomial coefficient helper returns 0 outside the valid range."""
     from aeon.forecasting.utils._undifference import _comb
