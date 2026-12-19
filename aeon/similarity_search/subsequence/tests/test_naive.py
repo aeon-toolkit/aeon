@@ -184,3 +184,24 @@ def test_naive_predict_k_inf_returns_all():
     indexes, distances = est.predict(query, k=np.inf, allow_trivial_matches=True)
     assert len(indexes) == n_cases * (n_timepoints - length + 1)
     assert len(distances) == len(indexes)
+
+
+@pytest.mark.parametrize("allow_trivial_matches", [False, True])
+def test_naive_callable_distance_inf_candidates_returned(allow_trivial_matches):
+    """Candidates whose computed distance is np.inf are still returned."""
+
+    def _always_inf(x, y):
+        return np.inf
+
+    length = 8
+    n_cases, n_timepoints = 2, 20
+    X = make_example_3d_numpy(
+        n_cases=n_cases, n_channels=1, n_timepoints=n_timepoints, return_y=False
+    )
+    query = make_example_2d_numpy_series(n_channels=1, n_timepoints=length)
+    est = NaiveSubsequenceSearch(length=length, distance=_always_inf).fit(X)
+    indexes, distances = est.predict(
+        query, k=3, allow_trivial_matches=allow_trivial_matches
+    )
+    assert len(indexes) == 3
+    assert np.all(distances == np.inf)
