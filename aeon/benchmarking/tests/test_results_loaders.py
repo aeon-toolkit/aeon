@@ -23,10 +23,16 @@ from aeon.testing.utils.deep_equals import deep_equals
 
 def test_name_alias_unique():
     """Test the estimator name aliasing."""
+    seen = set()
     for key, value in NAME_ALIASES.items():
         assert isinstance(value, list)
-        assert len(value) == len(set(value))
-        assert all(key.lower() != v.lower() for v in value)
+        lower_values = [v.lower() for v in value]
+        assert len(lower_values) == len(set(lower_values))
+        assert key.lower() not in seen
+        seen.add(key.lower())
+        for v in lower_values:
+            assert v not in seen
+            seen.add(v)
 
 
 def test_estimator_alias():
@@ -45,7 +51,9 @@ def test_estimator_alias():
 
     with raises(ValueError, match="Unknown estimator name"):
         estimator_alias("NotAnEstimator")
-
+    assert estimator_alias("wddtw-kmeans") == "kmeans-wddtw"
+    assert estimator_alias("ddtw-kmedoids") == "kmedoids-ddtw"
+    assert estimator_alias("wddtw-kmedoids") == "kmedoids-wddtw"
 
 @pytest.mark.skipif(
     PR_TESTING,
