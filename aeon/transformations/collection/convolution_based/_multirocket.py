@@ -13,8 +13,8 @@ from aeon.transformations.collection import BaseCollectionTransformer
 from aeon.utils._parallel import (
     _NUMBA_RANDOM_LOCK,
     _numba_parallel_lock,
-    _numba_threads,
 )
+from aeon.utils.decorators.numba_threading import numba_thread_handler
 from aeon.utils.validation import check_n_jobs
 
 
@@ -166,6 +166,7 @@ class MultiRocket(BaseCollectionTransformer):
 
         return self
 
+    @numba_thread_handler
     def _transform(self, X, y=None):
         """Transform input time series using random convolutional kernels.
 
@@ -191,7 +192,7 @@ class MultiRocket(BaseCollectionTransformer):
 
         # Arsenal members transform in joblib threads, and overlapping
         # parallel launches abort numba's workqueue layer, see Rocket
-        with _numba_parallel_lock(), _numba_threads(self._n_jobs):
+        with _numba_parallel_lock():
             X = transform_kernels(
                 X,
                 X1,

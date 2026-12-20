@@ -3,7 +3,6 @@
 __maintainer__ = []
 __all__ = [
     "_run_jobs",
-    "_numba_threads",
     "_numba_parallel_lock",
     "_NUMBA_PARALLEL_LOCK",
     "_NUMBA_RANDOM_LOCK",
@@ -13,7 +12,7 @@ import threading
 from contextlib import contextmanager
 
 from joblib import Parallel
-from numba import config, get_num_threads, set_num_threads, threading_layer
+from numba import get_num_threads, threading_layer
 
 # numba's workqueue threading layer terminates the process when two Python
 # threads enter parallel=True regions concurrently. Estimators that call numba
@@ -27,29 +26,6 @@ _NUMBA_PARALLEL_LOCK = threading.Lock()
 # seeds np.random and then draws from it, from joblib threads, must hold this
 # lock around the call so concurrent draws do not interleave.
 _NUMBA_RANDOM_LOCK = threading.Lock()
-
-
-@contextmanager
-def _numba_threads(n_jobs):
-    """Run numba parallel code on ``n_jobs`` threads, restoring the count after.
-
-    numba's thread count is per Python thread, so this is safe to use from
-    joblib threads. ``n_jobs`` is capped at numba's thread pool size, above
-    which ``set_num_threads`` raises. It does not stop parallel launches from
-    different threads overlapping, see ``_numba_parallel_lock``.
-
-    Parameters
-    ----------
-    n_jobs : int
-        The number of threads to use. Must already be resolved to a positive
-        number, e.g. with ``check_n_jobs``.
-    """
-    prev_threads = get_num_threads()
-    try:
-        set_num_threads(min(n_jobs, config.NUMBA_NUM_THREADS))
-        yield
-    finally:
-        set_num_threads(prev_threads)
 
 
 @contextmanager

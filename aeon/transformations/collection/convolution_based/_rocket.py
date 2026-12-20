@@ -11,8 +11,8 @@ from aeon.transformations.collection import BaseCollectionTransformer, Normalize
 from aeon.utils._parallel import (
     _NUMBA_RANDOM_LOCK,
     _numba_parallel_lock,
-    _numba_threads,
 )
+from aeon.utils.decorators.numba_threading import numba_thread_handler
 from aeon.utils.validation import check_n_jobs
 
 
@@ -153,6 +153,7 @@ class Rocket(BaseCollectionTransformer):
 
         return self._transform_kernels(X)
 
+    @numba_thread_handler
     def _transform_kernels(self, X):
         """Apply fitted kernels to input that needs no further normalisation.
 
@@ -171,7 +172,7 @@ class Rocket(BaseCollectionTransformer):
         # launches overlapping aborts numba's workqueue threading layer, so
         # they are serialised under that layer, but not under tbb or omp,
         # where the transform would otherwise dominate ensemble fit time
-        with _numba_parallel_lock(), _numba_threads(self._n_jobs):
+        with _numba_parallel_lock():
             X_ = _apply_kernels(X, self.kernels)
         return X_
 

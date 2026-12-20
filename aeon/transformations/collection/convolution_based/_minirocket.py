@@ -13,8 +13,8 @@ from aeon.transformations.collection import BaseCollectionTransformer
 from aeon.utils._parallel import (
     _NUMBA_RANDOM_LOCK,
     _numba_parallel_lock,
-    _numba_threads,
 )
+from aeon.utils.decorators.numba_threading import numba_thread_handler
 from aeon.utils.validation import check_n_jobs
 
 
@@ -138,6 +138,7 @@ class MiniRocket(BaseCollectionTransformer):
         )
         return self
 
+    @numba_thread_handler
     def _transform(self, X, y=None):
         """Transform input time series.
 
@@ -156,7 +157,7 @@ class MiniRocket(BaseCollectionTransformer):
         _, n_channels, n_timepoints = X.shape
         # Arsenal members transform in joblib threads, and overlapping
         # parallel launches abort numba's workqueue layer, see Rocket
-        with _numba_parallel_lock(), _numba_threads(self._n_jobs):
+        with _numba_parallel_lock():
             if n_channels == 1:
                 X = X.squeeze(1)
                 X_ = _static_transform_uni(X, self.parameters, MiniRocket._indices)
