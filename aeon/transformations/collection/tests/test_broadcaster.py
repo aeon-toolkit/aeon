@@ -15,6 +15,7 @@ from aeon.testing.mock_estimators._mock_series_transformers import (
 from aeon.transformations.collection._series_broadcaster import (
     SeriesToCollectionBroadcaster,
 )
+from aeon.transformations.series import AutoCorrelationSeriesTransformer
 
 
 def test_broadcaster_tag_inheritance():
@@ -102,3 +103,17 @@ def test_broadcaster_no_fit(data_gen):
     assert not hasattr(wrapper, "series_transformers")
     assert_array_almost_equal(Xt, X + constant)
     assert_array_almost_equal(Xit, X)
+
+
+def test_broadcaster_inverse_transform_tag_follows_transformer():
+    """Test inverse_transform is only offered if the series transformer has one."""
+    bc = SeriesToCollectionBroadcaster(MockSeriesTransformerNoFit())
+    assert bc.get_tag("capability:inverse_transform")
+
+    bc = SeriesToCollectionBroadcaster(AutoCorrelationSeriesTransformer(n_lags=3))
+    assert not bc.get_tag("capability:inverse_transform")
+
+    X, _ = make_example_3d_numpy(n_timepoints=20)
+    bc.fit(X)
+    with pytest.raises(NotImplementedError, match="AutoCorrelationSeriesTransformer"):
+        bc.inverse_transform(bc.transform(X))
