@@ -735,7 +735,7 @@ def load_longley(return_array=True):
     path = os.path.join(MODULE, DIRNAME, name, fname)
     data = pd.read_csv(path, index_col=0)
     data = data.set_index("YEAR")
-    data.index = pd.PeriodIndex(data.index, freq="Y", name="Period")
+    data.index = pd.PeriodIndex(data.index.astype(str), freq="Y", name="Period")
     data = data.astype(float)
     if return_array:
         return data.to_numpy(copy=True).T
