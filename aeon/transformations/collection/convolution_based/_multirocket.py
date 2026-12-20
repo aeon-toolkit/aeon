@@ -139,10 +139,6 @@ class MultiRocket(BaseCollectionTransformer):
             if isinstance(self.random_state, np.random.RandomState)
             else self.random_state
         )
-        # a generator of its own rather than seeding np.random, so that channel
-        # selection is not disturbed by other threads drawing from the global
-        # state. Seeded, it draws what seeding np.random and drawing from it
-        # did, and both representations draw from the one generator in turn.
         param_rng = check_random_state(self.random_state_)
 
         _, n_channels, n_timepoints = X.shape
@@ -151,7 +147,6 @@ class MultiRocket(BaseCollectionTransformer):
                 f"n_timepoints must be >= 10, but found {n_timepoints};"
                 " zero-pad shorter series to 10 timepoints before fitting"
             )
-        # every one of the 84 base kernels needs at least one feature
         self.n_kernels_ = max(self.n_kernels, 84)
         X = self._prepare_input(X)
         if n_channels == 1:
@@ -190,8 +185,6 @@ class MultiRocket(BaseCollectionTransformer):
             X1 = np.diff(X, 1)
             transform_kernels = _transform_uni
 
-        # Arsenal members transform in joblib threads, and overlapping
-        # parallel launches abort numba's workqueue layer, see Rocket
         with _numba_parallel_lock():
             X = transform_kernels(
                 X,
@@ -206,11 +199,7 @@ class MultiRocket(BaseCollectionTransformer):
         return X
 
     def _prepare_input(self, X):
-        """Normalise if configured, then cast to float32, the same in fit and transform.
-
-        Normalising before the cast matches Rocket. asarray avoids a copy if X is
-        already float32.
-        """
+        """Normalise if configured, then cast to float32."""
         if self.normalise:
             X = (X - X.mean(axis=-1, keepdims=True)) / (
                 X.std(axis=-1, keepdims=True) + 1e-8
@@ -230,7 +219,6 @@ class MultiRocket(BaseCollectionTransformer):
 
         quantiles = _quantiles(n_kernels * n_features_per_kernel)
 
-        # see the comment on the bias fitting in _fit_multivariate
         with _NUMBA_RANDOM_LOCK:
             biases = _fit_biases_univariate(
                 X,
@@ -278,9 +266,6 @@ class MultiRocket(BaseCollectionTransformer):
 
             n_channels_start = n_channels_end
 
-        # bias fitting seeds and draws from np.random, which is global state
-        # shared across threads when JIT is disabled. Compiled, the call holds
-        # the GIL throughout, so the lock costs nothing in parallelism.
         with _NUMBA_RANDOM_LOCK:
             biases = _fit_biases_multivariate(
                 X,

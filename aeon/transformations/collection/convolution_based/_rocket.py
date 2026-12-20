@@ -125,9 +125,6 @@ class Rocket(BaseCollectionTransformer):
 
         # The only use of n_timepoints is to set the maximum dilation
         n_timepoints = X[0].shape[1]
-        # generation seeds and draws from np.random, which is global state
-        # shared across threads when JIT is disabled. Compiled, the call holds
-        # the GIL throughout, so the lock costs nothing in parallelism.
         with _NUMBA_RANDOM_LOCK:
             self.kernels = _generate_kernels(
                 n_timepoints, self.n_kernels, n_channels, self._random_state
@@ -168,10 +165,6 @@ class Rocket(BaseCollectionTransformer):
         # is already float32.
         X = np.asarray(X, dtype=np.float32)
 
-        # ensemble members transform in joblib threads. Their parallel
-        # launches overlapping aborts numba's workqueue threading layer, so
-        # they are serialised under that layer, but not under tbb or omp,
-        # where the transform would otherwise dominate ensemble fit time
         with _numba_parallel_lock():
             X_ = _apply_kernels(X, self.kernels)
         return X_

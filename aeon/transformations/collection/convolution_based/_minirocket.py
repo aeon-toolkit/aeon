@@ -129,9 +129,7 @@ class MiniRocket(BaseCollectionTransformer):
                 f"n_timepoints must be >= 9, but found {n_timepoints};"
                 " zero pad shorter series so that n_timepoints == 9"
             )
-        # asarray avoids a copy if X is already float32
         X = np.asarray(X, dtype=np.float32)
-        # every one of the 84 base kernels needs at least one feature
         self.n_kernels_ = max(self.n_kernels, 84)
         self.parameters = _static_fit(
             X, self.n_kernels_, self.max_dilations_per_kernel, random_state
@@ -152,11 +150,8 @@ class MiniRocket(BaseCollectionTransformer):
         -------
         np.ndarray (n_cases, n_features), transformed features
         """
-        # asarray avoids a copy if X is already float32
         X = np.asarray(X, dtype=np.float32)
         _, n_channels, n_timepoints = X.shape
-        # Arsenal members transform in joblib threads, and overlapping
-        # parallel launches abort numba's workqueue layer, see Rocket
         with _numba_parallel_lock():
             if n_channels == 1:
                 X = X.squeeze(1)
@@ -197,9 +192,6 @@ def _quantiles(n):
 
 
 def _static_fit(X, n_features=10_000, max_dilations_per_kernel=32, seed=None):
-    # a generator of its own rather than seeding np.random, so that channel
-    # selection is not disturbed by other threads drawing from the global
-    # state. Seeded, it draws what seeding np.random and drawing from it did.
     rng = check_random_state(seed)
     _, n_channels, n_timepoints = X.shape
     n_kernels = 84
@@ -224,9 +216,6 @@ def _static_fit(X, n_features=10_000, max_dilations_per_kernel=32, seed=None):
             n_channels, n_channels_this_combination, replace=False
         )
         n_channels_start = n_channels_end
-    # bias fitting seeds and draws from np.random, which is global state shared
-    # across threads when JIT is disabled. Compiled, the call holds the GIL
-    # throughout, so the lock costs nothing in parallelism.
     with _NUMBA_RANDOM_LOCK:
         biases = _fit_biases(
             X,

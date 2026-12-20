@@ -14,17 +14,15 @@ from contextlib import contextmanager
 from joblib import Parallel
 from numba import get_num_threads, threading_layer
 
-# numba's workqueue threading layer terminates the process when two Python
-# threads enter parallel=True regions concurrently. Estimators that call numba
-# parallel functions from joblib threads hold this lock around the launch, via
-# _numba_parallel_lock, to prevent that. Launches then run one at a time.
+# numba's workqueue threading layer terminates the process when parallel=True
+# functions are launched from two Python threads at once. Held around such
+# launches by _numba_parallel_lock.
 _NUMBA_PARALLEL_LOCK = threading.Lock()
 
 # np.random in compiled numba code uses a thread-local generator, but with
-# NUMBA_DISABLE_JIT=1 the same functions run on numpy's global RandomState,
-# which all Python threads share. Estimators that call a numba function which
-# seeds np.random and then draws from it, from joblib threads, must hold this
-# lock around the call so concurrent draws do not interleave.
+# NUMBA_DISABLE_JIT=1 it is numpy's global RandomState, shared by all Python
+# threads. Hold this lock around calls to numba functions that seed np.random
+# and draw from it, so concurrent calls do not interleave their draws.
 _NUMBA_RANDOM_LOCK = threading.Lock()
 
 
@@ -32,10 +30,9 @@ _NUMBA_RANDOM_LOCK = threading.Lock()
 def _numba_parallel_lock():
     """Hold ``_NUMBA_PARALLEL_LOCK`` if numba's threading layer needs it.
 
-    Only the workqueue layer aborts on parallel launches from different Python
-    threads overlapping. tbb and omp allow it, and holding the lock under them
-    would make ensemble members that transform in joblib threads run one at a
-    time for no benefit.
+    Only the workqueue layer aborts when parallel launches from different Python
+    threads overlap. tbb and omp allow it, so under them the lock would only
+    serialise concurrent callers.
     """
     # numba picks the layer when it starts its thread pool, which
     # get_num_threads does if needed. threading_layer raises before that.
