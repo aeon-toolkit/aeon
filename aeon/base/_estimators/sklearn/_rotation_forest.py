@@ -10,9 +10,7 @@ __all__ = ["BaseRotationForest"]
 import time
 
 import numpy as np
-import pandas as pd
 from joblib import delayed
-from scipy.sparse import issparse
 from sklearn.base import BaseEstimator, is_classifier
 from sklearn.exceptions import NotFittedError
 from sklearn.tree import (
@@ -25,6 +23,7 @@ from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import validate_data
 
 from aeon.base._base import _clone_estimator
+from aeon.base._estimators.sklearn._validation import _check_sklearn_X
 from aeon.utils._parallel import _run_jobs
 from aeon.utils.validation import check_n_jobs
 
@@ -162,7 +161,7 @@ class BaseRotationForest(BaseEstimator):
         self._is_classifier = is_classifier(self)
 
         # data processing
-        X = self._check_X(X)
+        X = _check_sklearn_X(self, X)
         X, y = validate_data(self, X=X, y=y, ensure_min_samples=2, accept_sparse=False)
 
         if self._is_classifier:
@@ -652,7 +651,7 @@ class BaseRotationForest(BaseEstimator):
 
     def _prepare_predict_X(self, X):
         """Validate, subset and normalise X for prediction."""
-        X = self._check_X(X)
+        X = _check_sklearn_X(self, X)
         X = validate_data(self, X=X, reset=False, accept_sparse=False)
 
         # replace missing values with 0 and remove useless attributes
@@ -692,28 +691,3 @@ class BaseRotationForest(BaseEstimator):
                 current_attribute += 1
 
         return groups
-
-    def _check_X(self, X):
-        if issparse(X):
-            return X
-
-        task = "classifier" if is_classifier(self) else "regressor"
-        msg = (
-            f"{self.__class__.__name__} is not a time series {task}. "
-            "A valid sklearn input such as a 2d numpy array is required. "
-            "Sparse input formats are currently not supported."
-        )
-        if isinstance(X, pd.DataFrame):
-            X = X.to_numpy()
-        else:
-            try:
-                X = np.array(X)
-            except Exception:
-                raise ValueError(msg)
-
-        if isinstance(X, np.ndarray) and len(X.shape) == 3 and X.shape[1] == 1:
-            X = np.reshape(X, (X.shape[0], -1))
-        elif not isinstance(X, np.ndarray) or len(X.shape) > 2:
-            raise ValueError(msg)
-
-        return X

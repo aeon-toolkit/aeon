@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
+from aeon.base._estimators.sklearn._validation import _check_sklearn_X
 from aeon.classification.sklearn import RotationForestClassifier
 from aeon.regression.sklearn import RotationForestRegressor
 from aeon.testing.data_generation import make_example_2d_numpy_collection
@@ -28,14 +29,14 @@ def test_rotf_input(cls):
     rotf = cls()
 
     # a univariate 3d array is squeezed to 2d
-    X = rotf._check_X(np.random.random((n_cases, 1, n_timepoints)))
+    X = _check_sklearn_X(rotf, np.random.random((n_cases, 1, n_timepoints)))
     assert X.shape == (n_cases, n_timepoints)
 
     # multivariate 3d and ragged inputs are rejected
     with pytest.raises(ValueError, match="not a time series"):
-        rotf._check_X(np.random.random((n_cases, n_channels, n_timepoints)))
+        _check_sklearn_X(rotf, np.random.random((n_cases, n_channels, n_timepoints)))
     with pytest.raises(ValueError, match="not a time series"):
-        rotf._check_X([[1, 2, 3], [4, 5], [6, 7, 8]])
+        _check_sklearn_X(rotf, [[1, 2, 3], [4, 5], [6, 7, 8]])
 
     # constant attributes leave nothing to fit on
     X_constant = np.zeros((n_cases, n_timepoints))

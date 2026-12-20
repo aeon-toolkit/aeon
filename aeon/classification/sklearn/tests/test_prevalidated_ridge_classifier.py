@@ -6,7 +6,10 @@ from sklearn.utils.validation import check_is_fitted
 
 from aeon.classification.convolution_based import HydraClassifier
 from aeon.classification.sklearn import PrevalidatedRidgeClassifier
-from aeon.testing.data_generation import make_example_3d_numpy
+from aeon.testing.data_generation import (
+    make_example_2d_numpy_collection,
+    make_example_3d_numpy,
+)
 from aeon.utils.validation._dependencies import _check_soft_dependencies
 
 
@@ -203,13 +206,23 @@ def test_prevalidated_ridge_classifier_best_loss_is_loocv_log_loss(n_classes):
     [
         (np.eye(4) * 1e19, "overflows float32"),
         (np.eye(4) * 1e39, "infinity"),
-        (np.eye(4)[:, np.newaxis, :], "dim 3"),
+        (np.ones((4, 2, 4)), "not a time series classifier"),
     ],
 )
 def test_prevalidated_ridge_classifier_invalid_X(X, match):
-    """Test values too large for float32 and 3D time series input are rejected."""
+    """Test values too large for float32 and multivariate 3D input are rejected."""
     with pytest.raises(ValueError, match=match):
         PrevalidatedRidgeClassifier().fit(X, [0, 1, 0, 1])
+
+
+def test_prevalidated_ridge_classifier_univariate_3d():
+    """Test univariate 3D collections are treated as 2D tabular data."""
+    X, y = make_example_2d_numpy_collection(n_cases=10, n_timepoints=8, random_state=0)
+
+    clf = PrevalidatedRidgeClassifier().fit(X[:, np.newaxis, :], y)
+    expected = PrevalidatedRidgeClassifier().fit(X, y).predict_proba(X)
+
+    np.testing.assert_array_equal(clf.predict_proba(X[:, np.newaxis, :]), expected)
 
 
 @pytest.mark.skipif(

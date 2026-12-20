@@ -10,6 +10,8 @@ from sklearn.preprocessing import LabelBinarizer
 from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import check_is_fitted, validate_data
 
+from aeon.base._estimators.sklearn._validation import _check_sklearn_X
+
 EPS = np.finfo(np.float32).eps
 LOG_EPS = np.log(EPS)
 
@@ -126,6 +128,7 @@ class PrevalidatedRidgeClassifier(ClassifierMixin, BaseEstimator):
         If only one class is seen no model is fitted, and that class is always
         predicted.
         """
+        X = _check_sklearn_X(self, X)
         X, y = validate_data(
             self,
             X=X,
@@ -290,6 +293,7 @@ class PrevalidatedRidgeClassifier(ClassifierMixin, BaseEstimator):
             Predicted probabilities using the ordering in classes_.
         """
         check_is_fitted(self)
+        X = _check_sklearn_X(self, X)
         X = validate_data(self, X=X, reset=False, accept_sparse=False, dtype=np.float32)
 
         # treat case of single class seen in fit
