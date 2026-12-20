@@ -10,7 +10,7 @@ from sklearn.preprocessing import LabelBinarizer
 from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import check_is_fitted, validate_data
 
-from aeon.base._estimators.sklearn._validation import _check_sklearn_X
+from aeon.utils.sklearn import _check_sklearn_X
 
 EPS = np.finfo(np.float32).eps
 LOG_EPS = np.log(EPS)

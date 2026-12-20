@@ -4,10 +4,10 @@ import numpy as np
 import pytest
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
-from aeon.base._estimators.sklearn._validation import _check_sklearn_X
 from aeon.classification.sklearn import RotationForestClassifier
 from aeon.regression.sklearn import RotationForestRegressor
 from aeon.testing.data_generation import make_example_2d_numpy_collection
+from aeon.utils.sklearn import _check_sklearn_X
 
 n_cases = 10
 n_channels = 4

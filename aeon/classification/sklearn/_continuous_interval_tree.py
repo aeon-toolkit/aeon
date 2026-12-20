@@ -20,7 +20,7 @@ from sklearn.utils import check_random_state
 from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import validate_data
 
-from aeon.base._estimators.sklearn._validation import _check_sklearn_X
+from aeon.utils.sklearn import _check_sklearn_X
 
 
 class _TreeNode:

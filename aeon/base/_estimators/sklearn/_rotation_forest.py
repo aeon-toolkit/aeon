@@ -23,8 +23,8 @@ from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import validate_data
 
 from aeon.base._base import _clone_estimator
-from aeon.base._estimators.sklearn._validation import _check_sklearn_X
 from aeon.utils._parallel import _run_jobs
+from aeon.utils.sklearn import _check_sklearn_X
 from aeon.utils.validation import check_n_jobs
 
 
