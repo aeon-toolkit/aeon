@@ -442,7 +442,7 @@ class ElbowClassPairwise(BaseChannelSelector):
         """Return the rank of channels for ECP."""
         all_index = self.distance_frame.sum(axis=1).sort_values(ascending=False).index
         series = self.distance_frame.sum(axis=1)
-        series.drop(
-            index=list(set(all_index) - set(self.channels_selected_)), inplace=True
+        series = series.drop(
+            index=list(set(all_index) - set(self.channels_selected_))
         )
         return series.sort_values(ascending=False).index.tolist()

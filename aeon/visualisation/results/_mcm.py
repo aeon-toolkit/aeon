@@ -556,7 +556,7 @@ def _draw(
 
     longest_string = max(annot_out["longest_string"], longest_string)
 
-    df_annotations.drop("comparates", inplace=True, axis=1)
+    df_annotations = df_annotations.drop("comparates", axis=1)
     df_annotations_np = np.asarray(df_annotations)
 
     figsize = _get_fig_size(
