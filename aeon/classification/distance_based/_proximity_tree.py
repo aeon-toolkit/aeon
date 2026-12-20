@@ -205,6 +205,15 @@ class ProximityTree(BaseClassifier):
             X, der_X, y, unique_classes, rng
         )
 
+        # If every case is sent to the same exemplar the split separates nothing
+        # (e.g. constant or indistinguishable series), so recursing on it would
+        # never terminate. Stop and make this node a leaf instead.
+        if any(len(split) == len(X) for split in node_splits):
+            return _ProximityNode(
+                is_leaf=True,
+                class_distribution=class_distribution,
+            )
+
         # Create root node
         node = _ProximityNode(is_leaf=False, splitter=splitter)
 

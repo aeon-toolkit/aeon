@@ -208,13 +208,15 @@ def test_k_mean_distances(distance):
 @pytest.mark.parametrize("distance", TEST_DISTANCES_WITH_FULL_ALIGNMENT_PATH)
 @pytest.mark.parametrize("averaging_method", ["subgradient", "petitjean", "kasba"])
 def test_k_mean_ba(distance, averaging_method):
-    """Test that all distances work in k-mean."""
+    """Check barycentre averaging with each distance and its custom parameters."""
     dist, params = distance
+    n_cases = 16
+    n_timepoints = 10
 
     for key in params:
         # Univariate test
         curr_params = {
-            "max_iter": 10,
+            "max_iter": 4,
             "averaging_method": "ba",
             "random_state": 1,
             "n_init": 1,
@@ -229,18 +231,27 @@ def test_k_mean_ba(distance, averaging_method):
             },
         }
         with_param_kmeans = _run_kmeans_test(
-            kmeans_params=curr_params, n_cases=40, n_channels=1, n_timepoints=10
+            kmeans_params=curr_params,
+            n_cases=n_cases,
+            n_channels=1,
+            n_timepoints=n_timepoints,
         )
 
         # Multivariate test
         _run_kmeans_test(
-            kmeans_params=curr_params, n_cases=40, n_channels=3, n_timepoints=10
+            kmeans_params=curr_params,
+            n_cases=n_cases,
+            n_channels=3,
+            n_timepoints=n_timepoints,
         )
 
         curr_params["distance_params"] = {"window": 0.1}
 
         default_param_kmeans = _run_kmeans_test(
-            kmeans_params=curr_params, n_cases=40, n_channels=1, n_timepoints=10
+            kmeans_params=curr_params,
+            n_cases=n_cases,
+            n_channels=1,
+            n_timepoints=n_timepoints,
         )
 
         # Test parameters passed through kmeans

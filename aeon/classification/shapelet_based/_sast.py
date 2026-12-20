@@ -29,13 +29,13 @@ class SASTClassifier(BaseClassifier):
         If None, will be inferred during fit as np.arange(3, X.shape[1])
     stride : int, default = 1
         the stride used when generating subsequences
-    nb_inst_per_class : int default = 1
+    nb_inst_per_class : int, default = 1
         the number of reference time series to select per class
     random_state : int, default = None
         the random_state of the random generator
     classifier : sklearn compatible classifier, default = None
         if None, a RidgeClassifierCV(alphas=np.logspace(-3, 3, 10)) is used.
-    n_jobs : int, default -1
+    n_jobs : int, default = 1
         Number of threads to use for the transform.
 
     Attributes
