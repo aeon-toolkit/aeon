@@ -9,7 +9,7 @@ __all__ = [
 ]
 
 import threading
-from contextlib import contextmanager
+from contextlib import nullcontext
 
 from joblib import Parallel
 from numba import get_num_threads, threading_layer
@@ -26,22 +26,19 @@ _NUMBA_PARALLEL_LOCK = threading.Lock()
 _NUMBA_RANDOM_LOCK = threading.Lock()
 
 
-@contextmanager
 def _numba_parallel_lock():
-    """Hold ``_NUMBA_PARALLEL_LOCK`` if numba's threading layer needs it.
+    """Return ``_NUMBA_PARALLEL_LOCK`` if numba's threading layer needs it.
 
     Only the workqueue layer aborts when parallel launches from different Python
-    threads overlap. tbb and omp allow it, so under them the lock would only
-    serialise concurrent callers.
+    threads overlap. tbb and omp allow it, so under them a no-op context is
+    returned instead of a lock that would only serialise concurrent callers.
     """
     # numba picks the layer when it starts its thread pool, which
     # get_num_threads does if needed. threading_layer raises before that.
     get_num_threads()
     if threading_layer() == "workqueue":
-        with _NUMBA_PARALLEL_LOCK:
-            yield
-    else:
-        yield
+        return _NUMBA_PARALLEL_LOCK
+    return nullcontext()
 
 
 def _run_jobs(tasks, n_jobs, backend=None, prefer=None):

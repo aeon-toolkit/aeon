@@ -50,6 +50,8 @@ def numba_thread_handler(func: Callable) -> Callable:
     - `check_n_jobs()` is used to translate negative values (e.g. `-1`) or
       other conventions into a concrete thread count.
     """
+    sig = inspect.signature(func)
+    params = list(sig.parameters.keys())
 
     @functools.wraps(func)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
@@ -62,8 +64,6 @@ def numba_thread_handler(func: Callable) -> Callable:
         else:
             # B) Otherwise, inspect the signature to see which positional argument
             #    corresponds to n_jobs, if any.
-            sig = inspect.signature(func)
-            params = list(sig.parameters.keys())
             if "n_jobs" in params:
                 idx = params.index("n_jobs")
                 if idx < len(args):
