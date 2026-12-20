@@ -55,6 +55,7 @@ def test_estimator_alias():
     assert estimator_alias("ddtw-kmedoids") == "kmedoids-ddtw"
     assert estimator_alias("wddtw-kmedoids") == "kmedoids-wddtw"
 
+
 @pytest.mark.skipif(
     PR_TESTING,
     reason="Only run on overnights because it relies on external website.",
