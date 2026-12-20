@@ -379,3 +379,17 @@ def test_kmedoids_distance_cache_symmetry():
     # only the reversed orientation is populated
     km._distance_cache[1, 0] = 7.0
     assert km._compute_distance(X, 0, 1) == 7.0
+
+
+@pytest.mark.parametrize(
+    "params, match",
+    [
+        ({"n_clusters": 0}, "n_clusters must be at least 1, got 0"),
+        ({"n_init": 0}, "n_init must be at least 1, got 0"),
+    ],
+)
+def test_kmedoids_invalid_n_clusters_n_init(params, match):
+    """n_clusters and n_init below 1 raise a clear ValueError."""
+    X = _small_data()
+    with pytest.raises(ValueError, match=match):
+        TimeSeriesKMedoids(**{"n_clusters": 2, **params}).fit(X)
