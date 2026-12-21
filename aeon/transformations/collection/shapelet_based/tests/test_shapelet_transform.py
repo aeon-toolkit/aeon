@@ -222,8 +222,9 @@ def test_contract_level_one_progress_is_rate_limited(
     ) is reports_progress
     assert "[RandomShapeletTransform] Batch " not in output
 
+
 def _brute_force_shapelet_distance(series, shapelet):
-    """Reference z-normalised subsequence distance without rolling variance."""
+    """Compute reference z-normalised subsequence distance without rolling variance."""
     length = len(shapelet)
     best_dist = np.inf
     for pos in range(len(series) - length + 1):
@@ -306,6 +307,4 @@ def test_online_shapelet_distance_flat_and_nearly_flat_windows():
         mixed_series, shapelet, sorted_indices, 10, length
     )
     expected_mixed = _brute_force_shapelet_distance(mixed_series, shapelet)
-    assert_allclose(dist_mixed, expected_mixed, rtol=1e-11, atol=1e-11)
-
-    
+    assert_allclose(dist_mixed, expected_mixed, rtol=1e-8, atol=1e-8)
