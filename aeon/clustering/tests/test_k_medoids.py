@@ -386,7 +386,8 @@ def test_alternate_with_duplicate_series(init):
     """Test alternate k-medoids handles a medoid that gets no cases assigned.
 
     With duplicate series, two initial medoids can be identical, so every case
-    goes to the first of them and the other cluster is empty.
+    goes to the first of them and the other cluster is empty. The empty cluster's
+    medoid should move to the case furthest from its medoid.
     """
     rng = np.random.default_rng(0)
     series = rng.normal(size=(3, 1, 20))
@@ -398,3 +399,6 @@ def test_alternate_with_duplicate_series(init):
         labels = kmedoids.fit_predict(X)
         assert len(labels) == len(X)
         assert kmedoids.cluster_centers_.shape == (3, 1, 20)
+        # the empty cluster's medoid is moved, so all three clusters are used
+        assert len(np.unique(labels)) == 3
+        assert kmedoids.inertia_ == 0

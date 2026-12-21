@@ -238,8 +238,9 @@ class TimeSeriesKMedoids(BaseClusterer):
         for i in range(self.n_clusters):
             curr_indexes = np.where(assignment_indexes == i)[0]
             if len(curr_indexes) == 0:
-                # No case was assigned to this medoid (for example, it is a
-                # duplicate of another medoid), so keep the current one
+                # Only reached if _handle_empty_clusters could not fill the
+                # cluster (every case is at distance 0 from a medoid), so keep
+                # the current medoid
                 new_center_indexes.append(current_center_indexes[i])
             else:
                 new_center_indexes.append(self._compute_medoids(X, curr_indexes))
@@ -405,6 +406,9 @@ class TimeSeriesKMedoids(BaseClusterer):
         old_indexes = None
         for i in range(self.max_iter):
             indexes, inertia = self._assign_clusters(X, cluster_center_indexes)
+            cluster_center_indexes, indexes, inertia = self._handle_empty_clusters(
+                X, cluster_center_indexes, indexes, inertia
+            )
 
             if np.abs(old_inertia - inertia) < self.tol:
                 break
@@ -426,6 +430,9 @@ class TimeSeriesKMedoids(BaseClusterer):
                 print(f"Iteration {i}, inertia {inertia}.")  # noqa: T001, T201
 
         labels, inertia = self._assign_clusters(X, cluster_center_indexes)
+        cluster_center_indexes, labels, inertia = self._handle_empty_clusters(
+            X, cluster_center_indexes, labels, inertia
+        )
         centers = X[cluster_center_indexes]
 
         return labels, centers, inertia, i + 1
@@ -436,6 +443,42 @@ class TimeSeriesKMedoids(BaseClusterer):
         X_indexes = np.arange(X.shape[0], dtype=int)
         pairwise_matrix = self._compute_pairwise(X, X_indexes, cluster_center_indexes)
         return pairwise_matrix.argmin(axis=1), pairwise_matrix.min(axis=1).sum()
+
+    def _handle_empty_clusters(
+        self,
+        X: np.ndarray,
+        cluster_center_indexes: np.ndarray,
+        labels: np.ndarray,
+        inertia: float,
+    ) -> tuple[np.ndarray, np.ndarray, float]:
+        """Move the medoid of each empty cluster to the case furthest from its medoid.
+
+        A cluster is empty when no case is closer to its medoid than to another
+        medoid, for example when two medoids are at distance 0 from each other
+        (duplicate series, or series that an elastic distance cannot tell apart).
+        As in ``TimeSeriesKMeans``, the empty cluster's medoid is replaced by the
+        case that is furthest from its closest medoid, which reduces inertia the
+        most.
+        """
+        cluster_center_indexes = np.array(cluster_center_indexes, copy=True)
+        X_indexes = np.arange(X.shape[0], dtype=int)
+        empty_clusters = np.setdiff1d(np.arange(self.n_clusters), labels)
+        j = 0
+        while empty_clusters.size > 0 and j <= self.n_clusters:
+            pairwise_matrix = self._compute_pairwise(
+                X, X_indexes, cluster_center_indexes
+            )
+            min_distances = pairwise_matrix.min(axis=1)
+            furthest = min_distances.argmax()
+            if min_distances[furthest] == 0:
+                # Every case is at distance 0 from a medoid, so moving a medoid
+                # cannot fill the empty cluster
+                break
+            cluster_center_indexes[empty_clusters[0]] = furthest
+            labels, inertia = self._assign_clusters(X, cluster_center_indexes)
+            empty_clusters = np.setdiff1d(np.arange(self.n_clusters), labels)
+            j += 1
+        return cluster_center_indexes, labels, inertia
 
     def _check_params(self, X: np.ndarray) -> None:
         self._random_state = check_random_state(self.random_state)
