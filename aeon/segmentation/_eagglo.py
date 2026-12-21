@@ -441,7 +441,6 @@ def _gof_update(i, gof_, left, right, distances, sizes):
     return fit
 
 
-@njit(fastmath=True, cache=True)
 def len_penalty(x: pd.DataFrame) -> int:
     """Penalize goodness-of-fit statistic for number of change points."""
     return -len(x)
