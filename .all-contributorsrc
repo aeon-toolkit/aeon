@@ -3142,6 +3142,15 @@
       "contributions": [
         "test"
       ]
+    },
+    {
+      "login": "AliMKCL",
+      "name": "Ali Murat Keçeli",
+      "avatar_url": "https://avatars.githubusercontent.com/u/189412387?v=4",
+      "profile": "http://alimuratkeceli.com",
+      "contributions": [
+        "doc"
+      ]
     }
   ],
   "commitType": "docs"

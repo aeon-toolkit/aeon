@@ -719,3 +719,41 @@ def test_derivative_dtw_pairwise_matches_single_with_bounding(name, kwargs):
     expected = np.array([[single(a[0], b[0], **kwargs) for b in x] for a in x])
     assert_almost_equal(pairwise(x, **kwargs), expected)
     assert_almost_equal(pairwise(x, x, **kwargs), expected)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "adtw",
+        "ddtw",
+        "edr",
+        "erp",
+        "lcss",
+        "msm",
+        "shape_dtw",
+        "soft_dtw",
+        "twe",
+        "wddtw",
+        "wdtw",
+    ],
+)
+def test_windowed_pairwise_mixed_lengths_x_single_length_y(name):
+    """Pairwise results must match single distances for mixed-length X.
+
+    Regression test for gh-4150: the unequal-length flag computed for X was
+    overwritten by the flag for y, so a single bounding matrix built from the
+    first pair was reused for series of other lengths.
+    """
+    rng = np.random.default_rng(0)
+    long_ = rng.normal(size=(1, 12))
+    short = rng.normal(size=(1, 6))
+    other = rng.normal(size=(1, 9))
+    X = [long_, short]
+    y = [other]
+
+    single = getattr(aeon_distances, f"{name}_distance")
+    pairwise = getattr(aeon_distances, f"{name}_pairwise_distance")
+    expected = np.array([single(x, other, window=0.2) for x in X])
+    got = pairwise(X, y, window=0.2)[:, 0]
+    assert np.all(np.isfinite(got))
+    assert_almost_equal(got, expected)

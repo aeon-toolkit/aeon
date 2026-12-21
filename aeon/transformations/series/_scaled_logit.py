@@ -7,6 +7,7 @@ from copy import deepcopy
 from warnings import warn
 
 import numpy as np
+from scipy.special import expit
 
 from aeon.transformations.series.base import (
     BaseSeriesTransformer,
@@ -128,8 +129,11 @@ class ScaledLogitSeriesTransformer(
         inverse transformed version of X
         """
         if self.upper_bound is not None and self.lower_bound is not None:
-            X_inv_transformed = (self.upper_bound * np.exp(X) + self.lower_bound) / (
-                np.exp(X) + 1
+            # Subtracting expit(X) from 1 would lose small weights for large X.
+            lower_weight = expit(-1.0 * X)
+            upper_weight = expit(X)
+            X_inv_transformed = (
+                self.lower_bound * lower_weight + self.upper_bound * upper_weight
             )
         elif self.upper_bound is not None:
             X_inv_transformed = self.upper_bound - np.exp(-X)

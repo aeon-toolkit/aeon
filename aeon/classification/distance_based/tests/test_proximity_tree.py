@@ -90,3 +90,14 @@ def test_get_derivatives_and_std():
     clf = ProximityTree()
     assert_array_equal(clf._get_derivatives(X_list), clf._get_derivatives(X_list))
     assert clf._get_std(X_list) == clf._get_std(X_list)
+
+
+def test_indistinguishable_series_make_a_leaf():
+    """Test fit terminates when no exemplar can separate the training cases."""
+    X, y = make_example_3d_numpy(n_cases=14, n_channels=1, n_timepoints=30)
+    X = np.ones_like(X)
+    clf = ProximityTree(random_state=0)
+    clf.fit(X, y)
+    probs = clf.predict_proba(X)
+    assert probs.shape == (14, 2)
+    assert_array_equal(probs.sum(axis=1), np.ones(14))
