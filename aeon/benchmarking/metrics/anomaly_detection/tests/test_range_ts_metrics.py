@@ -172,3 +172,23 @@ def test_range_f_score_beta_is_the_weighted_harmonic_mean():
     )
     # precision 0.75, recall 0.6. The old denominator returned 1.666667.
     np.testing.assert_almost_equal(score, 0.714286, decimal=6)
+
+
+def test_udf_gamma_precision_and_f_score():
+    """Range precision and F-score accept the documented 'udf_gamma' cardinality."""
+    y_true = np.array([1, 1, 0, 1, 1, 0])
+    y_pred = np.array([1, 1, 1, 1, 1, 0])
+    # The predicted range covers 4 of its 5 points and overlaps 2 true ranges,
+    # so gamma is 1 / (1 + 0.1 * 2). Each true range is fully covered by one
+    # predicted range, so gamma is 1 / (1 + 0.1 * 1) for recall.
+    precision = 0.8 / 1.2
+    recall = 1 / 1.1
+    _execute_test_case(
+        y_true,
+        y_pred,
+        expected_precision=precision,
+        expected_recall=recall,
+        expected_f1=2 * precision * recall / (precision + recall),
+        name="udf_gamma",
+        cardinality="udf_gamma",
+    )

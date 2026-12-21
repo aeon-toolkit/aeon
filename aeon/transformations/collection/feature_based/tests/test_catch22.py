@@ -773,3 +773,12 @@ def test_catch22_float32_output_dtype():
     result_no_norm = c22_no_norm.fit_transform(X)
     assert result_no_norm.shape == (6, 22)
     assert result_no_norm.dtype == np.float32
+
+
+def test_catch22_series_of_length_two():
+    """Test Catch22 does not raise a ZeroDivisionError on a series of two points."""
+    X = make_example_3d_numpy(n_cases=4, n_channels=1, n_timepoints=2, return_y=False)
+    Xt = Catch22().fit_transform(X)
+    assert Xt.shape == (4, 22)
+    # the lag-2 mutual information is undefined for fewer than 3 points
+    assert np.isnan(Xt[:, 4]).all()

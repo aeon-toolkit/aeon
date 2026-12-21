@@ -7,7 +7,7 @@ import shutil
 import tempfile
 from inspect import signature
 from urllib.error import URLError
-from zipfile import BadZipFile
+from zipfile import BadZipFile, ZipFile
 
 import numpy as np
 import pandas as pd
@@ -28,6 +28,7 @@ from aeon.datasets._data_loaders import (
     _alias_datatype_check,
     _download_and_extract,
     _get_channel_strings,
+    _load_collection,
     _load_data,
     _load_header_info,
     _load_saved_dataset,
@@ -565,6 +566,28 @@ def test_download_archive_eeg_raises(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="load_classification"):
         download_archive("EEG", extract_path=str(extract_path))
     assert not extract_path.exists()
+
+
+def test_load_collection_zip_only_record(tmp_path, monkeypatch):
+    """Test _load_collection extracts a record that only holds <name>.zip."""
+    data_dir = os.path.join(os.path.dirname(aeon.__file__), "datasets/data/UnitTest")
+
+    def _download_zip(record_id, target_dir):
+        os.makedirs(target_dir, exist_ok=True)
+        with ZipFile(os.path.join(target_dir, "UnitTest.zip"), "w") as z:
+            for split in ("TRAIN", "TEST"):
+                z.write(
+                    os.path.join(data_dir, f"UnitTest_{split}.ts"),
+                    f"UnitTest_{split}.ts",
+                )
+        return {"UnitTest.zip"}
+
+    monkeypatch.setattr(
+        "aeon.datasets._data_loaders._download_all_zenodo_files", _download_zip
+    )
+    X, y = _load_collection("UnitTest", {"UnitTest": 0}, extract_path=str(tmp_path))
+    assert X.shape == (42, 1, 24)
+    assert not (tmp_path / "UnitTest" / "UnitTest.zip").exists()
 
 
 @pytest.mark.skipif(

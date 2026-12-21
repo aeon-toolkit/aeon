@@ -19,6 +19,7 @@ from numba.typed import Dict
 from sklearn.utils import check_random_state
 
 from aeon.classification.base import BaseClassifier
+from aeon.utils.numba.general import AEON_NUMBA_STD_THRESHOLD
 from aeon.utils.validation import check_n_jobs
 
 # largest number of cases for which the LOOCV nearest neighbour search
@@ -1378,7 +1379,7 @@ def _incremental_stds(series, end, window_size):
     r_window_length = 1.0 / window_size
     mean = series_sum * r_window_length
     buf = math.sqrt(square_sum * r_window_length - mean * mean)
-    stds[0] = buf if buf > 1e-8 else 1.0
+    stds[0] = buf if buf > AEON_NUMBA_STD_THRESHOLD else 1.0
 
     for w in range(1, end):
         series_sum += series[w + window_size - 1] - series[w - 1]
@@ -1388,7 +1389,7 @@ def _incremental_stds(series, end, window_size):
             - series[w - 1] * series[w - 1]
         )
         buf = math.sqrt(square_sum * r_window_length - mean * mean)
-        stds[w] = buf if buf > 1e-8 else 1.0
+        stds[w] = buf if buf > AEON_NUMBA_STD_THRESHOLD else 1.0
 
     return stds
 
@@ -1409,6 +1410,9 @@ def _mft_all(X, window_size, length, norm_offset, inverse_sqrt_win_size):
     for i in range(half):
         phis[i * 2] = math.cos(2 * math.pi * (-i) / window_size)
         phis[i * 2 + 1] = -math.sin(2 * math.pi * (-i) / window_size)
+        if (2 * i) % window_size == 0:
+            # sin is exactly 0 at multiples of pi, math.sin returns ~1e-16
+            phis[i * 2 + 1] = 0.0
 
     # cos/sin(2*pi*t*i/w) is periodic in (t*i) mod w, so one table of size
     # window_size replaces all trig calls in the first-window DFT
@@ -1418,6 +1422,10 @@ def _mft_all(X, window_size, length, norm_offset, inverse_sqrt_win_size):
         angle = 2 * math.pi * k / window_size
         cos_t[k] = math.cos(angle)
         sin_t[k] = math.sin(angle)
+    if window_size % 2 == 0:
+        # sin(pi) is exactly 0. math.sin returns ~1.2e-16, which would make
+        # the imaginary part of the Nyquist coefficient rounding noise.
+        sin_t[window_size // 2] = 0.0
 
     out_len = length - norm_offset
     out = np.zeros((n_cases, end, out_len))
@@ -1479,6 +1487,10 @@ def _binning_dft_all(
         angle = 2 * math.pi * k / window_size
         cos_t[k] = math.cos(angle)
         sin_t[k] = math.sin(angle)
+    if window_size % 2 == 0:
+        # sin(pi) is exactly 0. math.sin returns ~1.2e-16, which would make
+        # the imaginary part of the Nyquist coefficient rounding noise.
+        sin_t[window_size // 2] = 0.0
 
     out = np.zeros((n_cases, num_windows_per_inst, dft_length))
     for case in range(n_cases):
@@ -1500,7 +1512,7 @@ def _binning_dft_all(
                 squared_deviation_sum += deviation * deviation
 
             std = math.sqrt(squared_deviation_sum / window_size)
-            if std == 0.0:
+            if std <= AEON_NUMBA_STD_THRESHOLD:
                 std = 1.0
             factor = inverse_sqrt_win_size / std
 

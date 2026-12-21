@@ -170,6 +170,12 @@ def test_get_type_errors():
     with pytest.raises(TypeError, match="contain numeric values only"):
         get_type(df)
 
+    df = pd.DataFrame(
+        {"a": [1.0, 2.0]}, index=pd.MultiIndex.from_tuples([(0, 0), (0, 0)])
+    )
+    with pytest.raises(TypeError, match="duplicate"):
+        get_type(df)
+
 
 def _make_flat_collection(X):
     if isinstance(X, pd.DataFrame):
