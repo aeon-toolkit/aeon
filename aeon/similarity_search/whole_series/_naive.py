@@ -188,7 +188,8 @@ class NaiveSeriesSearch(BaseWholeSeriesSearch):
                 raise ValueError(
                     f"X_index must be between 0 and {self.n_cases_ - 1}, got {X_index}"
                 )
-            dist_profile[X_index] = np.inf
+            # np.nan marks an excluded series, np.inf stays a regular distance
+            dist_profile[X_index] = np.nan
 
         if k == np.inf:
             k = len(dist_profile)

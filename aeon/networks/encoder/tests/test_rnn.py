@@ -20,7 +20,11 @@ def test_rnn_network_rnn_type(rnn_type):
     input_shape = (100, 5)
 
     if rnn_type == "invalid":
-        with pytest.raises(ValueError, match="Unknown RNN type"):
+        with pytest.raises(
+            ValueError,
+            match="""Invalid rnn_type: 'invalid'. Allowed values are """
+            r"""\['lstm', 'gru', 'simple'\].""",
+        ):
             rnn_network = RecurrentNetwork(rnn_type=rnn_type)
             input_layer, output_layer = rnn_network.build_network(input_shape)
     else:

@@ -666,9 +666,10 @@ def shape_dtw_pairwise_distance(
             transformed_x=transformed_x,
             unequal_length=unequal_length,
         )
-    _y, unequal_length = _convert_collection_to_numba_list(
+    _y, y_unequal_length = _convert_collection_to_numba_list(
         y, "y", multivariate_conversion
     )
+    unequal_length = unequal_length or y_unequal_length
 
     return _shape_dtw_from_multiple_to_multiple_distance(
         x=_X,

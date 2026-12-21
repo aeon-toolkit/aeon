@@ -173,6 +173,7 @@ def test_rotf_contract_level_one_progress_is_rate_limited(
     assert "[RotationForestClassifier] Estimator " not in output
 
 
+@pytest.mark.multithreading
 def test_parallel_verbose_fit_preserves_predictions(capsys):
     """Verbose batching preserves deterministic parallel RotationForest output."""
     X, y = load_unit_test(split="train", return_type="numpy2d")
