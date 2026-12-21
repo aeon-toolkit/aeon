@@ -1040,23 +1040,25 @@ def _online_shapelet_distance(series, shapelet, sorted_indicies, position, lengt
     if position + length > len(series):
         position = int((len(series) - length) / 2)
 
+    ref = series[position]
     sum = 0.0
     sum2 = 0.0
     shapelet_sq_sum = 0.0
     for i in range(length):
-        val = series[position + i]
+        val = series[position + i] - ref
         sum += val
         sum2 += val * val
         shapelet_sq_sum += shapelet[i] * shapelet[i]
 
     mean = sum / length
-    std = math.sqrt((sum2 - mean * mean * length) / length)
+    var = (sum2 - mean * mean * length) / length
+    std = math.sqrt(var) if var > 0.0 else 0.0
 
     if std > AEON_NUMBA_STD_THRESHOLD:
         inv_std = 1.0 / std
         best_dist = 0.0
         for i in range(length):
-            temp = shapelet[i] - (series[position + i] - mean) * inv_std
+            temp = shapelet[i] - (series[position + i] - ref - mean) * inv_std
             best_dist += temp * temp
     else:
         # flat subsequence normalises to zeros, so the distance is ||shapelet||^2
@@ -1074,21 +1076,22 @@ def _online_shapelet_distance(series, shapelet, sorted_indicies, position, lengt
         pos = position - i
         traverse_left = pos >= 0
         if traverse_left:
-            start = series[pos]
-            end = series[pos + length]
+            start = series[pos] - ref
+            end = series[pos + length] - ref
 
             left_sum += start - end
             left_sum2 += start * start - end * end
 
             mean = left_sum / length
-            std = math.sqrt((left_sum2 - mean * mean * length) / length)
+            var = (left_sum2 - mean * mean * length) / length
+            std = math.sqrt(var) if var > 0.0 else 0.0
 
             if std > AEON_NUMBA_STD_THRESHOLD:
                 inv_std = 1.0 / std
                 dist = 0.0
                 for j in range(length):
                     idx = sorted_indicies[j]
-                    temp = shapelet[idx] - (series[pos + idx] - mean) * inv_std
+                    temp = shapelet[idx] - (series[pos + idx] - ref - mean) * inv_std
                     dist += temp * temp
 
                     if dist > best_dist:
@@ -1102,21 +1105,22 @@ def _online_shapelet_distance(series, shapelet, sorted_indicies, position, lengt
         pos = position + i
         traverse_right = pos <= len(series) - length
         if traverse_right:
-            start = series[pos - 1]
-            end = series[pos - 1 + length]
+            start = series[pos - 1] - ref
+            end = series[pos - 1 + length] - ref
 
             right_sum += end - start
             right_sum2 += end * end - start * start
 
             mean = right_sum / length
-            std = math.sqrt((right_sum2 - mean * mean * length) / length)
+            var = (right_sum2 - mean * mean * length) / length
+            std = math.sqrt(var) if var > 0.0 else 0.0
 
             if std > AEON_NUMBA_STD_THRESHOLD:
                 inv_std = 1.0 / std
                 dist = 0.0
                 for j in range(length):
                     idx = sorted_indicies[j]
-                    temp = shapelet[idx] - (series[pos + idx] - mean) * inv_std
+                    temp = shapelet[idx] - (series[pos + idx] - ref - mean) * inv_std
                     dist += temp * temp
 
                     if dist > best_dist:
@@ -1130,7 +1134,6 @@ def _online_shapelet_distance(series, shapelet, sorted_indicies, position, lengt
         i += 1
 
     return best_dist if best_dist == 0 else 1 / length * best_dist
-
 
 @njit(fastmath=True, cache=True, nogil=True)
 def _transform_block_numba(
