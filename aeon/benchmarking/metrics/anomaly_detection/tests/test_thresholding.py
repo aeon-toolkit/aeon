@@ -42,6 +42,22 @@ def test_top_k_points_thresholding_ignores_nan_scores(k):
     assert np.sum(scores >= threshold) == k
 
 
+def test_top_k_points_thresholding_k_above_number_of_scored_points():
+    """All scored points are flagged if k exceeds the number of non-NaN scores."""
+    scores = np.array([0.9, 0.8, 0.7, 0.1, np.nan, np.nan, np.nan, np.nan])
+    labels = np.zeros(8, dtype=int)
+    for k in [5, 8]:
+        assert top_k_points_threshold(labels, scores, k=k) == 0.1
+
+
+@pytest.mark.parametrize("k", [-1, 9])
+def test_top_k_points_thresholding_invalid_k(k):
+    """A k below zero or above the number of points raises an error."""
+    scores = np.array([0.9, 0.8, 0.7, 0.1, np.nan, np.nan, np.nan, np.nan])
+    with pytest.raises(ValueError, match="k must be between 0 and 8"):
+        top_k_points_threshold(np.zeros(8, dtype=int), scores, k=k)
+
+
 def test_top_k_ranges_thresholding():
     """Test top k ranges thresholding."""
     threshold = top_k_ranges_threshold(y_true, y_score, k=2)
