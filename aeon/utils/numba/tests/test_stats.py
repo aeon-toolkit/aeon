@@ -1,7 +1,10 @@
 """Tests for numba utils functions related to statistical operations."""
 
+import warnings
+
 import numpy as np
 import pytest
+from numba.core.errors import NumbaPendingDeprecationWarning
 
 from aeon.utils.numba.stats import (
     gini,
@@ -135,7 +138,9 @@ def test_gini_gain():
     y_subs = [np.array([1, 1, 4, 4]), np.array([2, 2, 2, 2])]
     score_y = 1 - ((2 / 8) ** 2 + (4 / 8) ** 2 + (2 / 8) ** 2)
     score = score_y - ((4 / 8) * 0.5 + (4 / 8) * 0)
-    assert gini_gain(y, y_subs) == score
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", NumbaPendingDeprecationWarning)
+        assert gini_gain(y, y_subs) == score
 
     # Split with pure children
     y = np.array([1, 1, 0, 0])
