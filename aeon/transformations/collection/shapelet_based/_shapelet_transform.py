@@ -1135,6 +1135,7 @@ def _online_shapelet_distance(series, shapelet, sorted_indicies, position, lengt
 
     return best_dist if best_dist == 0 else 1 / length * best_dist
 
+
 @njit(fastmath=True, cache=True, nogil=True)
 def _transform_block_numba(
     X_values,
