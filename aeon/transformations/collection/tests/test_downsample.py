@@ -124,5 +124,30 @@ def test_value_errors():
 )
 def test_unachievable_ratios_raise(params):
     """Non-integral decimation ratios must raise ValueError instead of truncating."""
-    with pytest.raises(ValueError, match="not achievable"):
+    with pytest.raises(ValueError, match="not achievable") as exc_info:
         DownsampleTransformer(**params).fit_transform(X)
+    if params["downsample_by"] == "proportion":
+        assert f"proportion of {params['proportion']:.6g}" in str(exc_info.value)
+
+
+def test_float32_parameters():
+    """Float32 frequency and proportion inputs should respect float32 precision."""
+    t_prop = DownsampleTransformer(
+        downsample_by="proportion", proportion=np.float32(0.8)
+    )
+    res_prop = t_prop.fit_transform(X)
+
+    t_freq = DownsampleTransformer(
+        downsample_by="frequency",
+        source_sfreq=np.float32(10.0),
+        target_sfreq=np.float32(2.0),
+    )
+    res_freq = t_freq.fit_transform(X)
+
+    expected = [
+        np.array([[1, 6], [10, 5]]),
+        np.array([[10, 60], [100, 50]]),
+    ]
+    for idx in range(len(expected)):
+        np.testing.assert_array_equal(expected[idx], res_prop[idx])
+        np.testing.assert_array_equal(expected[idx], res_freq[idx])

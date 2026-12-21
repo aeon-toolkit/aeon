@@ -10,13 +10,26 @@ import numpy as np
 from aeon.transformations.collection.base import BaseCollectionTransformer
 
 
-def _decimation_step(ratio: float, what: str) -> int:
+def _ratio_rel_tol(*values) -> float:
+    """Return relative tolerance scaled to the coarsest floating-point input."""
+    eps = max(
+        (float(np.finfo(v.dtype).eps) for v in values if isinstance(v, np.floating)),
+        default=0.0,
+    )
+    return max(1e-9, 100.0 * eps)
+
+
+def _decimation_step(
+    ratio: float,
+    error_prefix: str,
+    requirement: str,
+    rel_tol: float = 1e-9,
+) -> int:
     """Return integer decimation step for an exact ratio, or raise ValueError."""
     step = int(round(ratio))
-    if step < 1 or not math.isclose(ratio, step, rel_tol=1e-9):
+    if step < 1 or not math.isclose(ratio, step, rel_tol=rel_tol):
         raise ValueError(
-            f"{what} of {ratio:.6g} is not achievable by decimation: "
-            "use an integer ratio (or proportion of the form 1 - 1/n)."
+            f"{error_prefix} is not achievable by decimation: {requirement}."
         )
     return step
 
@@ -24,19 +37,28 @@ def _decimation_step(ratio: float, what: str) -> int:
 class DownsampleTransformer(BaseCollectionTransformer):
     """Downsample the time dimension of a collection of time series.
 
+    Downsamples by keeping every ``n``-th timepoint (decimation). Because only
+    integer decimation steps are supported, ``source_sfreq / target_sfreq`` (when
+    ``downsample_by="frequency"``) must be an integer, and ``proportion`` (when
+    ``downsample_by="proportion"``) must be of the form ``1 - 1/n`` for an
+    integer ``n >= 2``.
+
     Parameters
     ----------
     downsample_by : str, default="frequency"
         The method to downsample by, either "frequency" or "proportion".
     source_sfreq : float, default=2.0
-        The source sampling frequency in Hz.
-        Required if ``downsample_by = "frequency"``.
+        The source sampling frequency in Hz. Must be strictly positive, with
+        ``source_sfreq >= target_sfreq`` and ``source_sfreq / target_sfreq``
+        equal to an integer. Required if ``downsample_by = "frequency"``.
     target_sfreq : int or float, default=1.0
-        The target sampling frequency in Hz. Required if ``downsample_by =
-        "frequency"``.
+        The target sampling frequency in Hz. Must be strictly positive, with
+        ``source_sfreq / target_sfreq`` equal to an integer. Required if
+        ``downsample_by = "frequency"``.
     proportion : float or None, default=None
-        The proportion between 0-1 to downsample by. Required if ``downsample_by =
-        "proportion"``.
+        The proportion between 0 and 1 to remove by decimation. Must be of the
+        form ``1 - 1/n`` for an integer ``n >= 2`` (for example ``0.5``,
+        ``2/3``, or ``0.8``). Required if ``downsample_by = "proportion"``.
 
     Examples
     --------
@@ -97,11 +119,21 @@ class DownsampleTransformer(BaseCollectionTransformer):
         self._check_parameters()
 
         if self.downsample_by == "frequency":
+            ratio = float(self.source_sfreq) / float(self.target_sfreq)
             step = _decimation_step(
-                self.source_sfreq / self.target_sfreq, "frequency ratio"
+                ratio,
+                f"frequency ratio of {ratio:.6g}",
+                "source_sfreq / target_sfreq must be an integer",
+                rel_tol=_ratio_rel_tol(self.source_sfreq, self.target_sfreq),
             )
         elif self.downsample_by == "proportion":
-            step = _decimation_step(1 / (1 - self.proportion), "proportion")
+            prop = float(self.proportion)
+            step = _decimation_step(
+                1.0 / (1.0 - prop),
+                f"proportion of {prop:.6g}",
+                "proportion must be of the form 1 - 1/n for an integer n >= 2",
+                rel_tol=_ratio_rel_tol(self.proportion),
+            )
 
         X_downsampled = []
         for x in X:
@@ -121,6 +153,8 @@ class DownsampleTransformer(BaseCollectionTransformer):
         ------
         ValueError
             If `downsample_by` is not "frequency" or "proportion".
+            If `source_sfreq` or `target_sfreq` are not strictly positive when
+            `downsample_by = "frequency"`.
             If `source_sfreq` < `target_sfreq` when `downsample_by = "frequency"`.
             If `proportion` is not between 0-1 when `downsample_by = "proportion"`.
         """
