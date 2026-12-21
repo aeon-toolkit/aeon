@@ -98,3 +98,12 @@ def test_acf_default_lags_error_reports_remaining_observations():
     x = np.array([1.0])
     with pytest.raises(ValueError, match="0 observations"):
         AutoCorrelationSeriesTransformer().fit_transform(x)
+
+
+@pytest.mark.parametrize("scale, offset", [(1e-6, 0.0), (1.0, 1e8), (1.0, 1e9)])
+def test_acf_scale_and_offset_invariant(scale, offset):
+    """Correlations do not depend on the scale or offset of the series (#4204)."""
+    x = np.random.default_rng(0).normal(size=50).cumsum() * scale + offset
+    y = AutoCorrelationSeriesTransformer(n_lags=5).fit_transform(x)
+    expected = [np.corrcoef(x[:-k], x[k:])[0, 1] for k in range(1, 6)]
+    np.testing.assert_allclose(y[0], expected, rtol=1e-4)

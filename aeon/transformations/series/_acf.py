@@ -91,15 +91,17 @@ class AutoCorrelationSeriesTransformer(BaseSeriesTransformer):
                 lag_length = length - lag
                 x1 = X[i][:-lag]
                 x2 = X[i][lag:]
-                s1 = np.sum(x1)
-                s2 = np.sum(x2)
-                m1 = s1 / lag_length
-                m2 = s2 / lag_length
-                ss1 = np.sum(x1 * x1)
-                ss2 = np.sum(x2 * x2)
-                v1 = ss1 - s1 * m1
-                v2 = ss2 - s2 * m2
-                v1_is_zero, v2_is_zero = v1 <= 1e-9, v2 <= 1e-9
+                d1 = x1 - np.mean(x1)
+                d2 = x2 - np.mean(x2)
+                v1 = np.sum(d1 * d1)
+                v2 = np.sum(d2 * d2)
+                # Centring first avoids the cancellation in
+                # sum(x * x) - sum(x) * mean(x). A segment counts as constant when
+                # its variance is within rounding error of its largest value, so the
+                # check does not depend on the scale of the data.
+                eps = np.finfo(d1.dtype).eps
+                v1_is_zero = v1 <= lag_length * (100 * eps * np.max(np.abs(x1))) ** 2
+                v2_is_zero = v2 <= lag_length * (100 * eps * np.max(np.abs(x2))) ** 2
                 if v1_is_zero and v2_is_zero:  # Both zero variance,
                     # so must be 100% correlated
                     X_t[i][lag - 1] = 1
@@ -107,7 +109,7 @@ class AutoCorrelationSeriesTransformer(BaseSeriesTransformer):
                     # the other not
                     X_t[i][lag - 1] = 0
                 else:
-                    X_t[i][lag - 1] = np.sum((x1 - m1) * (x2 - m2)) / np.sqrt(v1 * v2)
+                    X_t[i][lag - 1] = np.sum(d1 * d2) / np.sqrt(v1 * v2)
         return X_t
 
     @classmethod

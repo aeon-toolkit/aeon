@@ -41,3 +41,34 @@ def test_acf_output_dtype(dtype):
             for lag in range(1, 5):
                 expected[i, j, lag - 1] = np.corrcoef(series[:-lag], series[lag:])[0, 1]
     np.testing.assert_allclose(result, expected, rtol=1e-5, atol=1e-7)
+
+
+@pytest.mark.parametrize(
+    "scale, offset, dtype",
+    [
+        (1e-6, 0.0, np.float64),
+        (1.0, 1e8, np.float64),
+        (1.0, 1e9, np.float64),
+        (1.0, 1e4, np.float32),
+    ],
+)
+def test_acf_scale_and_offset_invariant(scale, offset, dtype):
+    """Correlations do not depend on the scale or offset of the series (#4204)."""
+    x = np.random.default_rng(0).normal(size=50).cumsum()
+    X = (x * scale + offset).astype(dtype)[None, None, :]
+    result = AutocorrelationFunctionTransformer(n_lags=5).fit_transform(X)
+    series = X[0, 0].astype(np.float64)
+    expected = [np.corrcoef(series[:-k], series[k:])[0, 1] for k in range(1, 6)]
+    np.testing.assert_allclose(result[0, 0], expected, rtol=1e-4)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_acf_constant_segments(dtype):
+    """Two constant segments give 1 and one constant segment gives 0 at any scale."""
+    for value in (0.0, 0.1, 1e8):
+        X = np.full((1, 1, 10), value, dtype=dtype)
+        result = AutocorrelationFunctionTransformer(n_lags=3).fit_transform(X)
+        np.testing.assert_array_equal(result[0, 0], 1)
+    X = np.array([[[5, 5, 5, 5, 5, 1, 9, 3, 7, 2]]], dtype=dtype) * 1e-6
+    result = AutocorrelationFunctionTransformer(n_lags=5).fit_transform(X)
+    assert result[0, 0, -1] == 0
