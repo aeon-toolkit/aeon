@@ -280,8 +280,13 @@ def ar_ols(y, order, start):
         over the ``n - start`` fitted observations.
     """
     n = y.shape[0]
-    mean = np.mean(y)
-    x = y - mean
+    # Shift first so constant series centre exactly to zero. Even a small
+    # relative error in a large mean can overflow the cross products.
+    offset = np.float64(y[0])
+    x = y - offset
+    shifted_mean = np.mean(x)
+    x -= shifted_mean
+    mean = offset + shifted_mean
     m = order + 2  # intercept, lags 1..order, then the target
     # G[a, b] = sum_t x[t - a] x[t - b] and T[a] = sum_t x[t - a] over
     # t = start..n-1, for lags a, b in 0..order. Lagging both series by one

@@ -157,10 +157,10 @@ def test_estimators_recover_ar2():
         np.testing.assert_allclose(coefs[2], [0.6, -0.3], atol=0.05)
 
 
-def test_estimators_on_constant_series():
+@pytest.mark.parametrize("constant", [0.1, 1.234e200])
+def test_estimators_on_constant_series(constant):
     """A constant series gives zero coefficients and variance."""
-    constant = 0.1
-    y = np.full(30, constant)
+    y = np.full(23, constant)
     order = 3
     for estimator in (burg, yule_walker):
         coefs, sigma2, _ = estimator(y, order)
@@ -169,7 +169,7 @@ def test_estimators_on_constant_series():
     coefs, intercepts, rss = ar_ols(y, order, order)
     assert np.all(coefs == 0)
     np.testing.assert_allclose(intercepts, constant)
-    np.testing.assert_allclose(rss, 0.0, atol=1e-20)
+    assert np.all(rss == 0.0)
 
 
 def test_ar_forecast_runs_recursion_forward():

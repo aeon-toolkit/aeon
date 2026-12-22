@@ -182,6 +182,7 @@ class ARForecaster(BaseForecaster, IterativeForecastingMixin):
         # the squared values of a very small or large series under- or overflow.
         scale = float(np.max(np.abs(y - y[0])))
         if not (np.isfinite(scale) and scale > 0.0):
+            # Constant series need no scaling as each method centres them exactly.
             scale = 1.0
         order, intercept, coef, sigma2, aic = _fit_ar(
             y / scale, p, max_p, method, criterion
