@@ -65,10 +65,14 @@ class ARForecaster(BaseForecaster, IterativeForecastingMixin):
         AR order. If ``None``, the order is selected by ``criterion`` over
         ``0..max_p``.
     max_p : int or None, default=None
-        Largest order considered when ``p`` is ``None``. If ``None``, it is
-        ``min(n - 1, floor(10 * log10(n)))`` for a series of length ``n``, as in
-        R's ``ar``. It is reduced if the series is too short for it: with
-        ``"ols"``, to ``(n - 2) // 2``.
+        Largest order considered when ``p`` is ``None``. The default is
+        ``floor(10 * log10(n))`` for a series of length ``n``. For both default
+        and explicit values, the search is capped at ``max(0, (n - 2) // 2)``
+        for ``"burg"`` and ``"ols"``, and at ``n - 1`` for ``"yule_walker"``.
+
+        For example, the default search on a year of hourly data stops at
+        lag 39. Set ``max_p=144`` to consider orders up to six days, or
+        ``p=144`` to fit all 144 lags without order selection.
     method : {"burg", "yule_walker", "ols"}, default="burg"
         Estimation method.
     criterion : {"aic", "bic", "aicc"}, default="aic"
@@ -101,7 +105,8 @@ class ARForecaster(BaseForecaster, IterativeForecastingMixin):
         AIC of the fitted model, :math:`n_{eff} \log \hat\sigma^2 + 2(p + 1)`,
         whichever ``criterion`` selected the order,
         where :math:`n_{eff}` is ``n`` for ``"burg"`` and ``"yule_walker"`` and
-        ``n - p`` for ``"ols"``.
+        ``n - p`` for ``"ols"``. The logarithm uses the same variance floor as
+        order selection, with a minimum of ``1e-300`` on the rescaled series.
     forecast_ : float
         Forecast ``horizon`` steps ahead of the series seen in ``fit``.
 
@@ -155,11 +160,13 @@ class ARForecaster(BaseForecaster, IterativeForecastingMixin):
             _validate_order(self.max_p, "max_p")
         if self.p is None:
             max_p = (
-                min(n - 1, int(np.floor(10 * np.log10(n))))
+                int(np.floor(10 * np.log10(n)))
                 if self.max_p is None
                 else int(self.max_p)
             )
-            limit = (n - 2) // 2 if method == 2 else n - 1
+            # At high orders Burg estimates each reflection coefficient from
+            # too few error pairs, which can artificially reduce the variance.
+            limit = (n - 2) // 2 if self.method in ("burg", "ols") else n - 1
             max_p = max(0, min(max_p, limit))
             p = -1
         else:

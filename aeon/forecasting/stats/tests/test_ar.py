@@ -146,11 +146,41 @@ def test_ar_constant_series():
         assert f.predict(np.array([2.0])) == pytest.approx(constant)
 
 
-def test_ar_max_p_reduced_for_short_series():
-    """max_p is reduced when the series is too short for it."""
-    y = np.random.default_rng(3).normal(size=12)
-    assert ARForecaster(max_p=50, method="ols").fit(y).p_ <= (12 - 2) // 2
-    assert ARForecaster(max_p=np.int64(50)).fit(y).p_ <= 11
+@pytest.mark.parametrize("method", ["burg", "ols"])
+@pytest.mark.parametrize("max_p", [None, np.int64(50)])
+def test_ar_max_p_reduced_for_short_series(method, max_p):
+    """Short white noise series cannot select orders above the search limit."""
+    y = np.random.default_rng(3).normal(size=10)
+    f = ARForecaster(method=method, max_p=max_p).fit(y)
+    assert f.p_ <= (len(y) - 2) // 2
+
+
+@pytest.mark.parametrize("n", [2, 3])
+def test_burg_forecasts_mean_for_very_short_series(n):
+    """With too few observations for order selection, Burg forecasts the mean."""
+    y = np.arange(n, dtype=float)
+    f = ARForecaster().fit(y)
+    assert f.p_ == 0
+    assert f.forecast_ == pytest.approx(y.mean())
+
+
+def test_burg_fixed_order_above_search_limit():
+    """A fixed AR(1) can still extrapolate two alternating observations."""
+    y = np.array([0.0, 1.0])
+    f = ARForecaster(p=1).fit(y)
+    assert f.p_ == 1
+    assert f.forecast_ == pytest.approx(y[0])
+
+
+def test_burg_selects_long_seasonal_lag():
+    """An explicit max_p lets AIC select a seasonal lag beyond the default range."""
+    lag = 144
+    phi = np.zeros(lag)
+    phi[-1] = 0.8
+    y = _simulate_ar(phi, n=365 * 24)
+    f = ARForecaster(max_p=lag).fit(y)
+    assert f.p_ == lag
+    assert f.coef_[-1] == pytest.approx(phi[-1], abs=0.05)
 
 
 @pytest.mark.parametrize("method", METHODS)
@@ -169,13 +199,13 @@ def test_ar_bic_selects_smaller_orders(method):
 def test_ar_aicc_on_short_series():
     """AICc stays finite for the orders a short series supports."""
     y = np.random.default_rng(5).normal(size=8)
-    f = ARForecaster(max_p=7, criterion="aicc").fit(y)
+    # Yule-Walker allows candidate orders for which AICc is undefined.
+    f = ARForecaster(method="yule_walker", criterion="aicc").fit(y)
     # aic_ is plain AIC whatever the criterion, so check the AICc itself
     k = f.p_ + 1
     assert len(y) - k - 1 > 0
     aicc = len(y) * np.log(f.sigma2_) + 2 * k + 2 * k * (k + 1) / (len(y) - k - 1)
     assert np.isfinite(aicc)
-    assert f.p_ < 7
 
 
 def test_ar_invalid_parameters():
