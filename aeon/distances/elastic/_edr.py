@@ -229,20 +229,15 @@ def edr_cost_matrix(
 
 
 @njit(cache=True, fastmath=True)
-def _edr_epsilon(x: np.ndarray, y: np.ndarray, epsilon: float | None) -> float | None:
+def _edr_epsilon(
+    x: np.ndarray, y: np.ndarray, epsilon: float | None
+) -> tuple[float, bool]:
     if epsilon is not None:
-        return epsilon
+        return epsilon, False
     threshold = float(max(np.std(x), np.std(y))) / 4
     # A strict threshold of zero rejects even identical points. Use exact
     # matching only when the automatic threshold vanishes.
-    return None if threshold == 0 else threshold
-
-
-@njit(cache=True, fastmath=True)
-def _edr_match(x: np.ndarray, y: np.ndarray, epsilon: float | None) -> bool:
-    if epsilon is None:
-        return np.array_equal(x, y)
-    return _univariate_euclidean_distance(x, y) < epsilon
+    return threshold, threshold == 0
 
 
 @njit(cache=True, fastmath=True)
@@ -260,7 +255,7 @@ def _edr_distance(
     """
     x_size = x.shape[1]
     y_size = y.shape[1]
-    epsilon = _edr_epsilon(x, y, epsilon)
+    epsilon, exact = _edr_epsilon(x, y, epsilon)
 
     prev = np.full(y_size + 1, np.inf)
     curr = np.full(y_size + 1, np.inf)
@@ -279,7 +274,12 @@ def _edr_distance(
             curr[0] = np.inf
         for j in range(1, y_size + 1):
             if bounding_matrix[i - 1, j - 1]:
-                if _edr_match(x[:, i - 1], y[:, j - 1], epsilon):
+                if (
+                    np.array_equal(x[:, i - 1], y[:, j - 1])
+                    if exact
+                    else _univariate_euclidean_distance(x[:, i - 1], y[:, j - 1])
+                    < epsilon
+                ):
                     cost = 0
                 else:
                     cost = 1
@@ -304,7 +304,7 @@ def _edr_distance_unbounded(
     """Compute unbounded EDR with two rolling rows and no bounding matrix."""
     x_size = x.shape[1]
     y_size = y.shape[1]
-    epsilon = _edr_epsilon(x, y, epsilon)
+    epsilon, exact = _edr_epsilon(x, y, epsilon)
 
     prev = np.arange(y_size + 1, dtype=np.float64)
     curr = np.empty(y_size + 1)
@@ -312,7 +312,11 @@ def _edr_distance_unbounded(
     for i in range(1, x_size + 1):
         curr[0] = i
         for j in range(1, y_size + 1):
-            if _edr_match(x[:, i - 1], y[:, j - 1], epsilon):
+            if (
+                np.array_equal(x[:, i - 1], y[:, j - 1])
+                if exact
+                else _univariate_euclidean_distance(x[:, i - 1], y[:, j - 1]) < epsilon
+            ):
                 cost = 0
             else:
                 cost = 1
@@ -335,7 +339,7 @@ def _edr_cost_matrix(
 ) -> np.ndarray:
     x_size = x.shape[1]
     y_size = y.shape[1]
-    epsilon = _edr_epsilon(x, y, epsilon)
+    epsilon, exact = _edr_epsilon(x, y, epsilon)
 
     cost_matrix = np.full((x_size + 1, y_size + 1), np.inf)
 
@@ -350,7 +354,12 @@ def _edr_cost_matrix(
     for i in range(1, x_size + 1):
         for j in range(1, y_size + 1):
             if bounding_matrix[i - 1, j - 1]:
-                if _edr_match(x[:, i - 1], y[:, j - 1], epsilon):
+                if (
+                    np.array_equal(x[:, i - 1], y[:, j - 1])
+                    if exact
+                    else _univariate_euclidean_distance(x[:, i - 1], y[:, j - 1])
+                    < epsilon
+                ):
                     cost = 0
                 else:
                     cost = 1

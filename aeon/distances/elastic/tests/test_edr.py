@@ -91,3 +91,20 @@ def test_edr_negative_epsilon_raises(epsilon):
         edr_cost_matrix(x, y, epsilon=epsilon)
     with pytest.raises(ValueError, match=match):
         edr_pairwise_distance(x.reshape(1, 1, -1), epsilon=epsilon)
+
+
+@pytest.mark.parametrize("window", [None, 0.1])
+def test_edr_multivariate_constant_series(window):
+    """Exact matching works in every dynamic programming path."""
+    x = np.ones((2, 4))
+    y = x.copy()
+    different = np.full_like(x, 2.0)
+    assert edr_distance(x, y, window=window) == 0.0
+    assert edr_distance(x, different, window=window) == 1.0
+    assert edr_cost_matrix(x, y, window=window)[-1, -1] == 0
+    assert edr_cost_matrix(x, different, window=window)[-1, -1] == 4
+    assert edr_distance(x, y, window=window, epsilon=0.0) == 1.0
+    assert_allclose(
+        edr_pairwise_distance(np.stack([x, y, different]), window=window),
+        [[0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [1.0, 1.0, 0.0]],
+    )
