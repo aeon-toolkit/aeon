@@ -1,0 +1,12 @@
+offline = true
+no_progress = true
+no_ignore = true
+include_fragments = "anchor-only"
+exclude = [
+    # all-contributors links to anchors that don't exist, e.g. #talk-name
+    'contributors\.html#[A-Za-z]+-',
+    # TEMPORARY: existing docstring and notebook markup errors, remove once fixed
+    '#id\d+$',
+    # TEMPORARY: notebook output images missing from the build, remove once fixed
+    '\.doctrees/nbsphinx/',
+]

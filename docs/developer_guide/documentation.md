@@ -213,16 +213,21 @@ python -m sphinx -b html -E -a docs docs/_build/html
 
 ### Check internal links and anchors
 
-After building the HTML documentation, you can validate internal page links and
-anchors locally without network access using
-[lychee](https://github.com/lycheeverse/lychee):
+Internal link checking uses [lychee](https://github.com/lycheeverse/lychee), which is
+a standalone CLI tool and is not installed as part of `.[docs]`. Install it via your
+package manager (for example, `brew install lychee` on macOS or `cargo install lychee`)
+or download a binary from the [lychee installation guide](https://lychee.cli.rs/installation/).
+
+After building the HTML documentation, run `lychee` from the repository root:
 
 ```shell
-lychee --offline docs/_build/html/
+lychee docs/_build/html/
 ```
 
-This catches broken relative links and missing section anchors in the generated HTML,
-including anchors created by Sphinx.
+This uses `lychee.toml` from the repository root (`offline = true`, `no_ignore = true`,
+and `include_fragments = "anchor-only"`), so it inspects the gitignored `docs/_build/`
+directory and validates internal relative links and Sphinx section anchors without
+requiring network access.
 
 ### Check external documentation links
 

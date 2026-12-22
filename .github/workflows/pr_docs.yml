@@ -5,6 +5,7 @@ on:
     paths:
       - "docs/**"
       - "examples/**"
+      - "lychee.toml"
       - "pyproject.toml"
       - ".github/workflows/pr_docs.yml"
   workflow_dispatch:
@@ -40,15 +41,18 @@ jobs:
         run: python -m pip install -e ".[docs]"
 
       - name: Build HTML documentation
-        run: |
-          python -m sphinx -b html -D nbsphinx_execute=never -w docs/_build/warnings.txt docs docs/_build/html
-          if [ -s docs/_build/warnings.txt ]; then
-            echo "Sphinx warnings:"
-            cat docs/_build/warnings.txt
-          fi
+        run: python -m sphinx -b html -D nbsphinx_execute=never -w docs/_build/warnings.txt docs docs/_build/html
+
+      - name: Upload Sphinx warnings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sphinx-warnings
+          path: docs/_build/warnings.txt
+          if-no-files-found: ignore
 
       - name: Check internal links and anchors
         uses: lycheeverse/lychee-action@v2
         with:
-          args: --offline --no-progress docs/_build/html/
+          args: --config lychee.toml docs/_build/html/
           fail: true
