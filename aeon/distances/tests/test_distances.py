@@ -301,3 +301,33 @@ def test_dtw_gi_float32(dtype_x, dtype_y):
     assert dtw_gi_distance(x_, y_, init_p=init_p) == pytest.approx(
         dtw_gi_distance(x, y), rel=1e-5
     )
+
+
+@pytest.mark.parametrize("bad_value", [np.nan, np.inf, -np.inf])
+def test_dtw_gi_non_finite_raises(bad_value):
+    """Test that dtw_gi raises a ValueError on NaN or inf, not a fatal LAPACK error."""
+    from aeon.distances import (
+        dtw_gi_alignment_path,
+        dtw_gi_cost_matrix,
+        dtw_gi_distance,
+        dtw_gi_pairwise_distance,
+    )
+
+    x = np.arange(6, dtype=float)
+    y = x + 1.0
+    x_bad = x.copy()
+    x_bad[2] = bad_value
+    X = np.stack([x, y])
+    X_bad = np.stack([x_bad, y])
+
+    for a, b in [(x_bad, y), (y, x_bad), (x_bad.reshape(1, -1), y.reshape(1, -1))]:
+        with pytest.raises(ValueError, match="finite"):
+            dtw_gi_distance(a, b)
+        with pytest.raises(ValueError, match="finite"):
+            dtw_gi_cost_matrix(a, b)
+        with pytest.raises(ValueError, match="finite"):
+            dtw_gi_alignment_path(a, b)
+    with pytest.raises(ValueError, match="finite"):
+        dtw_gi_pairwise_distance(X_bad)
+    with pytest.raises(ValueError, match="finite"):
+        dtw_gi_pairwise_distance(X, X_bad)
