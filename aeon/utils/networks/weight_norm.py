@@ -43,12 +43,27 @@ if _check_soft_dependencies(["tensorflow"], severity="none"):
 
         def call(self, inputs):
             """Apply the normalized weights to the inputs."""
-            norm = tf.sqrt(tf.reduce_sum(tf.square(self.v), axis=0, keepdims=True))
+            norm = tf.sqrt(tf.reduce_sum(tf.square(self.v), axis=[0, 1], keepdims=True))
             normalized_kernel = self.g * self.v / norm
+
+            padding = self.layer.padding
+            dilation_rate = self.layer.dilation_rate[0]
+            if padding == "causal":
+                # Pad only the start of the series so no output uses future points
+                left_pad = dilation_rate * (self.layer.kernel_size[0] - 1)
+                inputs = tf.pad(inputs, [[0, 0], [left_pad, 0], [0, 0]])
+                padding = "valid"
+
             output = tf.nn.conv1d(
-                inputs, filters=normalized_kernel, stride=1, padding="SAME"
+                inputs,
+                filters=normalized_kernel,
+                stride=self.layer.strides[0],
+                padding=padding.upper(),
+                dilations=dilation_rate,
             )
-            return output
+            if self.layer.use_bias:
+                output = output + self.layer.bias
+            return self.layer.activation(output)
 
         def get_config(self):
             """Return the config of the layer for serialization."""
