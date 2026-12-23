@@ -4,8 +4,12 @@ __maintainer__ = []
 __all__ = ["TimeSeriesKernelKMeans"]
 
 import numpy as np
+from joblib import Parallel, delayed
 from numba import njit
 from numpy.random import RandomState
+from scipy.spatial.distance import pdist
+from sklearn.metrics.pairwise import pairwise_kernels
+from sklearn.utils import check_random_state
 
 from aeon.clustering.base import BaseClusterer
 from aeon.distances.pointwise._squared import squared_pairwise_distance
@@ -100,18 +104,156 @@ def _kdtw(x, y, sigma=1.0, epsilon=1e-3):
     return _kdtw_lk(x, y, local_kernel)
 
 
+@njit(cache=True)
+def _log_unnormalized_gak(x, y, sigma):
+    """Compute the log of the unnormalized global alignment kernel."""
+    n_x, n_channels = x.shape
+    n_y = y.shape[0]
+    previous = np.full(n_y + 1, -np.inf)
+    previous[0] = 0.0
+    denominator = 2.0 * sigma * sigma
+
+    for i in range(n_x):
+        current = np.full(n_y + 1, -np.inf)
+        for j in range(n_y):
+            squared_distance = 0.0
+            for channel in range(n_channels):
+                difference = x[i, channel] - y[j, channel]
+                squared_distance += difference * difference
+
+            log_local = -squared_distance / denominator
+            log_local -= np.log(2.0 - np.exp(log_local))
+
+            top = previous[j + 1]
+            left = current[j]
+            diagonal = previous[j]
+            maximum = max(top, left, diagonal)
+            current[j + 1] = (
+                log_local
+                + maximum
+                + np.log(
+                    np.exp(top - maximum)
+                    + np.exp(left - maximum)
+                    + np.exp(diagonal - maximum)
+                )
+            )
+        previous = current
+
+    return previous[n_y]
+
+
+@njit(cache=True)
+def _gak(x, y, sigma):
+    """Compute the normalized global alignment kernel."""
+    log_xy = _log_unnormalized_gak(x, y, sigma)
+    log_xx = _log_unnormalized_gak(x, x, sigma)
+    log_yy = _log_unnormalized_gak(y, y, sigma)
+    return np.exp(log_xy - 0.5 * (log_xx + log_yy))
+
+
+def _gak_row(x, Y, sigma):
+    return np.array([_gak(x, y, sigma) for y in Y])
+
+
+def _gak_pairwise(X, Y, sigma, n_jobs):
+    rows = Parallel(n_jobs=n_jobs)(delayed(_gak_row)(x, Y, sigma) for x in X)
+    return np.asarray(rows)
+
+
+def _estimate_sigma_gak(X, random_state, n_samples=100):
+    points = X.transpose(0, 2, 1).reshape(-1, X.shape[1])
+    points = points[np.isfinite(points).all(axis=1)]
+    if points.shape[0] == 0:
+        raise ValueError("Cannot estimate GAK sigma from data without finite values.")
+
+    replace = points.shape[0] < n_samples
+    indices = random_state.choice(points.shape[0], size=n_samples, replace=replace)
+    sigma = np.median(pdist(points[indices])) * np.sqrt(X.shape[2])
+    if not np.isfinite(sigma) or sigma <= 0:
+        raise ValueError(
+            "The automatically estimated GAK sigma must be positive. "
+            "Provide a positive sigma in kernel_params."
+        )
+    return float(sigma)
+
+
+@njit(cache=True)
+def _compute_kernel_distances(K, diagonal, labels, n_clusters):
+    """Compute exact kernel k-means distances for a current partition."""
+    n_cases = K.shape[0]
+    sizes = np.zeros(n_clusters, dtype=np.int64)
+    within_sums = np.zeros(n_clusters, dtype=np.float64)
+    cross_sums = np.zeros((n_cases, n_clusters), dtype=np.float64)
+
+    for i in range(n_cases):
+        sizes[labels[i]] += 1
+        for j in range(n_cases):
+            cluster = labels[j]
+            cross_sums[i, cluster] += K[i, j]
+            if labels[i] == cluster:
+                within_sums[cluster] += K[i, j]
+
+    distances = np.empty((n_cases, n_clusters), dtype=np.float64)
+    for i in range(n_cases):
+        for cluster in range(n_clusters):
+            size = sizes[cluster]
+            cross_term = 2.0 * cross_sums[i, cluster] / size
+            within_term = within_sums[cluster] / (size * size)
+            distances[i, cluster] = diagonal[i] - cross_term + within_term
+            scale = max(abs(diagonal[i]), abs(cross_term), abs(within_term))
+            roundoff = (
+                8.0 * np.finfo(np.float64).eps * max(1, n_cases * n_cases) * scale
+            )
+            if distances[i, cluster] < 0.0 and distances[i, cluster] > -roundoff:
+                distances[i, cluster] = 0.0
+
+    return distances, sizes, within_sums
+
+
+@njit(cache=True)
+def _compute_prediction_distances(K, diagonal, labels, sizes, within_sums):
+    """Compute distances from new cases to fitted kernel clusters."""
+    n_cases = K.shape[0]
+    n_train = K.shape[1]
+    n_clusters = sizes.shape[0]
+    cross_sums = np.zeros((n_cases, n_clusters), dtype=np.float64)
+
+    for i in range(n_cases):
+        for j in range(n_train):
+            cross_sums[i, labels[j]] += K[i, j]
+
+    distances = np.empty((n_cases, n_clusters), dtype=np.float64)
+    for i in range(n_cases):
+        for cluster in range(n_clusters):
+            size = sizes[cluster]
+            cross_term = 2.0 * cross_sums[i, cluster] / size
+            within_term = within_sums[cluster] / (size * size)
+            distances[i, cluster] = diagonal[i] - cross_term + within_term
+            scale = max(abs(diagonal[i]), abs(cross_term), abs(within_term))
+            roundoff = (
+                8.0 * np.finfo(np.float64).eps * max(1, n_cases * n_cases) * scale
+            )
+            if distances[i, cluster] < 0.0 and distances[i, cluster] > -roundoff:
+                distances[i, cluster] = 0.0
+
+    return distances
+
+
+class _EmptyClusterError(Exception):
+    """Raised when an initialization produces an empty cluster."""
+
+
 class TimeSeriesKernelKMeans(BaseClusterer):
-    """Kernel K Means [1]_: wrapper of the ``tslearn`` implementation.
+    """Kernel k-means clustering for time series.
 
     Parameters
     ----------
     n_clusters: int, default=8
-        The number of clusters to form as well as the number of
-        centroids to generate.
+        The number of clusters to form.
     kernel : string, or callable (default: "gak")
         The kernel should either be "gak", in which case the Global Alignment
         Kernel from [1]_ is used, or a value that is accepted as a metric
-        by `scikit-learn's pairwise_kernels
+        by :func:`sklearn.metrics.pairwise.pairwise_kernels
         <https://scikit-learn.org/stable/modules/generated/\
         sklearn.metrics.pairwise.pairwise_kernels.html>`_
     n_init: int, default=10
@@ -124,19 +266,18 @@ class TimeSeriesKernelKMeans(BaseClusterer):
         For Global Alignment Kernel, the only parameter of interest is ``sigma``.
         If set to 'auto', it is computed based on a sampling of the training
         set
-        (cf :ref:`tslearn.metrics.sigma_gak <fun-tslearn.metrics.sigma_gak>`).
+        using the median pairwise distance between sampled time points, scaled by the
+        square root of the series length.
         If no specific value is set for ``sigma``, it defaults to 1.
     max_iter: int, default=300
         Maximum number of iterations of the k-means algorithm for a single
         run.
     tol : float, default=1e-4
-        Absolute tolerance on the change in inertia between consecutive iterations,
-        passed to ``tslearn.clustering.KernelKMeans``.
+        Absolute tolerance on the change in inertia between consecutive iterations.
     verbose: bool, default=False
         Verbosity mode.
     n_jobs : int or None, default=None
-        The number of jobs to run in parallel for GAK cross-similarity matrix
-        computations.
+        The number of jobs to run in parallel for kernel matrix computations.
         ``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.
         ``-1`` means using all processors. See scikit-learn's
         `Glossary <https://scikit-learn.org/stable/glossary.html#term-n_jobs>`_
@@ -153,10 +294,11 @@ class TimeSeriesKernelKMeans(BaseClusterer):
     labels_: np.ndarray (1d array of shape (n_cases,))
         Labels indicating the cluster index assigned to each time series.
     inertia_: float
-        Sum of squared distances of samples to their closest cluster center, weighted by
-        the sample weights if provided.
+        Sum of squared distances of samples to their assigned kernel cluster.
     n_iter_: int
         Number of iterations run.
+    sigma_gak_ : float or None
+        The GAK bandwidth used during fitting, or ``None`` for other kernels.
 
     References
     ----------
@@ -181,7 +323,6 @@ class TimeSeriesKernelKMeans(BaseClusterer):
     _tags = {
         "capability:multivariate": True,
         "capability:multithreading": True,
-        "python_dependencies": "tslearn",
     }
 
     def __init__(
@@ -211,7 +352,10 @@ class TimeSeriesKernelKMeans(BaseClusterer):
         self.inertia_ = None
         self.n_iter_ = 0
 
-        self._tslearn_kernel_k_means = None
+        self.X_fit_ = None
+        self.cluster_sizes_ = None
+        self.cluster_kernel_sums_ = None
+        self.sigma_gak_ = None
 
         super().__init__()
 
@@ -230,14 +374,23 @@ class TimeSeriesKernelKMeans(BaseClusterer):
         self:
             Fitted estimator.
         """
-        from tslearn.clustering import KernelKMeans as TsLearnKernelKMeans
-
         self._n_jobs = check_n_jobs(self.n_jobs)
+        random_state = check_random_state(self.random_state)
+        if self.n_clusters < 1:
+            raise ValueError("n_clusters must be greater than zero.")
+        if self.n_clusters > X.shape[0]:
+            raise ValueError(
+                f"n_clusters ({self.n_clusters}) cannot be larger than "
+                f"n_cases ({X.shape[0]})."
+            )
+        if self.n_init < 1:
+            raise ValueError("n_init must be greater than zero.")
+        if self.max_iter < 1:
+            raise ValueError("max_iter must be greater than zero.")
+        if self.tol < 0:
+            raise ValueError("tol must be non-negative.")
 
-        verbose = 0
-        if self.verbose is True:
-            verbose = 1
-
+        kernel_params = {} if self.kernel_params is None else self.kernel_params.copy()
         self.kernel_ = self.kernel
         if self.kernel == "kdtw":
             n_channels = X.shape[1]
@@ -253,33 +406,145 @@ class TimeSeriesKernelKMeans(BaseClusterer):
 
             self.kernel_ = kdtw_kernel
 
-        self._tslearn_kernel_k_means = TsLearnKernelKMeans(
-            n_clusters=self.n_clusters,
-            kernel=self.kernel_,
-            max_iter=self.max_iter,
-            tol=self.tol,
-            n_init=self.n_init,
-            kernel_params=self.kernel_params,
-            n_jobs=self._n_jobs,
-            verbose=verbose,
-            random_state=self.random_state,
-        )
+        self.sigma_gak_ = None
+        if self.kernel == "gak":
+            unexpected_params = set(kernel_params).difference({"sigma"})
+            if unexpected_params:
+                raise ValueError(
+                    "Unsupported GAK kernel parameter(s): "
+                    f"{sorted(str(param) for param in unexpected_params)}."
+                )
+            sigma = kernel_params.get("sigma", 1.0)
+            if sigma == "auto":
+                sigma = _estimate_sigma_gak(X, random_state)
+            if not isinstance(sigma, (int, float, np.integer, np.floating)):
+                raise ValueError("GAK sigma must be a positive number or 'auto'.")
+            if not np.isfinite(sigma) or sigma <= 0:
+                raise ValueError("GAK sigma must be a positive number.")
+            self.sigma_gak_ = float(sigma)
+            self._kernel_params = {"sigma": self.sigma_gak_}
+        else:
+            self._kernel_params = kernel_params
 
-        _X = X.swapaxes(1, 2)
-        self._tslearn_kernel_k_means.fit(_X)
-        # Before tslearn 0.11, failed initialisations could leave invalid labels.
-        if (
-            self._tslearn_kernel_k_means.labels_ is None
-            or self._tslearn_kernel_k_means.n_iter_ == 0
-        ):
+        K = self._compute_kernel_matrix(X)
+        if not np.isfinite(K).all():
+            raise ValueError("The kernel returned non-finite values.")
+        diagonal = np.diag(K).copy()
+        best_labels = None
+        best_inertia = np.inf
+        best_n_iter = 0
+        best_sizes = None
+        best_kernel_sums = None
+        n_successful = 0
+        max_attempts = max(10, self.n_init * 10)
+
+        for _ in range(max_attempts):
+            if n_successful >= self.n_init:
+                break
+            labels = self._initial_labels(X.shape[0], random_state)
+            try:
+                labels, inertia, n_iter, sizes, kernel_sums = self._fit_one_init(
+                    K, diagonal, labels
+                )
+            except _EmptyClusterError:
+                if self.verbose:
+                    print("Retrying after an empty cluster.")  # noqa: T001, T201
+                continue
+
+            n_successful += 1
+            if inertia < best_inertia:
+                best_labels = labels.copy()
+                best_inertia = inertia
+                best_n_iter = n_iter
+                best_sizes = sizes
+                best_kernel_sums = kernel_sums
+
+        if best_labels is None:
             raise ValueError(
                 "No valid clustering was found. Try reducing n_clusters or "
                 "adjusting the kernel parameters."
             )
 
-        self.labels_ = self._tslearn_kernel_k_means.labels_
-        self.inertia_ = self._tslearn_kernel_k_means.inertia_
-        self.n_iter_ = self._tslearn_kernel_k_means.n_iter_
+        self.labels_ = best_labels
+        self.inertia_ = float(best_inertia)
+        self.n_iter_ = best_n_iter
+        self.cluster_sizes_ = best_sizes
+        self.cluster_kernel_sums_ = best_kernel_sums
+        self.X_fit_ = X.copy()
+
+    def _compute_kernel_matrix(self, X, Y=None):
+        X_time_first = X.transpose(0, 2, 1)
+        if Y is not None:
+            Y_time_first = Y.transpose(0, 2, 1)
+        else:
+            Y_time_first = X_time_first
+
+        if self.kernel == "gak":
+            return _gak_pairwise(
+                X_time_first, Y_time_first, self.sigma_gak_, self._n_jobs
+            )
+
+        X_flat = np.ascontiguousarray(X_time_first.reshape(X.shape[0], -1))
+        Y_flat = (
+            X_flat
+            if Y is None
+            else np.ascontiguousarray(Y_time_first.reshape(Y.shape[0], -1))
+        )
+        return pairwise_kernels(
+            X_flat,
+            Y_flat,
+            metric=self.kernel_,
+            n_jobs=self._n_jobs,
+            **self._kernel_params,
+        )
+
+    def _initial_labels(self, n_cases, random_state):
+        order = random_state.permutation(n_cases)
+        labels = np.empty(n_cases, dtype=np.int64)
+        labels[order[: self.n_clusters]] = np.arange(self.n_clusters)
+        if n_cases > self.n_clusters:
+            labels[order[self.n_clusters :]] = random_state.randint(
+                self.n_clusters, size=n_cases - self.n_clusters
+            )
+        return labels
+
+    def _fit_one_init(self, K, diagonal, labels):
+        previous_inertia = np.inf
+        distances, sizes, kernel_sums = _compute_kernel_distances(
+            K, diagonal, labels, self.n_clusters
+        )
+        for n_iter in range(1, self.max_iter + 1):
+            new_labels = distances.argmin(axis=1)
+            if np.unique(new_labels).size != self.n_clusters:
+                raise _EmptyClusterError
+
+            if np.array_equal(new_labels, labels):
+                inertia = float(np.sum(distances[np.arange(labels.size), labels]))
+                if self.verbose:
+                    print(f"{inertia:.6f}", end=" --> ")  # noqa: T001, T201
+                    print()  # noqa: T201
+                return labels, inertia, n_iter, sizes, kernel_sums
+
+            new_distances, sizes, kernel_sums = _compute_kernel_distances(
+                K, diagonal, new_labels, self.n_clusters
+            )
+            inertia = float(
+                np.sum(new_distances[np.arange(new_labels.size), new_labels])
+            )
+            if self.verbose:
+                print(f"{inertia:.6f}", end=" --> ")  # noqa: T001, T201
+            converged = abs(previous_inertia - inertia) < self.tol
+            labels = new_labels
+            distances = new_distances
+            if converged:
+                if self.verbose:
+                    print()  # noqa: T201
+                return labels, inertia, n_iter, sizes, kernel_sums
+            previous_inertia = inertia
+
+        if self.verbose:
+            print()  # noqa: T201
+        return labels, inertia, self.max_iter, sizes, kernel_sums
 
     def _predict(self, X, y=None) -> np.ndarray:
         """Predict the closest cluster each sample in X belongs to.
@@ -296,8 +561,35 @@ class TimeSeriesKernelKMeans(BaseClusterer):
         np.ndarray (1d array of shape (n_cases,))
             Index of the cluster each time series in X belongs to.
         """
-        _X = X.swapaxes(1, 2)
-        return self._tslearn_kernel_k_means.predict(_X)
+        K = self._compute_kernel_matrix(X, self.X_fit_)
+        diagonal = self._compute_kernel_diagonal(X)
+        if not np.isfinite(K).all() or not np.isfinite(diagonal).all():
+            raise ValueError("The kernel returned non-finite values.")
+        distances = _compute_prediction_distances(
+            K,
+            diagonal,
+            self.labels_,
+            self.cluster_sizes_,
+            self.cluster_kernel_sums_,
+        )
+        return distances.argmin(axis=1)
+
+    def _compute_kernel_diagonal(self, X):
+        """Compute self-kernel values without forming a full pairwise matrix."""
+        if self.kernel == "gak":
+            return np.ones(X.shape[0], dtype=np.float64)
+
+        X_time_first = X.transpose(0, 2, 1)
+        X_flat = np.ascontiguousarray(X_time_first.reshape(X.shape[0], -1))
+        kernels = Parallel(n_jobs=self._n_jobs)(
+            delayed(pairwise_kernels)(
+                row.reshape(1, -1),
+                metric=self.kernel_,
+                **self._kernel_params,
+            )
+            for row in X_flat
+        )
+        return np.asarray([kernel[0, 0] for kernel in kernels])
 
     @classmethod
     def _get_test_params(cls, parameter_set="default") -> dict:
