@@ -632,6 +632,21 @@ def _extract_windows(X, window_size, stride):
     return windows
 
 
+@njit(cache=True)
+def _paa_segment_index(t, n_timepoints, n_segments):
+    """Find the PAA segment of a time point.
+
+    PAA splits the series with ``numpy.array_split``, so the first
+    ``n_timepoints % n_segments`` segments have one time point more than the others.
+    """
+    segment_length = n_timepoints // n_segments
+    n_longer = n_timepoints % n_segments
+    longer_end = n_longer * (segment_length + 1)
+    if t < longer_end:
+        return t // (segment_length + 1)
+    return n_longer + (t - longer_end) // segment_length
+
+
 @njit(parallel=True, fastmath=True)
 def _invert_sax_symbols(sax_symbols, n_timepoints, breakpoints_mid):
     """Reconstruct the original time series using a Gaussian estimation.
@@ -662,10 +677,7 @@ def _invert_sax_symbols(sax_symbols, n_timepoints, breakpoints_mid):
     for i in prange(n_cases):
         for c in range(n_channels):
             for t in range(n_timepoints):
-                segment_index = min(
-                    (t * n_segments) // n_timepoints,
-                    n_segments - 1,
-                )
+                segment_index = _paa_segment_index(t, n_timepoints, n_segments)
 
                 symbol_index = sax_symbols[
                     i,
@@ -713,10 +725,7 @@ def _invert_windowed_sax_symbols(
                     if global_t >= original_length:
                         continue
 
-                    segment_index = min(
-                        (local_t * n_segments) // window_size,
-                        n_segments - 1,
-                    )
+                    segment_index = _paa_segment_index(local_t, window_size, n_segments)
 
                     symbol_index = sax_symbols[
                         i,
