@@ -138,7 +138,8 @@ class QUANTTransformer(BaseCollectionTransformer):
             intervals_n = torch.stack((indices[:-1], indices[1:]), 1)
             intervals.append(intervals_n)
             if n > 1 and intervals_n.diff().median() > 1:
-                shift = int(np.ceil(input_length / n / 2))
+                n_int = int(n)
+                shift = (input_length + 2 * n_int - 1) // (2 * n_int)
                 intervals.append(intervals_n[:-1] + shift)
         return torch.cat(intervals)
 
