@@ -50,7 +50,6 @@ EXCLUDED_TESTS = {
     "CollectionToSeriesWrapper": ["check_transform_inverse_transform_equivalent"],
     # missed in legacy testing, changes state in predict/transform
     "FLUSSSegmenter": ["check_non_state_changing_method"],
-    "ClaSPSegmenter": ["check_non_state_changing_method"],
     # Unknown issue not producing the same results
     "RISTRegressor": ["check_regressor_against_expected_results"],
     # Requires y to be passed in inverse_transform,
