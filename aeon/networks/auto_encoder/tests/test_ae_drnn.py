@@ -48,7 +48,7 @@ def test_aedrnnnetwork_init(
 )
 @pytest.mark.parametrize(
     "activation_encoder,activation_decoder",
-    [("relu", "relu"), (["relu", "tanh"], ["tanh", "relu"])],
+    [("relu", "relu"), (["relu", "tanh"], ["tanh", "relu"]), (None, None)],
 )
 def test_aedrnnnetwork_activations(activation_encoder, activation_decoder):
     """Test whether AEDRNNNetwork initializes correctly with different activations."""

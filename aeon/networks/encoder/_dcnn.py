@@ -23,6 +23,7 @@ class DCNNNetwork(BaseDeepLearningNetwork):
     activation: Union[str, List[str]], default="relu"
         The activation function used by convolution layers.
         Defaults to a list of "relu" for `n_layers` elements.
+        If None, no activation is applied.
     n_filters: Union[int, List[int]], default=None
         Number of filters used in convolution layers. Defaults
         to a list of multiple's of 32 for `n_layers` elements.
@@ -74,7 +75,7 @@ class DCNNNetwork(BaseDeepLearningNetwork):
             self.n_layers, self.kernel_size, "kernels", default=3
         )
         self._activation = BaseDeepLearningNetwork._check_layer_param(
-            self.n_layers, self.activation, "activations", default="relu"
+            self.n_layers, self.activation, "activations", allow_none=True
         )
         self._n_filters = BaseDeepLearningNetwork._check_layer_param(
             self.n_layers, self.n_filters, "filters", default_n_filters
