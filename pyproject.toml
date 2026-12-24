@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>61", "wheel", "toml", "build"]
+requires = ["setuptools>=77.0.3", "wheel", "toml", "build"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -13,6 +13,8 @@ maintainers = [
     {name = "aeon developers", email = "contact@aeon-toolkit.org"},
 ]
 readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 keywords = [
     "data-science",
     "machine-learning",
@@ -140,9 +142,6 @@ Documentation = "https://www.aeon-toolkit.org"
 Changelog = "https://www.aeon-toolkit.org/en/stable/changelog.html"
 Download = "https://pypi.org/project/aeon/#files"
 API = "https://www.aeon-toolkit.org/en/stable/api_reference.html"
-
-[project.license]
-file = "LICENSE"
 
 [tool.setuptools]
 zip-safe = true
