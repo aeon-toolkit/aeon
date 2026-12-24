@@ -45,9 +45,8 @@ class PULSARTransformer(BaseCollectionTransformer):
     Pooled mUlti-scaLe Summaries from rAndomized inteRvals (PULSAR) [1]_ builds
     higher-order interval features: summaries of sequences of local statistics.
 
-    For each channel and each series representation (by default the original
-    series, its first order differences, its periodogram and its autoregressive
-    coefficients):
+    For each series representation (by default the original series, its first order
+    differences, its periodogram and its autoregressive coefficients):
 
     1. All intervals of every length in ``interval_lengths`` and every power of two
        dilation up to ``max_dilation`` are extracted with a sliding window of step
@@ -72,8 +71,8 @@ class PULSARTransformer(BaseCollectionTransformer):
         ``"derivative"``, ``"periodogram"`` and ``"autoregressive"``. If None, all
         four are used.
     interval_lengths : list of int or None, default=None
-        Lengths (number of points) of the intervals, each at least 2. If None,
-        ``[7, 9, 11]`` is used. Lengths longer than a representation are skipped
+        Distinct lengths (number of points) of the intervals, each at least 2. If
+        None, ``[7, 9, 11]`` is used. Lengths longer than a representation are skipped
         for that representation.
     max_dilation : int or None, default=16
         Largest dilation used. The dilations are the powers of two up to the
@@ -112,11 +111,11 @@ class PULSARTransformer(BaseCollectionTransformer):
         The number of features returned by ``transform``.
     feature_info_ : list of dict
         Description of each output feature, in the order of the output columns.
-        Pooled features have the keys ``channel``, ``representation``,
-        ``interval_length``, ``dilation``, ``local_statistic``,
-        ``pooling_operator``, ``level``, ``start`` and ``end`` (the partition of
-        the local statistic sequence, end excluded). Raw value features have the
-        keys ``channel``, ``representation`` and ``index``.
+        Pooled features have the keys ``representation``, ``interval_length``,
+        ``dilation``, ``local_statistic``, ``pooling_operator``, ``level``,
+        ``start`` and ``end`` (the partition of the local statistic sequence, end
+        excluded). Raw value features have the keys ``representation`` and
+        ``index``.
 
     See Also
     --------
@@ -131,8 +130,18 @@ class PULSARTransformer(BaseCollectionTransformer):
     each quartile is the midpoint of the bin where the cumulative count reaches
     it, so its resolution is 1/64 of the range of the values summarised. This is
     faster than exact quantiles, with the same classification accuracy.
-    Multivariate series are handled by extracting features from every channel
-    independently.
+
+    This implementation differs from the original in the following ways:
+
+    - Periodogram values below 1e-5 times the largest value of the series, first
+      value excluded, are set to zero. The first value is the absolute sum of the
+      series, which is only rounding error when the series is z-normalised.
+      Standardising such a feature would amplify differences in rounding between
+      the training and test data.
+    - The mean crossings and values above the mean are counts, not divided by the
+      length of the partition, and a value equal to the mean is considered to be
+      below it when counting mean crossings.
+    - Computations are done in float64 instead of float32.
 
     References
     ----------
@@ -154,7 +163,6 @@ class PULSARTransformer(BaseCollectionTransformer):
 
     _tags = {
         "output_data_type": "Tabular",
-        "capability:multivariate": True,
         "capability:multithreading": True,
         "requires_y": True,
         "algorithm_type": "interval",
@@ -225,6 +233,12 @@ class PULSARTransformer(BaseCollectionTransformer):
                 output.extend((glob, cand[:, mask]))
 
         Xt = np.hstack(output)
+        if Xt.shape[1] == 0:
+            raise ValueError(
+                "No features were extracted: the series are too short for "
+                f"interval_lengths={list(self._interval_lengths)} and no raw values "
+                f"were kept with selection_ratio={self.selection_ratio}."
+            )
         self.feature_info_ = self._output_info()
         self.n_features_out_ = Xt.shape[1]
         return Xt
@@ -233,15 +247,12 @@ class PULSARTransformer(BaseCollectionTransformer):
         """Compute the global and candidate features of every block.
 
         Each block is (key, global features, candidate features, global specs,
-        candidate specs) for a (channel, representation, length, dilation) key, or
-        (key, None, raw values, None, None) for the raw values of a
-        (channel, representation) key. Specs are rows of
-        (statistic, start, end, operator, level).
+        candidate specs) for a (representation, length, dilation) key, or
+        (representation, None, raw values, None, None) for the raw values of a
+        representation. Specs are rows of (statistic, start, end, operator, level).
         """
         blocks = []
-        self._representation_lengths = {}
-        for c, r, Z in self._representations(X):
-            self._representation_lengths[r] = Z.shape[1]
+        for r, Z in self._representations(X):
             for length, dilation in _interval_configurations(
                 Z.shape[1], self._interval_lengths, self.max_dilation
             ):
@@ -252,14 +263,14 @@ class PULSARTransformer(BaseCollectionTransformer):
                 is_global = specs[:, 4] == 0
                 blocks.append(
                     (
-                        (c, r, length, dilation),
+                        (r, length, dilation),
                         features[:, is_global],
                         features[:, ~is_global],
                         specs[is_global],
                         specs[~is_global],
                     )
                 )
-            blocks.append(((c, r), None, Z.astype(np.float32), None, None))
+            blocks.append((r, None, Z.astype(np.float32), None, None))
         return blocks
 
     def _transform(self, X, y=None):
@@ -267,12 +278,11 @@ class PULSARTransformer(BaseCollectionTransformer):
         set_num_threads(self._n_jobs)
         features = []
         try:
-            for c, r, Z in self._representations(X):
-                for key, specs in self._specs.items():
-                    if key[:2] != (c, r) or specs.shape[0] == 0:
-                        continue
-                    features.append(self._pool(Z, key[2], key[3], specs))
-                features.append(Z[:, self._raw_indices[(c, r)]].astype(np.float32))
+            for r, Z in self._representations(X):
+                for (name, length, dilation), specs in self._specs.items():
+                    if name == r:
+                        features.append(self._pool(Z, length, dilation, specs))
+                features.append(Z[:, self._raw_indices[r]].astype(np.float32))
         finally:
             set_num_threads(prev_threads)
         return np.hstack(features)
@@ -289,10 +299,16 @@ class PULSARTransformer(BaseCollectionTransformer):
             self.pooling_operators, _POOLING_OPERATORS, "pooling_operators"
         )
         self._interval_lengths = (
-            [7, 9, 11] if self.interval_lengths is None else self.interval_lengths
+            [7, 9, 11]
+            if self.interval_lengths is None
+            else [int(length) for length in self.interval_lengths]
         )
-        if any(int(length) < 2 for length in self._interval_lengths):
+        if len(self._interval_lengths) == 0:
+            raise ValueError("interval_lengths must not be empty.")
+        if min(self._interval_lengths) < 2:
             raise ValueError("interval_lengths must all be at least 2.")
+        if len(set(self._interval_lengths)) < len(self._interval_lengths):
+            raise ValueError("interval_lengths must not contain duplicates.")
         if self.max_dilation is not None and self.max_dilation < 1:
             raise ValueError("max_dilation must be None or at least 1.")
         if self.depth < 1:
@@ -310,19 +326,9 @@ class PULSARTransformer(BaseCollectionTransformer):
             dtype=np.int64,
         )
 
-    def _representations(self, X, compute=True):
-        """Yield (channel, representation name, 2D array) for each pair.
-
-        With ``compute=False``, the arrays are None, which gives the iteration
-        order without computing the representations.
-        """
-        if not compute:
-            for c in range(self._n_channels):
-                for r in self._representation_names:
-                    yield c, r, None
-            return
-
-        transformed = {}
+    def _representations(self, X):
+        """Yield (representation name, 2D array) for each representation."""
+        X = X.astype(np.float64)
         for r in self._representation_names:
             if r == "original":
                 Xr = X
@@ -330,17 +336,13 @@ class PULSARTransformer(BaseCollectionTransformer):
                 Xr = first_order_differences_3d(X)
             elif r == "periodogram":
                 Xr = PeriodogramTransformer(pad_series=False).fit_transform(X)
+                Xr = _remove_periodogram_noise(Xr)
             else:
                 lags = int(12 * (X.shape[2] / 100.0) ** 0.25)
                 Xr = ARCoefficientTransformer(
                     order=lags, min_values=1, replace_nan=True
                 ).fit_transform(X)
-            transformed[r] = np.asarray(Xr, dtype=np.float64)
-
-        self._n_channels = X.shape[1]
-        for c in range(X.shape[1]):
-            for r in self._representation_names:
-                yield c, r, np.ascontiguousarray(transformed[r][:, c, :])
+            yield r, np.ascontiguousarray(Xr[:, 0, :])
 
     def _draw_specs(self, n_segments, rng):
         """Draw the (statistic, start, end, operator, level) rows for one config."""
@@ -369,9 +371,8 @@ class PULSARTransformer(BaseCollectionTransformer):
         V = _local_statistic_sequences(Z, length, dilation, stat_mask)
         return _pool_partitions(V, specs)
 
-    def _pooled_info(self, c, r, length, dilation, spec):
+    def _pooled_info(self, r, length, dilation, spec):
         return {
-            "channel": c,
             "representation": r,
             "interval_length": int(length),
             "dilation": int(dilation),
@@ -384,16 +385,14 @@ class PULSARTransformer(BaseCollectionTransformer):
 
     def _output_info(self):
         info = []
-        for c, r, _ in self._representations(None, compute=False):
-            for key, specs in self._specs.items():
-                if key[:2] != (c, r):
-                    continue
-                info.extend(
-                    self._pooled_info(c, r, key[2], key[3], spec) for spec in specs
-                )
+        for r in self._representation_names:
+            for (name, length, dilation), specs in self._specs.items():
+                if name == r:
+                    info.extend(
+                        self._pooled_info(r, length, dilation, spec) for spec in specs
+                    )
             info.extend(
-                {"channel": c, "representation": r, "index": int(i)}
-                for i in self._raw_indices[(c, r)]
+                {"representation": r, "index": int(i)} for i in self._raw_indices[r]
             )
         return info
 
@@ -430,7 +429,21 @@ def _check_names(names, allowed, parameter):
         raise ValueError(
             f"{parameter} must be a non-empty list of values in {allowed}, got {names}."
         )
+    if len(set(names)) < len(names):
+        raise ValueError(f"{parameter} must not contain duplicates, got {names}.")
     return names
+
+
+def _remove_periodogram_noise(X, tolerance=1e-5):
+    """Set the periodogram values that are only rounding error to zero.
+
+    The values are compared with the largest one of each series. The first value,
+    the absolute sum of the series, is left out of this maximum: it can be much
+    larger than the others when the mean of the series is far from zero, and they
+    are then not rounding error.
+    """
+    largest = X[:, :, 1:].max(axis=2, keepdims=True, initial=0)
+    return np.where(X < tolerance * largest, 0.0, X)
 
 
 def _interval_configurations(n_timepoints, interval_lengths, max_dilation):
@@ -464,7 +477,11 @@ def _partitions(n_segments, n_parts):
 
 
 def _fisher_scores(X, y):
-    """Fisher score of each column of X for integer class labels y."""
+    """Fisher score of each column of X for integer class labels y.
+
+    As in the original implementation, the standard deviation of each class is the
+    sample one, with a minimum of 1e-4 (also used for classes with a single case).
+    """
     X = X.astype(np.float64)
     overall_mean = X.mean(axis=0)
     numerator = np.zeros(X.shape[1])
@@ -473,7 +490,7 @@ def _fisher_scores(X, y):
         Xk = X[y == k]
         n_k = Xk.shape[0]
         mean_k = Xk.mean(axis=0)
-        std_k = np.maximum(Xk.std(axis=0), 1e-6)
+        std_k = np.maximum(Xk.std(axis=0, ddof=min(1, n_k - 1)), 1e-4)
         numerator += n_k * (mean_k - overall_mean) ** 2
         denominator += n_k * std_k**2
     return numerator / denominator

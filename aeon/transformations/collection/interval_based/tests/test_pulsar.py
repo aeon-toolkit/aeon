@@ -11,6 +11,7 @@ from aeon.transformations.collection.interval_based._pulsar import (
     _local_statistic_sequences,
     _partitions,
     _pool_partitions,
+    _remove_periodogram_noise,
 )
 from aeon.utils.validation._dependencies import _check_soft_dependencies
 
@@ -23,12 +24,9 @@ requires_statsmodels = pytest.mark.skipif(
 
 
 @requires_statsmodels
-@pytest.mark.parametrize("n_channels", [1, 2])
-def test_pulsar_default_parameters(n_channels):
+def test_pulsar_default_parameters():
     """Default parameters, with all four representations, give consistent output."""
-    X, y = make_example_3d_numpy(
-        n_cases=12, n_channels=n_channels, n_timepoints=40, random_state=0
-    )
+    X, y = make_example_3d_numpy(n_cases=12, n_timepoints=40, random_state=0)
     pulsar = PULSARTransformer(random_state=0)
     Xt = pulsar.fit_transform(X, y)
 
@@ -37,13 +35,12 @@ def test_pulsar_default_parameters(n_channels):
     assert np.all(np.isfinite(Xt))
     np.testing.assert_allclose(pulsar.transform(X), Xt)
     representations = {f["representation"] for f in pulsar.feature_info_}
-    assert representations <= {
+    assert representations == {
         "original",
         "derivative",
         "periodogram",
         "autoregressive",
     }
-    assert {f["channel"] for f in pulsar.feature_info_} == set(range(n_channels))
 
 
 @requires_statsmodels
@@ -110,9 +107,14 @@ def test_pulsar_random_state():
     "params",
     [
         {"representations": ["fourier"]},
+        {"representations": ["original", "original"]},
         {"local_statistics": []},
+        {"local_statistics": ["mean", "mean"]},
         {"pooling_operators": ["mode"]},
+        {"pooling_operators": ["max", "max"]},
+        {"interval_lengths": []},
         {"interval_lengths": [1, 5]},
+        {"interval_lengths": [7, 7]},
         {"max_dilation": 0},
         {"depth": 0},
         {"n_pooling_operators": 0},
@@ -124,6 +126,38 @@ def test_pulsar_invalid_parameters(params):
     X, y = make_example_3d_numpy(n_cases=10, n_timepoints=30, random_state=0)
     with pytest.raises(ValueError):
         PULSARTransformer(**params).fit(X, y)
+
+
+@requires_statsmodels
+def test_pulsar_no_features():
+    """An error is raised when no features can be extracted."""
+    X, y = make_example_3d_numpy(n_cases=10, n_timepoints=6, random_state=0)
+    params = dict(representations=["original"], interval_lengths=[7])
+    with pytest.raises(ValueError, match="No features were extracted"):
+        PULSARTransformer(selection_ratio=0, **params).fit(X, y)
+    # Only raw values
+    pulsar = PULSARTransformer(selection_ratio=1, **params).fit(X, y)
+    assert pulsar.n_features_out_ == 6
+
+
+@requires_statsmodels
+@pytest.mark.parametrize("dtype", ["uint8", "int64", "float16", "float32"])
+def test_pulsar_input_dtype(dtype):
+    """The features do not depend on the data type of the input."""
+    rng = np.random.RandomState(0)
+    X = rng.randint(0, 100, size=(10, 1, 30))
+    y = np.repeat([0, 1], 5)
+    params = dict(interval_lengths=[7], max_dilation=2, depth=2, random_state=0)
+    expected = PULSARTransformer(**params).fit_transform(X.astype(np.float64), y)
+    Xt = PULSARTransformer(**params).fit_transform(X.astype(dtype), y)
+    np.testing.assert_array_equal(Xt, expected)
+
+
+def test_pulsar_remove_periodogram_noise():
+    """Rounding error is removed, whatever the mean of the series."""
+    X = np.array([[[1e-15, 2.0, 1e-3, 1e-7]], [[1e6, 2.0, 1e-3, 1e-7]]])
+    expected = np.array([[[0.0, 2.0, 1e-3, 0.0]], [[1e6, 2.0, 1e-3, 0.0]]])
+    np.testing.assert_array_equal(_remove_periodogram_noise(X), expected)
 
 
 def test_pulsar_helpers():
@@ -157,7 +191,11 @@ def test_pulsar_helpers():
 
     X = np.array([[0.0, 5.0], [0.1, 5.0], [1.0, 5.0], [1.1, 5.0]])
     scores = _fisher_scores(X, np.array([0, 0, 1, 1]))
-    assert scores[0] > 0 and scores[1] == 0
+    # Sample variance of each class: 0.005, class means 0.5 from the overall mean
+    np.testing.assert_allclose(scores, [0.25 / 0.005, 0])
+    # A class with a single case has the minimum standard deviation
+    scores = _fisher_scores(np.array([[0.0], [1.0]]), np.array([0, 1]))
+    np.testing.assert_allclose(scores, [0.25 / 1e-8])
 
 
 def _histogram_quartiles(x, n_bins=64):

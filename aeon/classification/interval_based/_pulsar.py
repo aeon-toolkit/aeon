@@ -23,10 +23,10 @@ class PULSARClassifier(BaseClassifier):
     calibrated class probabilities of an extra trees ensemble and a ridge
     classifier trained on the standardised features.
 
-    Each base classifier is calibrated with sigmoid (Platt) scaling, using
-    ``min(5, smallest class count)`` fold cross-validation. When the smallest
-    class has fewer than 5 cases, the base classifier is fitted on all training
-    cases and calibrated on the same cases, as in the original implementation.
+    Each base classifier is calibrated with sigmoid (Platt) scaling, using 5-fold
+    cross-validation when every class has at least 5 cases. Otherwise, the base
+    classifier is fitted on all training cases and calibrated on the same cases, as
+    in the original implementation.
 
     Parameters
     ----------
@@ -102,7 +102,6 @@ class PULSARClassifier(BaseClassifier):
     """
 
     _tags = {
-        "capability:multivariate": True,
         "capability:multithreading": True,
         "algorithm_type": "interval",
         "python_dependencies": "statsmodels",
@@ -192,16 +191,22 @@ class PULSARClassifier(BaseClassifier):
         if self.estimators in ("both", "ridge"):
             base_estimators.append(RidgeClassifierCV(alphas=np.logspace(-3, 3, 10)))
 
-        cv = min(5, int(np.unique(y, return_counts=True)[1].min()))
+        cross_validate = np.unique(y, return_counts=True)[1].min() >= 5
+        all_cases = np.arange(len(y))
         self.estimators_ = []
         for estimator in base_estimators:
-            if cv < 5:
+            if cross_validate:
+                calibrated = CalibratedClassifierCV(estimator, method="sigmoid", cv=5)
+            else:
+                # The estimator is frozen, so the only split just defines the cases
+                # used for the calibration. The default is a stratified 5-fold, which
+                # fails when every class has fewer than 5 cases.
                 estimator.fit(Xt, y)
                 calibrated = CalibratedClassifierCV(
-                    FrozenEstimator(estimator), method="sigmoid"
+                    FrozenEstimator(estimator),
+                    method="sigmoid",
+                    cv=[(all_cases, all_cases)],
                 )
-            else:
-                calibrated = CalibratedClassifierCV(estimator, method="sigmoid", cv=cv)
             self.estimators_.append(calibrated.fit(Xt, y))
 
         return self
