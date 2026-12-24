@@ -71,3 +71,8 @@ def test_shift_scale_pairwise_list_input():
     np.testing.assert_allclose(pw(list(X)), pw(X))
     np.testing.assert_allclose(pw(list(X), list(y)), pw(X, y))
     np.testing.assert_allclose(pw(X, list(y)), pw(X, y))
+
+    # univariate: lists of 1D arrays match 2D arrays
+    X1, y1 = X[:, 0], y[:, 0]
+    np.testing.assert_allclose(pw(list(X1)), pw(X1))
+    np.testing.assert_allclose(pw(list(X1), list(y1)), pw(X1, y1))
