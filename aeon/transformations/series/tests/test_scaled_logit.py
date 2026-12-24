@@ -39,6 +39,18 @@ def test_scaled_logit_transform(lower, upper, output):
     )
 
 
+@pytest.mark.parametrize(
+    "lower, upper, expected",
+    [(0, 1, [0, 0.5, 1]), (-10, 0, [-10, -5, 0])],
+)
+def test_scaled_logit_inverse_extreme_values(lower, upper, expected):
+    """Large logits should approach the bounds without overflowing."""
+    transformer = ScaledLogitSeriesTransformer(lower, upper)
+    transformer.fit(np.array([(lower + upper) / 2]))
+    result = transformer.inverse_transform(np.array([-1000.0, 0.0, 1000.0]))
+    np.testing.assert_allclose(result.squeeze(), expected)
+
+
 def test_scaled_logit_bound_warnings():
     """Tests all warnings."""
     with pytest.warns(RuntimeWarning, match="not have values lower than lower_bound"):
