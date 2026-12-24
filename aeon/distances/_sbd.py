@@ -246,11 +246,29 @@ def _univariate_sbd_distance(x: np.ndarray, y: np.ndarray, standardize: bool) ->
         if x.size == 1 or y.size == 1:
             return 0.0
 
-        x = (x - np.mean(x)) / np.std(x)
-        y = (y - np.mean(y)) / np.std(y)
+        std_x = np.std(x)
+        std_y = np.std(y)
+        if std_x == 0.0 or std_y == 0.0:
+            # A constant series has no shape: two constant series are
+            # identical up to shift/scale, while a constant and a
+            # non-constant series have zero normalized cross-correlation.
+            if std_x == 0.0 and std_y == 0.0:
+                return 0.0
+            return 1.0
+
+        x = (x - np.mean(x)) / std_x
+        y = (y - np.mean(y)) / std_y
 
     with objmode(a="float64[:]"):
         a = correlate(x, y, method="fft")
 
-    b = np.sqrt(np.dot(x, x) * np.dot(y, y))
+    norm_x = np.dot(x, x)
+    norm_y = np.dot(y, y)
+    b = np.sqrt(norm_x * norm_y)
+    if b == 0.0:
+        # At least one series is all zeros (only possible without
+        # standardization, handled above otherwise).
+        if norm_x == 0.0 and norm_y == 0.0:
+            return 0.0
+        return 1.0
     return np.abs(1.0 - np.max(a / b))
