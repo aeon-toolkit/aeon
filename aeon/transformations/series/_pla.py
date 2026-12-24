@@ -214,16 +214,16 @@ class PLASeriesTransformer(BaseSeriesTransformer):
         seg_ts = []
         merge_cost = []
         for i in range(0, len(X), 2):
-            seg_ts.append(self._linear_regression(X[i : i + 2]))
+            seg_ts.append(X[i : i + 2])
         for i in range(len(seg_ts) - 1):
-            merge_cost.append(self._calculate_error(seg_ts[i] + seg_ts[i + 1]))
+            merge_cost.append(
+                self._calculate_error(np.concatenate((seg_ts[i], seg_ts[i + 1])))
+            )
 
         merge_cost = np.array(merge_cost)
         while len(merge_cost) != 0 and min(merge_cost) < self.max_error:
             pos = np.argmin(merge_cost)
-            seg_ts[pos] = self._linear_regression(
-                np.concatenate((seg_ts[pos], seg_ts[pos + 1]))
-            )
+            seg_ts[pos] = np.concatenate((seg_ts[pos], seg_ts[pos + 1]))
             seg_ts.pop(pos + 1)
             if (pos + 1) < len(merge_cost):
                 merge_cost = np.delete(merge_cost, pos + 1)
@@ -240,7 +240,7 @@ class PLASeriesTransformer(BaseSeriesTransformer):
                     np.concatenate((seg_ts[pos], seg_ts[pos + 1]))
                 )
 
-        return seg_ts
+        return [self._linear_regression(segment) for segment in seg_ts]
 
     def _SWAB(self, X):
         """Transform a time series using the SWAB algorithm (Online).
