@@ -5,8 +5,9 @@ __all__ = ["YeoJohnsonTransformer"]
 
 import numpy as np
 from numba import njit
-from scipy.stats import yeojohnson_normmax
+from scipy.stats import yeojohnson_llf, yeojohnson_normmax
 
+from aeon.transformations.series._boxcox import _make_boxcox_optimizer
 from aeon.transformations.series.base import BaseSeriesTransformer
 
 
@@ -33,12 +34,12 @@ class YeoJohnsonTransformer(BaseSeriesTransformer):
 
     Parameters
     ----------
-    bounds : tuple
-        Lower and upper bounds used to restrict the feasible range
-        when solving for the value of lambda.
-    lambda_ : float
+    lmbda : float, default=None
         The Yeo-Johnson lambda parameter. If not supplied, it is solved for based
         on the data provided in `fit`.
+    bounds : tuple, default=None
+        Lower and upper bounds used to restrict the feasible range
+        when solving for the value of lambda. Ignored if ``lmbda`` is supplied.
 
     See Also
     --------
@@ -94,7 +95,15 @@ class YeoJohnsonTransformer(BaseSeriesTransformer):
         """
         if self.lmbda is None:
             X = X.flatten()
-            self._lambda = yeojohnson_normmax(X, brack=self.bounds)
+            if self.bounds is None:
+                self._lambda = yeojohnson_normmax(X)
+            else:
+                # The ``brack`` argument of ``yeojohnson_normmax`` is only a starting
+                # interval, so a bounded optimiser is needed to respect the bounds.
+                optimizer = _make_boxcox_optimizer(self.bounds)
+                self._lambda = optimizer(
+                    lambda lmbda, data: -yeojohnson_llf(lmbda, data), args=(X,)
+                )
         else:
             self._lambda = self.lmbda
         return self
