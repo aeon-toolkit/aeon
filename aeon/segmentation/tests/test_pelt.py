@@ -442,6 +442,12 @@ def test_l2_bic_recovers_both_changepoints_across_scales():
     np.testing.assert_array_equal(cps_auto, true_cps)
 
 
+def test_noise_scale_for_constant_and_underflowing_channels():
+    """Use unit scale for exact constants and when the variance underflows."""
+    X = np.array([[0.1, 0.1, 0.1], [0.0, 1e-200, 0.0]])
+    np.testing.assert_array_equal(_estimate_noise_std(X), [1.0, 1.0])
+
+
 def test_l2_constant_and_noisy_channels_no_nan_or_warnings():
     """Constant channel alongside noisy channels runs cleanly without warnings."""
     n_timepoints = 300
