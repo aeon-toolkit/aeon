@@ -59,3 +59,25 @@ def test_window_size_than_one():
     with pytest.raises(ValueError):
         e = ExponentialSmoothing(window_size=0)
         e.fit_transform(TEST_DATA[0])
+
+
+def test_window_size_clone():
+    """Test an estimator with window_size can be cloned and gives the same output."""
+    transformer = ExponentialSmoothing(window_size=5)
+    expected = transformer.fit_transform(TEST_DATA[1])
+    assert transformer.get_params() == {"alpha": 0.2, "window_size": 5}
+    np.testing.assert_array_equal(
+        transformer.clone().fit_transform(TEST_DATA[1]), expected
+    )
+
+
+def test_window_size_set_params():
+    """Test changing window_size with set_params changes the smoothing."""
+    transformer = ExponentialSmoothing(alpha=0.5, window_size=5)
+    for window_size in [20, None]:
+        transformer.set_params(window_size=window_size)
+        expected = ExponentialSmoothing(alpha=0.5, window_size=window_size)
+        np.testing.assert_array_equal(
+            transformer.fit_transform(TEST_DATA[1]),
+            expected.fit_transform(TEST_DATA[1]),
+        )
