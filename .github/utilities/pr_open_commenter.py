@@ -8,7 +8,7 @@ import os
 import sys
 from urllib.parse import quote
 
-from _commons import label_options
+from _commons import label_options, type_labels
 from github import Github
 
 context_dict = json.loads(os.getenv("CONTEXT_GITHUB"))
@@ -22,19 +22,10 @@ pr = repo.get_pull(number=pr_number)
 if "[bot]" in pr.user.login:
     sys.exit(0)
 
-title_labels = os.getenv("TITLE_LABELS")[1:-1].replace("'", "").split(",")
-title_labels_new = os.getenv("TITLE_LABELS_NEW")[1:-1].replace("'", "").split(",")
-content_labels = os.getenv("CONTENT_LABELS")[1:-1].replace("'", "").split(",")
+title_labels = json.loads(os.getenv("TITLE_LABELS"))
+title_labels_new = json.loads(os.getenv("TITLE_LABELS_NEW"))
+content_labels = json.loads(os.getenv("CONTENT_LABELS"))
 content_labels_status = os.getenv("CONTENT_LABELS_STATUS")
-
-replacement_labels = [
-    ("anomalydetection", "anomaly detection"),
-    ("similaritysearch", "similarity search"),
-]
-for i, label in enumerate(content_labels):
-    for cur_label, new_label in replacement_labels:
-        if label == cur_label:
-            content_labels[i] = new_label
 
 
 def label_badge(label, color):
@@ -54,11 +45,14 @@ title_labels = [label_badge(n, c) for n, c in labels if n in title_labels]
 title_labels_new = [label_badge(n, c) for n, c in labels if n in title_labels_new]
 content_labels = [label_badge(n, c) for n, c in labels if n in content_labels]
 
+title_tags = [f"[{tag}]" for tag, _, _ in type_labels]
+title_tags_str = ", ".join(title_tags[:-1]) + f" and/or {title_tags[-1]}"
+
 title_labels_str = ""
 if len(title_labels) == 0:
     title_labels_str = (
         "I did not find any labels to add based on the title. Please "
-        "add the [ENH], [MNT], [BUG], [DOC], [REF], [DEP] and/or [GOV] tags to your "
+        f"add the {title_tags_str} tags to your "
         "pull requests titles. For now you can add the labels manually."
     )
 elif len(title_labels_new) != 0:
@@ -99,6 +93,8 @@ elif title_labels_str == "":
         "update the labels accordingly."
     )
 
+label_checkboxes = "\n".join(f"- [ ] {option}" for _, option in label_options)
+
 comment_body = f"""
 ## Thank you for contributing to `aeon`
 
@@ -116,12 +112,7 @@ Don't hesitate to ask questions on the `aeon` [Discord](https://discord.gg/D6rzq
 
 These checkboxes will add labels to enable or disable CI functionality for this PR. This may not take effect immediately, and a new commit may be required to run the new configuration.
 
-- [ ] Run `pre-commit` checks for all files
-- [ ] Run `mypy` typecheck tests
-- [ ] Run all `pytest` tests and configurations
-- [ ] Run all notebook example tests
-- [ ] Run numba-disabled `codecov` tests
-- [ ] Disable numba cache loading
+{label_checkboxes}
 - [ ] Regenerate expected results for testing
 - [ ] Push an empty commit to re-run CI checks
 

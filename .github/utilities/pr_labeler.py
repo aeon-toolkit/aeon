@@ -1,6 +1,8 @@
 """Labels PRs based on title and change list.
 
-Must be run in a github action with the pull_request_target event.
+Must be run in a github action with the pull_request_target event. When a PR is
+opened, labels are added based on the title and changed files. When the title of a PR
+is edited, labels are updated based on the title only.
 
 Based on the scikit-learn v1.3.1 label_title_regex.py script.
 """
@@ -10,6 +12,7 @@ import os
 import re
 import sys
 
+from _commons import informational_path_labels, section_labels, type_labels
 from github import Github
 
 context_dict = json.loads(os.getenv("CONTEXT_GITHUB"))
@@ -27,63 +30,59 @@ if pr.user.login == "allcontributors[bot]":
 elif "[bot]" in pr.user.login:
     sys.exit(0)
 
+
 # title labels
-title = pr.title
+def get_title_labels(title):
+    """Get the type labels for the tags in a PR title."""
+    return [
+        label
+        for tag, label, _ in type_labels
+        if re.search(rf"\b{tag.lower()}\b", title.lower())
+    ]
 
-title_regex_to_labels = [
-    (r"\benh\b", "enhancement"),
-    (r"\bmnt\b", "maintenance"),
-    (r"\bbug\b", "bug"),
-    (r"\bdoc\b", "documentation"),
-    (r"\bref\b", "refactor"),
-    (r"\bdep\b", "deprecation"),
-    (r"\bgov\b", "governance"),
-]
 
-title_labels = [
-    label for regex, label in title_regex_to_labels if re.search(regex, title.lower())
-]
+title_labels = get_title_labels(pr.title)
 title_labels_to_add = list(set(title_labels) - set(labels))
+
+if context_dict["event"]["action"] == "edited":
+    # only remove labels for tags which were in the old title, labels without a tag
+    # may have been added manually
+    old_title_labels = get_title_labels(
+        context_dict["event"]["changes"]["title"]["from"]
+    )
+    for label in set(old_title_labels) - set(title_labels):
+        if label in labels:
+            pr.remove_from_labels(label)
+
+    if title_labels_to_add:
+        pr.add_to_labels(*title_labels_to_add)
+    sys.exit(0)
 
 # content labels
 paths = [file.filename for file in pr.get_files()]
 
-content_paths_to_labels = [
-    ("aeon/anomaly_detection/", "anomaly detection"),
-    ("aeon/benchmarking/", "benchmarking"),
-    ("aeon/classification/", "classification"),
-    ("aeon/clustering/", "clustering"),
-    ("aeon/datasets/", "datasets"),
-    ("aeon/datatypes/", "datatypes"),
-    ("aeon/distances/", "distances"),
-    ("examples/", "examples"),
-    ("aeon/forecasting/", "forecasting"),
-    ("aeon/networks/", "networks"),
-    ("aeon/regression/", "regression"),
-    ("aeon/segmentation/", "segmentation"),
-    ("aeon/similarity_search/", "similarity search"),
-    ("aeon/testing/", "testing"),
-    ("aeon/transformations/", "transformations"),
-    ("aeon/visualisation/", "visualisation"),
-]
+package_labels = [(label, path) for label, _, path in section_labels if path]
+present_package_labels = [label for label, _ in package_labels if label in labels]
 
-present_content_labels = [
-    label for _, label in content_paths_to_labels if label in labels
-]
 
-content_labels = [
-    label
-    for package, label in content_paths_to_labels
-    if any([package in path for path in paths])
-]
-content_labels = list(set(content_labels))
+def get_content_labels(label_paths):
+    """Get the labels for paths which have changed files."""
+    return [
+        label
+        for label, label_path in label_paths
+        if any([label_path in path for path in paths])
+    ]
+
+
+content_package_labels = get_content_labels(package_labels)
+content_labels = content_package_labels + get_content_labels(informational_path_labels)
 
 content_labels_to_add = content_labels
 content_labels_status = "used"
-if len(present_content_labels) > 0:
+if len(present_package_labels) > 0:
     content_labels_to_add = []
     content_labels_status = "ignored"
-if len(content_labels) > 3:
+if len(content_package_labels) > 3:
     content_labels_to_add = []
     content_labels_status = (
         "large" if content_labels_status != "ignored" else "ignored+large"
@@ -94,9 +93,7 @@ if title_labels_to_add or content_labels_to_add:
     pr.add_to_labels(*title_labels_to_add + content_labels_to_add)
 
 with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
-    print(f"title-labels={title_labels}".replace(" ", ""), file=fh)  # noqa: T201
-    print(  # noqa: T201
-        f"title-labels-new={title_labels_to_add}".replace(" ", ""), file=fh
-    )
-    print(f"content-labels={content_labels}".replace(" ", ""), file=fh)  # noqa: T201
+    print(f"title-labels={json.dumps(title_labels)}", file=fh)  # noqa: T201
+    print(f"title-labels-new={json.dumps(title_labels_to_add)}", file=fh)  # noqa: T201
+    print(f"content-labels={json.dumps(content_labels)}", file=fh)  # noqa: T201
     print(f"content-labels-status={content_labels_status}", file=fh)  # noqa: T201
