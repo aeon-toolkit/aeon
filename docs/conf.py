@@ -674,6 +674,11 @@ def _add_estimator_capabilities_table(app, pagename, templatename, context, doct
                 )
 
 
+# -- linkcheck --
+
+linkcheck_exclude_documents = [r"changelogs/.*"]
+
+
 def setup(app):
     """Set up sphinx builder.
 
