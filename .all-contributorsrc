@@ -3162,6 +3162,17 @@
         "test",
         "maintenance"
       ]
+    },
+    {
+      "login": "Pooravop",
+      "name": "Poorav Rastogi",
+      "avatar_url": "https://avatars.githubusercontent.com/u/92642246?v=4",
+      "profile": "https://github.com/Pooravop",
+      "contributions": [
+        "code",
+        "test",
+        "bug"
+      ]
     }
   ],
   "commitType": "docs"
