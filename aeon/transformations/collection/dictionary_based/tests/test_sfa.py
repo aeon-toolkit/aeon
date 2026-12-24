@@ -7,6 +7,11 @@ import pytest
 
 from aeon.datasets import load_unit_test
 from aeon.transformations.collection.dictionary_based import SFA, SFAFast, SFAWhole
+from aeon.transformations.collection.dictionary_based._sfa_fast import (
+    _binning_dft,
+    _fast_fourier_transform,
+    _mft,
+)
 
 
 @pytest.mark.parametrize(
@@ -342,3 +347,75 @@ def test_sfa_dynamic(alphabet_allocation_method):
 
     # Check if the budget is correctly allocated
     assert np.mean(np.log2(p.alphabet_sizes)) <= np.log2(alphabet_size)
+
+
+@pytest.mark.parametrize("window_size", [8, 20, 50])
+@pytest.mark.parametrize("norm", [True, False])
+def test_binning_dft_matches_per_case_fft(window_size, norm):
+    """Test that _binning_dft matches one FFT call per case."""
+    rng = np.random.default_rng(0)
+    X = rng.standard_normal((15, 50))
+    n_timepoints = X.shape[1]
+    dft_length = window_size - (2 if norm else 0)
+    dft_length += dft_length % 2
+
+    result = _binning_dft(X, window_size, n_timepoints, dft_length, norm, 1.0, True)
+
+    n_windows = int(np.ceil(n_timepoints / window_size))
+    if n_windows > 1:
+        expected = []
+        for x in X:
+            windows = [
+                x[window_size * j : window_size * (j + 1)] for j in range(n_windows - 1)
+            ]
+            windows.append(x[n_timepoints - window_size :])
+            expected.append(
+                _fast_fourier_transform(np.array(windows), norm, dft_length, 1.0, True)
+            )
+        expected = np.concatenate(expected)
+    else:
+        expected = _fast_fourier_transform(X, norm, dft_length, 1.0, False)
+    expected[:, 1::2] *= -1
+
+    assert result.shape == expected.shape
+    np.testing.assert_allclose(result, expected, rtol=1e-12, atol=1e-12)
+
+
+@pytest.mark.parametrize("window_size", [6, 20, 50])
+@pytest.mark.parametrize("norm", [True, False])
+@pytest.mark.parametrize("lower_bounding", [True, False])
+def test_mft_support_matches_all_coefficients(window_size, norm, lower_bounding):
+    """Test the MFT of selected coefficients against the MFT of all coefficients."""
+    rng = np.random.default_rng(1)
+    X = rng.standard_normal((10, 50))
+    n_coefs = window_size - (2 if norm else 0)
+    support = np.sort(rng.choice(n_coefs, size=4, replace=False))
+    dft_length = int(support.max()) + 1
+    dft_length += dft_length % 2
+    inverse_sqrt_win_size = 1.0 / np.sqrt(window_size)
+
+    selected = _mft(
+        X,
+        window_size,
+        dft_length,
+        norm,
+        support,
+        False,
+        True,
+        inverse_sqrt_win_size,
+        lower_bounding,
+    )
+    all_coefs = _mft(
+        X,
+        window_size,
+        dft_length,
+        norm,
+        support,
+        False,
+        False,
+        inverse_sqrt_win_size,
+        lower_bounding,
+    )
+
+    assert selected.shape == (X.shape[0], X.shape[1] - window_size + 1, len(support))
+    np.testing.assert_allclose(selected, all_coefs[:, :, support], rtol=1e-10)
