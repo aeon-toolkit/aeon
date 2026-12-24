@@ -287,8 +287,19 @@ def _get_shape_dtw_distance_from_cost_mat(
 
     shapedtw_dist = 0
 
-    while i >= 0 and j >= 0:
+    while True:
         shapedtw_dist += _univariate_squared_distance(x[:, reach + i], y[:, reach + j])
+
+        # On the first row or column the only move left is along that edge.
+        # Reading index -1 would wrap to the last row or column instead.
+        if i == 0 and j == 0:
+            break
+        if i == 0:
+            j -= 1
+            continue
+        if j == 0:
+            i -= 1
+            continue
 
         a = shape_dtw_cost_mat[i - 1, j - 1]
         b = shape_dtw_cost_mat[i, j - 1]
