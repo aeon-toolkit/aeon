@@ -6,9 +6,11 @@ from sklearn.cluster import KMeans
 
 from aeon.clustering._kernel_k_means import (
     TimeSeriesKernelKMeans,
+    _compute_inertia,
     _compute_kernel_distances,
     _gak,
     _kdtw,
+    _unnormalized_gak,
 )
 from aeon.datasets import load_basic_motions
 
@@ -19,7 +21,7 @@ X_test, y_test = load_basic_motions(split="test")
 
 
 def _reference_gak(x, y, sigma):
-    """Compute normalized GAK with a direct-space dynamic program."""
+    """Compute the unnormalized GAK with a direct-space dynamic program."""
     squared_distances = np.sum((x[:, None, :] - y[None, :, :]) ** 2, axis=2)
     local_kernel = np.exp(-squared_distances / (2 * sigma**2))
     local_kernel /= 2 - local_kernel
@@ -32,6 +34,23 @@ def _reference_gak(x, y, sigma):
                 cumulative[i, j] + cumulative[i, j + 1] + cumulative[i + 1, j]
             )
     return cumulative[-1, -1]
+
+
+def _separated_univariate_data(dtype=np.float64, offset=0.0):
+    return (
+        np.array(
+            [
+                [[0.0, 0.0]],
+                [[0.0, 1.0]],
+                [[1.0, 0.0]],
+                [[4.0, 4.0]],
+                [[4.0, 5.0]],
+                [[5.0, 4.0]],
+            ],
+            dtype=dtype,
+        )
+        + offset
+    )
 
 
 def test_kernel_k_means_gak():
@@ -61,8 +80,15 @@ def test_kernel_k_means_gak_auto_sigma():
         kernel_params={"sigma": "auto"},
     )
     kernel_kmeans.fit(X_train[:max_train])
+    first_labels = kernel_kmeans.labels_.copy()
+    first_sigma = kernel_kmeans.sigma_gak_
+    first_inertia = kernel_kmeans.inertia_
 
-    assert kernel_kmeans.sigma_gak_ > 0
+    kernel_kmeans.fit(X_train[:max_train])
+
+    assert kernel_kmeans.sigma_gak_ == first_sigma
+    assert kernel_kmeans.inertia_ == pytest.approx(first_inertia)
+    np.testing.assert_array_equal(kernel_kmeans.labels_, first_labels)
     assert np.unique(kernel_kmeans.labels_).size == 3
 
 
@@ -131,6 +157,29 @@ def test_kernel_k_means_kdtw_does_not_mutate_kernel():
     assert np.array_equal(kernel_kmeans_kdtw.labels_, first_labels)
 
 
+@pytest.mark.parametrize(
+    "kernel,kernel_params",
+    [("gak", {"sigma": 5.0}), ("kdtw", {"sigma": 5.0})],
+)
+def test_kernel_k_means_recovers_separated_groups(kernel, kernel_params):
+    """GAK and KDTW separate clearly distinct groups."""
+    X = _separated_univariate_data()
+    expected = np.array([0, 0, 0, 1, 1, 1])
+    model = TimeSeriesKernelKMeans(
+        n_clusters=2,
+        kernel=kernel,
+        kernel_params=kernel_params,
+        n_init=5,
+        random_state=7,
+    ).fit(X)
+
+    predicted = model.predict(X)
+    np.testing.assert_array_equal(
+        predicted[:, None] == predicted[None, :],
+        expected[:, None] == expected[None, :],
+    )
+
+
 def test_kernel_k_means_empty_clusters():
     """Identical series force an empty cluster and leave the estimator unfitted."""
     X = np.zeros((4, 1, 3))
@@ -148,7 +197,7 @@ def test_kernel_k_means_uses_general_kernel_distance():
     diagonal = np.diag(K)
     labels = np.array([0, 0, 1])
 
-    distances, sizes, within_sums = _compute_kernel_distances(
+    distances, _, sizes, within_sums = _compute_kernel_distances(
         K, diagonal, labels, n_clusters=2
     )
 
@@ -168,7 +217,7 @@ def test_linear_kernel_distances_match_euclidean_kmeans():
         [X[initial_labels == cluster].mean(axis=0) for cluster in range(2)]
     )
 
-    kernel_distances, _, _ = _compute_kernel_distances(
+    kernel_distances, _, _, _ = _compute_kernel_distances(
         K, np.diag(K), initial_labels, n_clusters=2
     )
     euclidean_distances = np.sum((X[:, None, :] - centroids[None, :, :]) ** 2, axis=2)
@@ -188,6 +237,49 @@ def test_linear_kernel_distances_match_euclidean_kmeans():
         kernel_labels[:, None] == kernel_labels[None, :],
         kmeans.labels_[:, None] == kmeans.labels_[None, :],
     )
+
+    model = TimeSeriesKernelKMeans(
+        n_clusters=2,
+        kernel="linear",
+        n_init=1,
+        max_iter=20,
+        tol=0.0,
+        random_state=4,
+    )
+    initial_labels = model._initial_labels(len(X), np.random.RandomState(4))
+    initial_centers = np.vstack(
+        [X[initial_labels == cluster].mean(axis=0) for cluster in range(2)]
+    )
+    model.fit(X[:, None, :])
+    actual_kmeans = KMeans(
+        n_clusters=2,
+        init=initial_centers,
+        n_init=1,
+        max_iter=20,
+        tol=0.0,
+        random_state=0,
+    ).fit(X)
+    assert not np.array_equal(
+        model.labels_[:, None] == model.labels_[None, :],
+        initial_labels[:, None] == initial_labels[None, :],
+    )
+    np.testing.assert_array_equal(
+        model.labels_[:, None] == model.labels_[None, :],
+        actual_kmeans.labels_[:, None] == actual_kmeans.labels_[None, :],
+    )
+
+    model_kernel = X @ X.T
+    expected_inertia = 0.0
+    for cluster in range(2):
+        members = np.flatnonzero(model.labels_ == cluster)
+        for i in members:
+            expected_inertia += (
+                model_kernel[i, i]
+                - 2 * model_kernel[i, members].sum() / members.size
+                + model_kernel[np.ix_(members, members)].sum() / members.size**2
+            )
+    assert model.inertia_ == pytest.approx(expected_inertia, rel=1e-14)
+    np.testing.assert_array_equal(model.predict(X[:, None, :]), model.labels_)
 
 
 def test_gak_multivariate_symmetry_and_normalization():
@@ -211,16 +303,7 @@ def test_gak_multivariate_symmetry_and_normalization():
 
 def test_kernel_k_means_named_sklearn_kernel():
     """A named scikit-learn kernel supports fitting and prediction."""
-    X = np.array(
-        [
-            [[0.0, 0.0]],
-            [[0.0, 1.0]],
-            [[1.0, 0.0]],
-            [[4.0, 4.0]],
-            [[4.0, 5.0]],
-            [[5.0, 4.0]],
-        ]
-    )
+    X = _separated_univariate_data()
     model = TimeSeriesKernelKMeans(
         n_clusters=2,
         kernel="rbf",
@@ -235,16 +318,7 @@ def test_kernel_k_means_named_sklearn_kernel():
 
 def test_kernel_k_means_gak_n_jobs_consistency():
     """GAK clustering is consistent between serial and parallel execution."""
-    X = np.array(
-        [
-            [[0.0, 0.0]],
-            [[0.0, 1.0]],
-            [[1.0, 0.0]],
-            [[4.0, 4.0]],
-            [[4.0, 5.0]],
-            [[5.0, 4.0]],
-        ]
-    )
+    X = _separated_univariate_data()
     serial = TimeSeriesKernelKMeans(
         n_clusters=2,
         random_state=7,
@@ -258,6 +332,7 @@ def test_kernel_k_means_gak_n_jobs_consistency():
 
     np.testing.assert_array_equal(serial.labels_, parallel.labels_)
     assert serial.inertia_ == pytest.approx(parallel.inertia_, rel=1e-13)
+    np.testing.assert_array_equal(serial.predict(X), parallel.predict(X))
 
 
 def test_custom_callable_kernel_compatibility():
@@ -266,16 +341,7 @@ def test_custom_callable_kernel_compatibility():
     def linear_kernel(x, y, scale=1.0):
         return scale * np.dot(x, y)
 
-    X = np.array(
-        [
-            [[0.0, 0.0]],
-            [[0.0, 1.0]],
-            [[1.0, 0.0]],
-            [[4.0, 4.0]],
-            [[4.0, 5.0]],
-            [[5.0, 4.0]],
-        ]
-    )
+    X = _separated_univariate_data()
     kernel_params = {"scale": 1.0}
     model = TimeSeriesKernelKMeans(
         n_clusters=2,
@@ -297,21 +363,22 @@ def test_custom_callable_kernel_compatibility():
 
 
 def test_kernel_distances_are_stable_at_small_scales():
-    """Roundoff at tiny PSD scale is clipped, but negative geometry is retained."""
+    """Roundoff negatives remain in distances but are clipped for inertia only."""
     features = np.array([[1.05e-10], [1.0e-10], [1.1e-10]])
     psd_kernel = features @ features.T
     labels = np.zeros(features.shape[0], dtype=np.int64)
-    distances, _, _ = _compute_kernel_distances(
+    distances, roundoff, _, _ = _compute_kernel_distances(
         psd_kernel, np.diag(psd_kernel), labels, n_clusters=1
     )
 
     assert np.isfinite(distances).all()
-    assert distances[0, 0] == 0.0
+    assert distances[0, 0] < 0.0
+    assert _compute_inertia(distances, roundoff, labels) >= 0.0
     assert distances[1, 0] > 0.0
 
     indefinite_kernel = 1e-20 * np.array([[1.0, 2.0], [2.0, 1.0]])
     indefinite_labels = np.array([0, 1])
-    indefinite_distances, _, _ = _compute_kernel_distances(
+    indefinite_distances, _, _, _ = _compute_kernel_distances(
         indefinite_kernel,
         np.diag(indefinite_kernel),
         indefinite_labels,
@@ -325,22 +392,130 @@ def test_kernel_distances_are_stable_at_small_scales():
     )
 
 
+def test_kernel_k_means_precomputed_fit_predict():
+    """Precomputed training and cross-kernel matrices support prediction."""
+    X = _separated_univariate_data().reshape(6, -1)
+    K = X @ X.T
+    model = TimeSeriesKernelKMeans(
+        n_clusters=2,
+        kernel="precomputed",
+        n_init=5,
+        random_state=7,
+    ).fit(K)
+
+    predictions = model.predict(K[[0, 3]])
+    assert predictions.shape == (2,)
+    assert predictions[0] == model.labels_[0]
+    assert predictions[1] == model.labels_[3]
+    np.testing.assert_array_equal(
+        model.predict(K[[0, 3]]),
+        np.array([model.predict(K[[index]])[0] for index in (0, 3)]),
+    )
+
+
+def test_kernel_k_means_float32_input_is_promoted_for_precision():
+    """Large linear-kernel offsets retain float64 clustering precision."""
+    X64 = _separated_univariate_data(offset=100_000.0).reshape(6, -1)
+    X32 = X64.astype(np.float32)
+    model64 = TimeSeriesKernelKMeans(
+        n_clusters=2, kernel="linear", random_state=7, n_init=5
+    ).fit(X64)
+    model32 = TimeSeriesKernelKMeans(
+        n_clusters=2, kernel="linear", random_state=7, n_init=5
+    ).fit(X32)
+
+    np.testing.assert_array_equal(
+        model32.labels_[:, None] == model32.labels_[None, :],
+        model64.labels_[:, None] == model64.labels_[None, :],
+    )
+    assert model32.inertia_ == pytest.approx(model64.inertia_, rel=1e-12)
+    assert model32.inertia_ >= 0.0
+    np.testing.assert_array_equal(model32.predict(X32), model32.labels_)
+
+
+def test_kernel_k_means_float16_input_is_promoted_before_numba():
+    """Float16 data is converted before reaching Numba kernels."""
+    X16 = _separated_univariate_data(dtype=np.float16)
+    X64 = X16.astype(np.float64)
+    params = {"n_clusters": 2, "kernel": "kdtw", "random_state": 7, "n_init": 5}
+    model16 = TimeSeriesKernelKMeans(**params).fit(X16)
+    model64 = TimeSeriesKernelKMeans(**params).fit(X64)
+
+    np.testing.assert_array_equal(
+        model16.labels_[:, None] == model16.labels_[None, :],
+        model64.labels_[:, None] == model64.labels_[None, :],
+    )
+    np.testing.assert_array_equal(model16.predict(X16), model16.labels_)
+
+
+def test_kernel_k_means_relative_tolerance_is_scale_invariant():
+    """Rescaling a kernel does not change convergence or labels."""
+
+    def scaled_linear(x, y, scale=1.0):
+        return scale * np.dot(x, y)
+
+    X = _separated_univariate_data()
+    models = [
+        TimeSeriesKernelKMeans(
+            n_clusters=2,
+            kernel=scaled_linear,
+            kernel_params={"scale": scale},
+            random_state=3,
+            n_init=1,
+            tol=1e-4,
+        ).fit(X)
+        for scale in (1.0, 1e-16)
+    ]
+
+    np.testing.assert_array_equal(
+        models[0].labels_[:, None] == models[0].labels_[None, :],
+        models[1].labels_[:, None] == models[1].labels_[None, :],
+    )
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"n_clusters": True},
+        {"n_init": 1.5},
+        {"max_iter": False},
+        {"tol": np.inf},
+        {"tol": np.nan},
+    ],
+)
+def test_kernel_k_means_rejects_invalid_parameters(parameters):
+    """Invalid integer and tolerance parameters raise a clear error."""
+    model = TimeSeriesKernelKMeans(**parameters)
+    with pytest.raises(ValueError):
+        model.fit(_separated_univariate_data())
+
+
+@pytest.mark.parametrize("sigma", [True, np.nan, 1e-200, 1e200])
+def test_kernel_k_means_rejects_invalid_gak_sigma(sigma):
+    """Boolean, underflowing, and overflowing GAK bandwidths are rejected."""
+    model = TimeSeriesKernelKMeans(
+        n_clusters=2,
+        kernel="gak",
+        kernel_params={"sigma": sigma},
+    )
+    with pytest.raises(ValueError, match="sigma"):
+        model.fit(_separated_univariate_data())
+
+
+def test_gak_remains_finite_for_long_series():
+    """Log-space fallback handles a GAK that overflows in linear space."""
+    x = np.zeros((410, 2))
+    assert np.isinf(_unnormalized_gak(x, x, 1.0))
+    assert _gak(x, x, 1.0) == pytest.approx(1.0)
+
+
 def test_kernel_k_means_repeated_fit_is_deterministic():
     """Refitting with the same seed preserves labels and constructor parameters."""
 
     def linear_kernel(x, y, scale=1.0):
         return scale * np.dot(x, y)
 
-    X = np.array(
-        [
-            [[0.0, 0.0]],
-            [[0.0, 1.0]],
-            [[1.0, 0.0]],
-            [[4.0, 4.0]],
-            [[4.0, 5.0]],
-            [[5.0, 4.0]],
-        ]
-    )
+    X = _separated_univariate_data()
     kernel_params = {"scale": 1.0}
     model = TimeSeriesKernelKMeans(
         n_clusters=2,
@@ -354,18 +529,18 @@ def test_kernel_k_means_repeated_fit_is_deterministic():
     first_labels = model.labels_.copy()
     first_inertia = model.inertia_
     first_n_iter = model.n_iter_
-    first_cluster_sizes = model.cluster_sizes_.copy()
-    first_kernel_sums = model.cluster_kernel_sums_.copy()
-    first_X_fit = model.X_fit_.copy()
+    first_cluster_sizes = model._cluster_sizes.copy()
+    first_kernel_sums = model._cluster_kernel_sums.copy()
+    first_X_fit = model._X_fit.copy()
 
     model.fit(X)
 
     np.testing.assert_array_equal(model.labels_, first_labels)
     assert model.inertia_ == pytest.approx(first_inertia, rel=1e-14, abs=0.0)
     assert model.n_iter_ == first_n_iter
-    np.testing.assert_array_equal(model.cluster_sizes_, first_cluster_sizes)
-    np.testing.assert_allclose(model.cluster_kernel_sums_, first_kernel_sums)
-    np.testing.assert_array_equal(model.X_fit_, first_X_fit)
+    np.testing.assert_array_equal(model._cluster_sizes, first_cluster_sizes)
+    np.testing.assert_allclose(model._cluster_kernel_sums, first_kernel_sums)
+    np.testing.assert_array_equal(model._X_fit, first_X_fit)
     assert model.kernel is linear_kernel
     assert model.kernel_params is kernel_params
     assert model.kernel_params == {"scale": 1.0}
@@ -381,6 +556,8 @@ def test_gak_matches_reference_value():
 
 def test_kdtw_kernel_univariate():
     """Test kdtw kernel for univariate time series."""
+    # Expected value from the original Matlab implementation:
+    # https://people.irisa.fr/Pierre-Francois.Marteau/REDK/KDTW/KDTW.html
     x = np.array([1, 2, 3, 4, 5, 6, 7, 8, 9], dtype=np.float64).reshape(-1, 1)
     y = np.array([5, 6, 7, 8, 9, 1, 2], dtype=np.float64).reshape(-1, 1)
     sigma = 0.125
