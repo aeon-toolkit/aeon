@@ -4,6 +4,7 @@ __maintainer__ = ["Cyril-Meyer"]
 __all__ = ["GaussianFilter"]
 
 
+import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
 from aeon.transformations.series.base import BaseSeriesTransformer
@@ -64,4 +65,8 @@ class GaussianFilter(BaseSeriesTransformer):
         -------
         transformed version of X
         """
+        if not np.issubdtype(X.dtype, np.floating):
+            # SciPy returns the input dtype, so integer input must be promoted first
+            # or the filtered values are truncated.
+            X = X.astype(np.float64)
         return gaussian_filter1d(X, self.sigma, axis=self.axis, order=self.order)
