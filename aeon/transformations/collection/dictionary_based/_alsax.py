@@ -106,7 +106,7 @@ class ALSAX(BaseCollectionTransformer):
         """Optionally z-normalize and apply PAA."""
         if self.znormalize:
             X = SAX._z_normalize(X)
-        paa = PAA(n_segments=self.n_segments, n_jobs=self.n_jobs)
+        paa = PAA(n_segments=self.n_segments, n_jobs=self._n_jobs)
         return paa.fit_transform(X=X)
 
     def _generate_breakpoints(self, values: np.ndarray):
@@ -129,6 +129,7 @@ class ALSAX(BaseCollectionTransformer):
     def _fit(self, X: np.ndarray, y=None):
         """Estimate empirical breakpoints from training data."""
         self._validate_parameters(X.shape[-1])
+        self._n_jobs = check_n_jobs(self.n_jobs)
 
         if self.window_size is None:
             X_paa = self._get_paa(X)
@@ -146,7 +147,7 @@ class ALSAX(BaseCollectionTransformer):
         if self.znormalize:
             X_windows_3d = SAX._z_normalize(X_windows_3d)
 
-        paa = PAA(n_segments=self.n_segments, n_jobs=self.n_jobs)
+        paa = PAA(n_segments=self.n_segments, n_jobs=self._n_jobs)
         X_paa = paa.fit_transform(X_windows_3d)
         self.breakpoints_, self.breakpoints_mid_ = self._generate_breakpoints(X_paa)
         return self
@@ -183,7 +184,7 @@ class ALSAX(BaseCollectionTransformer):
                 n_cases, n_windows, n_channels, 1
             ).transpose(0, 2, 1, 3)
 
-        paa = PAA(n_segments=self.n_segments, n_jobs=self.n_jobs)
+        paa = PAA(n_segments=self.n_segments, n_jobs=self._n_jobs)
         X_paa = paa.fit_transform(X_windows_norm)
         symbols = self._get_alsax_symbols(X_paa)
         return symbols.reshape(
@@ -195,7 +196,7 @@ class ALSAX(BaseCollectionTransformer):
         prev_threads = get_num_threads()
         _n_jobs = check_n_jobs(self.n_jobs)
         try:
-            set_num_threads(_n_jobs)
+            set_num_threads(self._n_jobs)
             return _parallel_get_sax_symbols(
                 X_paa,
                 breakpoints=self.breakpoints_,
