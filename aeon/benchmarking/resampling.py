@@ -212,6 +212,11 @@ def stratified_resample_data_indices(y_train, y_test, random_state=None):
         data.
     test_indices : np.ndarray
         The index of cases to use in the test set from the combined train and test data.
+
+    Raises
+    ------
+    ValueError
+        If ``y_train`` and ``y_test`` do not contain the same classes.
     """
     # only classification is supported
     check_classification_y(y_train)
@@ -228,7 +233,14 @@ def stratified_resample_data_indices(y_train, y_test, random_state=None):
     unique_test, counts_test = np.unique(y_test, return_counts=True)
 
     # ensure same classes exist in both train and test
-    assert list(unique_train) == list(unique_test)
+    if not np.array_equal(unique_train, unique_test):
+        only_train = np.setdiff1d(unique_train, unique_test)
+        only_test = np.setdiff1d(unique_test, unique_train)
+        raise ValueError(
+            "Stratified resampling requires the same classes in y_train and "
+            f"y_test. Classes only in y_train: {only_train.tolist()}. Classes only "
+            f"in y_test: {only_test.tolist()}."
+        )
 
     train_indices = np.zeros(0, dtype=int)
     test_indices = np.zeros(0, dtype=int)
