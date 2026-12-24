@@ -221,13 +221,12 @@ def _from_df_list_to_pd_multiindex(X):
         axis=0,
         keys=range(len(X)),
     ).reset_index(level=0)
-    df.rename(
+    df = df.rename(
         columns={
             df.columns[0]: "case",
             df.columns[1]: "channel",
             df.columns[2]: "timepoint",
-        },
-        inplace=True,
+        }
     )
     df = df.sort_values([df.columns[0], df.columns[1], df.columns[2]])
     df = df.pivot(
