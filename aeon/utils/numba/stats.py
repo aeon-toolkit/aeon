@@ -37,6 +37,7 @@ __all__ = [
 
 import numpy as np
 from numba import njit
+from numba.typed import List
 
 import aeon.utils.numba.general as general_numba
 
@@ -855,7 +856,6 @@ def gini(y) -> float:
     return 1.0 - np.sum(proportions**2)
 
 
-@njit(cache=True, fastmath=True)
 def gini_gain(y, y_subs) -> float:
     """Get gini score of a split, i.e. the gain from parent to children.
 
@@ -873,9 +873,22 @@ def gini_gain(y, y_subs) -> float:
         gini score of the split from parent class labels (y) to children (y_sub).
         Note a higher score means better gain.
     """
+    # Convert to a typed List so Numba does not use a reflected list, which
+    # is pending deprecation. The public API still accepts a plain list.
+    typed_y_subs = List()
+    for child in y_subs:
+        typed_y_subs.append(child)
+    return _gini_gain(y, typed_y_subs)
+
+
+@njit(cache=True, fastmath=True)
+def _gini_gain(y, y_subs) -> float:
     if y.shape[0] == 0:
         raise ValueError("y is empty")
-    if sum([child.shape[0] for child in y_subs]) != y.shape[0]:
+    total = 0
+    for child in y_subs:
+        total += child.shape[0]
+    if total != y.shape[0]:
         raise ValueError(
             "The number of labels in y_subs must sum to the number of labels in y."
         )
