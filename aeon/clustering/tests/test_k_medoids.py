@@ -379,3 +379,26 @@ def test_kmedoids_distance_cache_symmetry():
     # only the reversed orientation is populated
     km._distance_cache[1, 0] = 7.0
     assert km._compute_distance(X, 0, 1) == 7.0
+
+
+@pytest.mark.parametrize("init", ["random", "first"])
+def test_alternate_with_duplicate_series(init):
+    """Test alternate k-medoids handles a medoid that gets no cases assigned.
+
+    With duplicate series, two initial medoids can be identical, so every case
+    goes to the first of them and the other cluster is empty. The empty cluster's
+    medoid should move to the case furthest from its medoid.
+    """
+    rng = np.random.default_rng(0)
+    series = rng.normal(size=(3, 1, 20))
+    X = np.concatenate([np.repeat(series[:1], 6, axis=0), series[1:]])
+    for seed in range(5):
+        kmedoids = TimeSeriesKMedoids(
+            n_clusters=3, method="alternate", init=init, n_init=1, random_state=seed
+        )
+        labels = kmedoids.fit_predict(X)
+        assert len(labels) == len(X)
+        assert kmedoids.cluster_centers_.shape == (3, 1, 20)
+        # the empty cluster's medoid is moved, so all three clusters are used
+        assert len(np.unique(labels)) == 3
+        assert kmedoids.inertia_ == 0
