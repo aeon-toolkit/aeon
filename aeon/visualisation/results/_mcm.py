@@ -946,53 +946,32 @@ def _get_pairwise_content(
 
 
 def _holms_correction(analysis):
+    pairwise_keys = []
     pvalues = []
 
     for i in range(analysis["n-comparates"]):
         comparate_i = analysis["comparate-names"][i]
 
         for j in range(i + 1, analysis["n-comparates"]):
-            if i != j:
-                comparate_j = analysis["comparate-names"][j]
-                pairwise_key = _get_keys_for_two_comparates(comparate_i, comparate_j)
-                pvalues.append(analysis[pairwise_key]["pvalue"])
+            comparate_j = analysis["comparate-names"][j]
+            pairwise_key = _get_keys_for_two_comparates(comparate_i, comparate_j)
+            pairwise_keys.append(pairwise_key)
+            pvalues.append(analysis[pairwise_key]["pvalue"])
 
-    pvalues_sorted = np.sort(pvalues)
-
-    k = 0
+    # Holm's step-down procedure: compare the k-th smallest p-value (k = 0, ...,
+    # m - 1) with threshold / (m - k) and stop at the first non-rejection, so every
+    # larger p-value is also not significant.
     m = len(pvalues)
+    order = np.argsort(pvalues, kind="stable")
+    rejected = np.zeros(m, dtype=bool)
+    for k, idx in enumerate(order):
+        if pvalues[idx] < analysis["pvalue-threshold"] / (m - k):
+            rejected[idx] = True
+        else:
+            break
 
-    pvalue_times_used = {}
-
-    for pvalue in pvalues:
-        pvalue_times_used[pvalue] = 0
-
-    for i in range(analysis["n-comparates"]):
-        comparate_i = analysis["comparate-names"][i]
-
-        for j in range(i + 1, analysis["n-comparates"]):
-            if i != j:
-                comparate_j = analysis["comparate-names"][j]
-                pairwise_key = _get_keys_for_two_comparates(comparate_i, comparate_j)
-                pvalue = analysis[pairwise_key]["pvalue"]
-                index_pvalue = np.where(pvalues_sorted == pvalue)[0]
-
-                if len(index_pvalue) == 1:
-                    index_pvalue = index_pvalue[0]
-                else:
-                    index_pvalue = index_pvalue[pvalue_times_used[pvalue]]
-                    pvalue_times_used[pvalue] += 1
-
-                pvalue_threshhold_corrected = analysis["pvalue-threshold"] / (
-                    m - index_pvalue
-                )
-
-                if pvalue < pvalue_threshhold_corrected:
-                    analysis[pairwise_key]["is-significant"] = True
-                else:
-                    analysis[pairwise_key]["is-significant"] = False
-
-                k = k + 1
+    for pairwise_key, is_significant in zip(pairwise_keys, rejected):
+        analysis[pairwise_key]["is-significant"] = bool(is_significant)
 
     for i in range(analysis["n-comparates"]):
         comparate_i = analysis["comparate-names"][i]
