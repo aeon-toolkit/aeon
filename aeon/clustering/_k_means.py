@@ -310,6 +310,10 @@ class TimeSeriesKMeans(BaseClusterer):
         return pairwise_matrix.argmin(axis=1)
 
     def _check_params(self, X: np.ndarray) -> None:
+        if self.n_clusters < 1:
+            raise ValueError(f"n_clusters must be at least 1, got {self.n_clusters}")
+        if self.n_init < 1:
+            raise ValueError(f"n_init must be at least 1, got {self.n_init}")
         self._random_state = check_random_state(self.random_state)
         self._n_jobs = check_n_jobs(self.n_jobs)
 

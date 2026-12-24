@@ -666,3 +666,17 @@ def test_k_means_callable_averaging_method():
     )
     km_custom.fit(X)
     assert km_custom.cluster_centers_.shape == (2, 1, 15)
+
+
+@pytest.mark.parametrize(
+    "params, match",
+    [
+        ({"n_clusters": 0}, "n_clusters must be at least 1, got 0"),
+        ({"n_init": 0}, "n_init must be at least 1, got 0"),
+    ],
+)
+def test_kmeans_invalid_n_clusters_n_init(params, match):
+    """n_clusters and n_init below 1 raise a clear ValueError."""
+    X = make_example_3d_numpy(10, 1, 20, random_state=0, return_y=False)
+    with pytest.raises(ValueError, match=match):
+        TimeSeriesKMeans(**{"n_clusters": 2, **params}).fit(X)
