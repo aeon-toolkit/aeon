@@ -6,9 +6,16 @@ from sklearn.cluster import AgglomerativeClustering
 from sklearn.metrics import adjusted_rand_score
 
 from aeon.clustering import TimeSeriesAgglomerative
-from aeon.testing.data_generation import make_example_3d_numpy
+from aeon.distances._distance import DISTANCES
+from aeon.testing.data_generation import (
+    make_example_3d_numpy,
+    make_example_3d_numpy_list,
+)
 
 LINKAGES = ["single", "complete", "average"]
+UNEQUAL_UNSUPPORTED_DISTANCES = [
+    d["name"] for d in DISTANCES if not d["unequal_support"]
+]
 
 
 def _sklearn_hc(X, n_clusters, linkage):
@@ -158,3 +165,59 @@ def test_estimator_attribute_created_on_fit():
     assert hasattr(model, "estimator_")
     assert isinstance(model.estimator_, AgglomerativeClustering)
     assert not hasattr(model, "_estimator")
+
+
+def test_univariate_unequal_length():
+    """Test TimeSeriesAgglomerative on univariate, unequal length, data."""
+    num_points = 8
+    X = make_example_3d_numpy_list(
+        min_n_timepoints=8,
+        max_n_timepoints=12,
+        n_cases=num_points,
+        n_channels=1,
+        random_state=1,
+        return_y=False,
+    )
+
+    model = TimeSeriesAgglomerative()
+    model.fit(X)
+
+    assert len(model.labels_) == num_points
+    assert model.distance_matrix_.shape == (num_points, num_points)
+
+
+def test_multivariate_unequal_length():
+    """Test TimeSeriesAgglomerative on multivariate, unequal length, data."""
+    num_points = 8
+    X = make_example_3d_numpy_list(
+        min_n_timepoints=8,
+        max_n_timepoints=12,
+        n_cases=num_points,
+        n_channels=3,
+        random_state=1,
+        return_y=False,
+    )
+
+    model = TimeSeriesAgglomerative()
+    model.fit(X)
+
+    assert len(model.labels_) == num_points
+    assert model.distance_matrix_.shape == (num_points, num_points)
+
+
+@pytest.mark.parametrize("distance", UNEQUAL_UNSUPPORTED_DISTANCES)
+def test_unsupported_unequal_length_distance_raises(distance):
+    """Test a distance without unequal length support raises an error."""
+    num_points = 8
+    X = make_example_3d_numpy_list(
+        min_n_timepoints=8,
+        max_n_timepoints=12,
+        n_cases=num_points,
+        random_state=1,
+        return_y=False,
+    )
+
+    model = TimeSeriesAgglomerative(distance=distance)
+
+    with pytest.raises(ValueError, match=distance):
+        model.fit(X)
