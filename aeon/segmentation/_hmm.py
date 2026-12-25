@@ -172,7 +172,9 @@ class HMMSegmenter(BaseSegmenter):
         ).all():
             raise ValueError("The sum of all rows in the transition matrix must be 1.")
         # sum of all initial_probs should be 1 if it is provided.
-        if self.initial_probs is not None and sum(self.initial_probs) != 1:
+        if self.initial_probs is not None and not np.isclose(
+            np.sum(self.initial_probs), 1
+        ):
             raise ValueError("Sum of initial probs should be 1.")
 
     @staticmethod
