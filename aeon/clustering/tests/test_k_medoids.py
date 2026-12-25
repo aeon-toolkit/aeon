@@ -9,6 +9,7 @@ from sklearn import metrics
 from aeon.clustering._cluster_initialisation import _CENTRE_INITIALISER_INDEXES
 from aeon.clustering._k_medoids import TimeSeriesKMedoids
 from aeon.datasets import load_basic_motions, load_gunpoint
+from aeon.distances import pairwise_distance
 from aeon.testing.data_generation import make_example_3d_numpy
 
 
@@ -379,3 +380,25 @@ def test_kmedoids_distance_cache_symmetry():
     # only the reversed orientation is populated
     km._distance_cache[1, 0] = 7.0
     assert km._compute_distance(X, 0, 1) == 7.0
+
+
+@pytest.mark.parametrize("seed", [0, 1, 7, 10])
+def test_kmedoids_pam_result_is_swap_optimal(seed):
+    """PAM only stops when no swap of a medoid with another case lowers the inertia."""
+    X = _small_data(n_cases=30, seed=seed)
+    km = TimeSeriesKMedoids(
+        n_clusters=6, distance="euclidean", method="pam", n_init=1, random_state=seed
+    )
+    km.fit(X)
+
+    distances = pairwise_distance(X, method="euclidean")
+    medoids = [
+        np.flatnonzero((X == center).all(axis=(1, 2)))[0]
+        for center in km.cluster_centers_
+    ]
+    for i in range(km.n_clusters):
+        # inertia after replacing medoid i with each case in turn
+        other_medoids = np.delete(medoids, i)
+        closest = distances[other_medoids].min(axis=0)
+        inertias = np.minimum(closest, distances).sum(axis=1)
+        assert inertias.min() >= km.inertia_ - 1e-5
