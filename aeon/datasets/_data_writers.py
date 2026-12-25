@@ -122,7 +122,9 @@ def save_to_ts_file(
         raise ValueError(f"Error trying to create {path}.")
 
     file_suffix = "" if file_suffix is None else file_suffix
-    with open(os.path.join(path, f"{problem_name}{file_suffix}.ts"), "w") as file:
+    with open(
+        os.path.join(path, f"{problem_name}{file_suffix}.ts"), "w", encoding="utf-8"
+    ) as file:
         # write header and metadata
         if header is not None:
             file.write("\n# ".join(textwrap.wrap("# " + header)))
