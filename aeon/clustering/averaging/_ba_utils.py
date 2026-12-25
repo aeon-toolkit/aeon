@@ -148,6 +148,26 @@ def _get_alignment_path(
         raise ValueError("Distance parameter invalid")
 
 
+def _ba_cost(
+    X: np.ndarray,
+    barycenter: np.ndarray,
+    weights: np.ndarray,
+    distance: str = "dtw",
+    n_jobs: int = 1,
+    **kwargs,
+) -> tuple[float, np.ndarray]:
+    """Compute the cost of a barycenter and the distance of each series to it.
+
+    The cost is the weighted sum of distances, which is what the barycenter updates
+    minimise. ``kwargs`` must be the parameters used to find the alignment paths,
+    otherwise costs of different iterations are not comparable.
+    """
+    distances_to_center = pairwise_distance(
+        X, barycenter, method=distance, n_jobs=n_jobs, **kwargs
+    ).flatten()
+    return np.sum(weights * distances_to_center), distances_to_center
+
+
 def _ba_setup(
     X: np.ndarray,
     distance: str = "dtw",
@@ -173,6 +193,12 @@ def _ba_setup(
         if "g" not in kwargs:
             kwargs["g"] = 0.05
 
+    if weights is None:
+        weights = np.ones(len(_X))
+
+    if len(weights) != len(_X):
+        raise ValueError("Weights must be the same length as X")
+
     if (
         init_barycenter is None
         or previous_cost is None
@@ -187,23 +213,15 @@ def _ba_setup(
             **kwargs,
         )
 
-        pw_dist = pairwise_distance(
-            _X, init_barycenter, method=distance, n_jobs=n_jobs, **kwargs
+        previous_cost, previous_distance_to_center = _ba_cost(
+            _X, init_barycenter, weights, distance=distance, n_jobs=n_jobs, **kwargs
         )
-        previous_cost = np.sum(pw_dist)
-        previous_distance_to_center = pw_dist.flatten()
 
     barycenter = np.copy(init_barycenter)
     prev_barycenter = np.copy(init_barycenter)
     distances_to_center = np.full(len(_X), np.inf)
 
     cost = np.inf
-
-    if weights is None:
-        weights = np.ones(len(_X))
-
-    if len(weights) != len(_X):
-        raise ValueError("Weights must be the same length as X")
 
     return (
         _X,
