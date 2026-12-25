@@ -11,6 +11,7 @@ import warnings
 
 import numpy as np
 from numba import njit, prange, set_num_threads
+from numba.typed import List as NumbaList
 from numpy.random._generator import Generator
 from sklearn.preprocessing import LabelEncoder
 
@@ -218,6 +219,9 @@ class RandomDilatedShapeletTransform(BaseCollectionTransformer):
                 f"with an input length = {self.min_n_timepoints_}",
             )
 
+        if isinstance(X, list):
+            X = NumbaList(X)
+
         init_params = initialize_shapelet_extraction(
             X,
             y,
@@ -228,7 +232,7 @@ class RandomDilatedShapeletTransform(BaseCollectionTransformer):
             _random_generator,
         )
 
-        dilation_generators = _random_generator.spawn(init_params[-1])
+        dilation_generators = NumbaList(_random_generator.spawn(init_params[-1]))
 
         self.shapelets_ = random_dilated_shapelet_extraction(
             X,
@@ -283,6 +287,9 @@ class RandomDilatedShapeletTransform(BaseCollectionTransformer):
                     f"({self.max_shapelet_length_}), pad them prior to calling "
                     "transform."
                 )
+
+        if isinstance(X, list):
+            X = NumbaList(X)
 
         X_new = dilated_shapelet_transform(
             X,
@@ -604,7 +611,7 @@ def _update_alpha_mask(
 
 @njit(fastmath=True, cache=True, parallel=True)
 def initialize_shapelet_extraction(
-    X: np.ndarray,
+    X: np.ndarray | NumbaList[np.ndarray],
     y: np.ndarray,
     max_shapelets: int,
     shapelet_lengths: np.ndarray,
@@ -725,11 +732,11 @@ def initialize_shapelet_extraction(
 
 @njit(fastmath=True, cache=True, parallel=True)
 def random_dilated_shapelet_extraction(
-    X: np.ndarray,
+    X: np.ndarray | NumbaList[np.ndarray],
     y: np.ndarray,
     threshold_percentiles: np.ndarray,
     alpha_similarity: float,
-    rng_dilations: np.ndarray,
+    rng_dilations: NumbaList[Generator],
     values: np.ndarray,
     startpoints: np.ndarray,
     lengths: np.ndarray,
@@ -822,7 +829,8 @@ def random_dilated_shapelet_extraction(
     # are dropped from the output.
     sampled = np.zeros(max_shapelets, dtype=np.bool_)
     # For each dilation, we can do in parallel
-    for i_dilation in prange(n_dilations):
+    for i in prange(n_dilations):
+        i_dilation = np.intp(i)
         dilation = unique_dil[i_dilation]
         # (2, _, _): Mask is different for normalised and non-normalised shapelets
         alpha_mask = np.ones((2, n_cases, max_n_timepoints), dtype=np.bool_)
@@ -949,7 +957,7 @@ def random_dilated_shapelet_extraction(
 
 @njit(fastmath=True, cache=True, parallel=True)
 def dilated_shapelet_transform(
-    X: np.ndarray,
+    X: np.ndarray | NumbaList[np.ndarray],
     shapelets: tuple[
         np.ndarray,
         np.ndarray,
