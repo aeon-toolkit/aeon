@@ -176,8 +176,17 @@ def _load_data(file, meta_data, replace_missing_vals_with="NaN"):
         target = True
     for line in file:
         line = line.strip().lower()
+        # A class label is text, not data: "nan" or "?" inside it is not a missing
+        # value. A regression target is a number, so it is converted as before.
+        label = ""
+        if meta_data["classlabel"] and not meta_data.get("targetlabel"):
+            line, separator, label = line.rpartition(":")
+            if separator == "":
+                line, label = label, ""
+            else:
+                label = separator + label
         line = line.replace("nan", replace_missing_vals_with)
-        line = line.replace("?", replace_missing_vals_with)
+        line = line.replace("?", replace_missing_vals_with) + label
         if "timestamps" in meta_data and meta_data["timestamps"]:
             channels = _get_channel_strings(line, target, replace_missing_vals_with)
         else:
