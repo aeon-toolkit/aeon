@@ -434,7 +434,9 @@ def get_subsequence(
 
 
 @njit(fastmath=True, cache=True)
-def _centred_window_sums(x, i_start, length, dilation):
+def _centred_window_sums(
+    x: np.ndarray, i_start: int, length: int, dilation: int
+) -> tuple[float, float, float]:
     """Return the first value of a window and the sums of its centred values.
 
     The values are centred on the first value of the window. A shift does not change
@@ -573,10 +575,10 @@ def sliding_mean_std_one_series(
                 _sum2[i_channel] += (_d_new * _d_new) - (_d_old * _d_old)
                 _scale[i_channel] = max(_scale[i_channel], _sum2[i_channel])
 
-                _s = (_sum2[i_channel] - _sum[i_channel] ** 2 / length) / length
+                _ss = _sum2[i_channel] - _sum[i_channel] * _sum[i_channel] / length
                 # Most digits cancelled, so the updated sums are not reliable.
                 # Compute them again directly from the window.
-                if _s * length < 1e-6 * _scale[i_channel]:
+                if _ss < 1e-6 * _scale[i_channel]:
                     _sh, _s1, _s2 = _centred_window_sums(
                         X[i_channel], _idx_sub[0], length, dilation
                     )
@@ -584,7 +586,8 @@ def sliding_mean_std_one_series(
                     _sum[i_channel] = _s1
                     _sum2[i_channel] = _s2
                     _scale[i_channel] = _s2
-                    _s = (_s2 - _s1 * _s1 / length) / length
+                    _ss = _s2 - _s1 * _s1 / length
+                _s = _ss / length
 
                 mean[i_channel, _idx_sub[0]] = (
                     _shift[i_channel] + _sum[i_channel] / length

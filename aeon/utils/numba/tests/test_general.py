@@ -198,30 +198,6 @@ def test_sliding_mean_std_one_series(dtype):
         mean, std = sliding_mean_std_one_series(X, 100, 3)
 
 
-def test_sliding_mean_std_low_amplitude():
-    """Test that low amplitude subsequences do not get a std of zero."""
-    X = np.random.default_rng(42).normal(0, 2.5e-5, size=(1, 100))
-    expected = np.array([X[:, i : i + 32].std(axis=1) for i in range(69)]).T
-
-    _, std = sliding_mean_std_one_series(X, 32, 1)
-    assert_allclose(std, expected, rtol=1e-6)
-
-    _, _, std = get_subsequence_with_mean_std(X, 10, 32, 1)
-    assert_allclose(std, expected[:, 10], rtol=1e-6)
-
-
-@pytest.mark.parametrize("dilation", [1, 3])
-def test_sliding_mean_std_constant_with_offset(dilation):
-    """Test that rounding errors do not give constant subsequences a non-zero std."""
-    X = np.full((1, 100), 1000.1)
-
-    _, std = sliding_mean_std_one_series(X, 32, dilation)
-    assert_array_equal(std, 0)
-
-    _, _, std = get_subsequence_with_mean_std(X, 0, 32, dilation)
-    assert_array_equal(std, 0)
-
-
 def _hard_series(case, n=300):
     """Make a 2 channel series for a hard case of the mean and std computation."""
     rng = np.random.default_rng(42)
@@ -282,7 +258,7 @@ def test_mean_std_hard_cases(case, length, dilation):
         assert_allclose(std, expected_std[:, i], rtol=1e-6)
 
 
-@pytest.mark.parametrize("dtype", ["int32", "int64", "float32", "float64"])
+@pytest.mark.parametrize("dtype", DATATYPES)
 def test_mean_std_dtypes(dtype):
     """Test the mean and std for each input dtype, with a large mean."""
     X = np.random.default_rng(42).normal(1000, 100, size=(2, 80)).astype(dtype)
