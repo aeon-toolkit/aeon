@@ -29,6 +29,11 @@ from aeon.transformations.collection.shapelet_based._dilated_shapelet_transform 
 )
 from aeon.utils.numba.general import get_dilated_subsequences, is_prime
 
+pytestmark = pytest.mark.filterwarnings(
+    "error::numba.core.errors.NumbaPendingDeprecationWarning",
+    "error::numba.core.errors.NumbaTypeSafetyWarning",
+)
+
 DATATYPES = ["int64", "float64"]
 
 
