@@ -83,11 +83,12 @@ def calc_seasonal_period(data):
     """
     Estimate the seasonal period of a time series using autocorrelation analysis.
 
-    This function computes the autocorrelation function (ACF) of
-    the input series up to lag 24. It then identifies peaks in the
-    ACF above the mean value, treating the first such peak
-    as the estimated seasonal period. If no peak is found,
-    a period of 1 is returned.
+    The function removes a linear trend from the series and computes the
+    autocorrelation function (ACF) up to lag ``min(n_samples // 3, 400)``.
+    A candidate period is a local peak of the ACF that is above both Bartlett's
+    95% significance band and a minimum strength of 0.2. The strongest candidate
+    is selected. If a divisor of that lag is also a candidate with at least 0.8
+    times its strength, the smallest such divisor is returned instead.
 
     Parameters
     ----------
@@ -98,12 +99,44 @@ def calc_seasonal_period(data):
     -------
     period : int
         The estimated seasonal period (lag) of the series. Returns 1 if no significant
-        peak is detected in the autocorrelation.
+        peak is detected in the autocorrelation, or if the series is too short.
+
+    Notes
+    -----
+    At least three full cycles are required to detect a period, and periods
+    longer than 400 are not searched.
     """
-    lags = acf(data, min(24, len(data) - 3))
-    lags = np.concatenate((np.array([1.0]), lags))
-    mean_lags = np.mean(lags)
-    for i in range(1, len(lags) - 1):  # Skip the first (lag 0) and last elements
-        if lags[i] >= lags[i - 1] and lags[i] >= lags[i + 1] and lags[i] > mean_lags:
-            return i
-    return 1
+    n = len(data)
+    max_lag = min(n // 3, 400)
+    if max_lag < 3:
+        return 1
+
+    # remove the least squares linear trend
+    t = np.arange(n) - (n - 1) / 2.0
+    centred = data - np.mean(data)
+    residuals = centred - t * (np.sum(t * centred) / np.sum(t * t))
+
+    # constant and purely linear series only leave rounding error behind
+    std = np.std(residuals)
+    if std <= 1e-10 * np.max(np.abs(data)):
+        return 1
+
+    # scale so that the zero variance tolerance in acf does not depend on units
+    r = acf(residuals / std, max_lag + 1)  # r[k - 1] is the ACF at lag k
+
+    candidates = np.zeros(max_lag + 1, dtype=np.bool_)
+    best = 1
+    squared_sum = r[0] ** 2
+    for k in range(2, max_lag + 1):
+        band = 1.96 * np.sqrt((1.0 + 2.0 * squared_sum) / n)
+        value = r[k - 1]
+        if value > r[k - 2] and value >= r[k] and value > max(band, 0.2):
+            candidates[k] = True
+            if best == 1 or value > r[best - 1]:
+                best = k
+        squared_sum += value**2
+
+    for k in range(2, best):
+        if candidates[k] and best % k == 0 and r[k - 1] >= 0.8 * r[best - 1]:
+            return k
+    return best
