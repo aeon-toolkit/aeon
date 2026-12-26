@@ -12,6 +12,7 @@ from aeon.distances._distance import (
     MIN_DISTANCES,
     SINGLE_POINT_NOT_SUPPORTED_DISTANCES,
     SYMMETRIC_DISTANCES,
+    UNEQUAL_LENGTH_SUPPORT_DISTANCES,
 )
 from aeon.testing.data_generation import (
     make_example_1d_numpy,
@@ -757,3 +758,25 @@ def test_windowed_pairwise_mixed_lengths_x_single_length_y(name):
     got = pairwise(X, y, window=0.2)[:, 0]
     assert np.all(np.isfinite(got))
     assert_almost_equal(got, expected)
+
+
+@pytest.mark.parametrize(
+    "name", [d for d in UNEQUAL_LENGTH_SUPPORT_DISTANCES if d not in MIN_DISTANCES]
+)
+def test_pairwise_distance_sliced_series(name):
+    """Test pairwise accepts lists of slices, which are not contiguous in memory."""
+    X = make_example_3d_numpy(3, 2, 12, random_state=1, return_y=False)
+    y = make_example_3d_numpy(2, 2, 12, random_state=2, return_y=False)
+    X_sliced = [X[0], X[1][:, :10], X[2][:, ::2]]
+    y_sliced = [y[0][:, :8], y[1]]
+    assert X_sliced[0].flags.c_contiguous and not X_sliced[1].flags.c_contiguous
+
+    X_copy, y_copy = [x.copy() for x in X_sliced], [x.copy() for x in y_sliced]
+    assert_almost_equal(
+        compute_pairwise_distance(X_sliced, method=name),
+        compute_pairwise_distance(X_copy, method=name),
+    )
+    assert_almost_equal(
+        compute_pairwise_distance(X_sliced, y_sliced, method=name),
+        compute_pairwise_distance(X_copy, y_copy, method=name),
+    )

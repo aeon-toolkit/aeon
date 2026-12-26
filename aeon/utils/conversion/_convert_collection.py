@@ -516,7 +516,9 @@ def _convert_collection_to_numba_list(
         expected_n_timepoints = x[0].shape[-1]
         unequal_timepoints = False
         for i in range(len(x)):
-            curr_x = x[i]
+            # A NumbaList holds a single array type, which includes the memory layout,
+            # so slices such as x[:, :n] cannot be mixed with contiguous arrays.
+            curr_x = np.ascontiguousarray(x[i])
             if curr_x.shape[-1] != expected_n_timepoints:
                 unequal_timepoints = True
             if x[i].ndim == 2:
