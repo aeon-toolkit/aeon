@@ -184,7 +184,6 @@ class TimeSeriesKMedoids(BaseClusterer):
         self.inertia_ = None
         self.n_iter_ = 0
 
-        self._random_state = None
         self._init = None
         self._distance_cache = None
         self._distance_callable = None
@@ -195,6 +194,7 @@ class TimeSeriesKMedoids(BaseClusterer):
 
     def _fit(self, X: np.ndarray, y=None):
         self._check_params(X)
+        rng = check_random_state(self.random_state)
 
         best_centers = None
         best_inertia = np.inf
@@ -202,7 +202,7 @@ class TimeSeriesKMedoids(BaseClusterer):
         best_iters = self.max_iter
 
         for _ in range(self.n_init):
-            labels, centers, inertia, n_iters = self._fit_method(X)
+            labels, centers, inertia, n_iters = self._fit_method(X, rng)
             if inertia < best_inertia:
                 best_centers = centers
                 best_labels = labels
@@ -267,12 +267,12 @@ class TimeSeriesKMedoids(BaseClusterer):
         distance_matrix = self._compute_pairwise(X, indexes, indexes)
         return indexes[np.argmin(sum(distance_matrix))]
 
-    def _pam_fit(self, X: np.ndarray):
+    def _pam_fit(self, X: np.ndarray, rng):
         old_inertia = np.inf
         n_cases = X.shape[0]
 
         if isinstance(self._init, Callable):
-            medoids_idxs = self._init(X=X)
+            medoids_idxs = self._init(X=X, random_state=rng)
         else:
             medoids_idxs = self._init
         not_medoid_idxs = np.arange(n_cases, dtype=int)
@@ -389,10 +389,10 @@ class TimeSeriesKMedoids(BaseClusterer):
         else:
             return None
 
-    def _alternate_fit(self, X) -> tuple[np.ndarray, np.ndarray, float, int]:
+    def _alternate_fit(self, X, rng) -> tuple[np.ndarray, np.ndarray, float, int]:
         cluster_center_indexes = self._init
         if isinstance(self._init, Callable):
-            cluster_center_indexes = self._init(X=X)
+            cluster_center_indexes = self._init(X=X, random_state=rng)
         old_inertia = np.inf
         old_indexes = None
         for i in range(self.max_iter):
@@ -428,8 +428,6 @@ class TimeSeriesKMedoids(BaseClusterer):
         return pairwise_matrix.argmin(axis=1), pairwise_matrix.min(axis=1).sum()
 
     def _check_params(self, X: np.ndarray) -> None:
-        self._random_state = check_random_state(self.random_state)
-
         if self.distance_params is not None:
             self._distance_params = self.distance_params
         else:
@@ -439,7 +437,7 @@ class TimeSeriesKMedoids(BaseClusterer):
             init=self.init,
             X=X,
             n_clusters=self.n_clusters,
-            random_state=self._random_state,
+            random_state=None,
             distance=self.distance,
             distance_params=self._distance_params,
             n_jobs=1,
@@ -473,6 +471,7 @@ class TimeSeriesKMedoids(BaseClusterer):
     def _pam_build_center_initializer(
         self,
         X: np.ndarray,
+        **kwargs,
     ):
         n_cases = X.shape[0]
         X_index = np.arange(n_cases, dtype=int)
