@@ -104,7 +104,8 @@ def calc_seasonal_period(data):
     Notes
     -----
     At least three full cycles are required to detect a period, and periods
-    longer than 400 are not searched.
+    longer than 400 are not searched. Smooth seasons, such as a sine wave, need
+    about four cycles to exceed the significance band.
     """
     n = len(data)
     max_lag = min(n // 3, 400)

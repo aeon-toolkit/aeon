@@ -37,6 +37,16 @@ def test_calc_seasonal_period_prefers_shorter_divisor():
     assert calc_seasonal_period(y) == 24
 
 
+@pytest.mark.parametrize(
+    ("short", "long", "short_amplitude"), [(24, 168, 0.3), (12, 24, 2.0)]
+)
+def test_calc_seasonal_period_keeps_longer_period(short, long, short_amplitude):
+    """A divisor is not used if it has no peak (24) or only a weak peak (12)."""
+    t = np.arange(24 * 7 * 8)
+    y = short_amplitude * np.sin(2 * np.pi * t / short) + np.sin(2 * np.pi * t / long)
+    assert calc_seasonal_period(y) == long
+
+
 @pytest.mark.parametrize("seed", range(5))
 def test_calc_seasonal_period_noise(seed):
     """White noise has no season."""
@@ -47,6 +57,7 @@ def test_calc_seasonal_period_noise(seed):
 @pytest.mark.parametrize(
     "y",
     [
+        np.zeros(100),
         np.full(100, 0.1),
         np.full(100, 1e9 + 0.1),
         np.arange(100.0),
@@ -65,9 +76,17 @@ def test_calc_seasonal_period_short_series(n):
 
 
 def test_calc_seasonal_period_needs_three_cycles():
-    """A period is found with three cycles but not with fewer."""
+    """A sharp season is found with three full cycles but not with fewer."""
+    noise = 0.1 * np.random.default_rng(0).standard_normal(72)
+    y = 5.0 * (np.arange(72) % 24 == 12) + noise
+    assert calc_seasonal_period(y) == 24
+    assert calc_seasonal_period(y[:71]) == 1
+
+
+def test_calc_seasonal_period_smooth_season_needs_four_cycles():
+    """A sine is not significant with three cycles but is with four."""
+    assert calc_seasonal_period(_seasonal(24, n=72)) == 1
     assert calc_seasonal_period(_seasonal(24, n=96)) == 24
-    assert calc_seasonal_period(_seasonal(24, n=60)) == 1
 
 
 @pytest.mark.parametrize("scale", [1e-6, 1.0, 1e6])
