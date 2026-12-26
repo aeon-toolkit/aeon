@@ -64,6 +64,7 @@ def test_sbd_constant_series():
     assert distances[0, 1] == 0.0
     assert distances[0, 2] == 1.0
 
+
 def test_shift_scale_invariant_distance_float32():
     """Test that float32 input does not raise a numba TypingError (#3722).
 
