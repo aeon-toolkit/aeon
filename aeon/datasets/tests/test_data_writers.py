@@ -173,7 +173,7 @@ def test_save_to_ts_file_pandas_series_non_range_index(indices, regression):
 def test_save_to_ts_file_non_ascii_labels(tmp_path):
     """Test that non-ASCII class labels survive a write and load round trip."""
     X = np.arange(8, dtype=float).reshape(2, 1, 4)
-    y = np.array(["caf\u00e9", "th\u00e9"])
+    y = np.array(["na\u00efve", "th\u00e9"])
     save_to_ts_file(
         X, y, label_type="classification", path=tmp_path, header="s\u00e9ries"
     )
