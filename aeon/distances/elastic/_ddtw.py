@@ -84,8 +84,8 @@ def ddtw_distance(
     2180
     """
     if x.ndim == 1 and y.ndim == 1:
-        _x = slope_derivative_2d(x.reshape((1, x.shape[0])))
-        _y = slope_derivative_2d(y.reshape((1, y.shape[0])))
+        _x = slope_derivative_2d(np.ascontiguousarray(x).reshape((1, x.shape[0])))
+        _y = slope_derivative_2d(np.ascontiguousarray(y).reshape((1, y.shape[0])))
         bounding_matrix = create_bounding_matrix(
             _x.shape[1], _y.shape[1], window, itakura_max_slope
         )
@@ -155,8 +155,8 @@ def ddtw_cost_matrix(
            [0., 0., 0., 0., 0., 0., 0., 0.]])
     """
     if x.ndim == 1 and y.ndim == 1:
-        _x = slope_derivative_2d(x.reshape((1, x.shape[0])))
-        _y = slope_derivative_2d(y.reshape((1, y.shape[0])))
+        _x = slope_derivative_2d(np.ascontiguousarray(x).reshape((1, x.shape[0])))
+        _y = slope_derivative_2d(np.ascontiguousarray(y).reshape((1, y.shape[0])))
         bounding_matrix = create_bounding_matrix(
             _x.shape[1], _y.shape[1], window, itakura_max_slope
         )
@@ -256,9 +256,10 @@ def ddtw_pairwise_distance(
         # To self
         return _ddtw_pairwise_distance(_X, window, itakura_max_slope, unequal_length)
 
-    _y, unequal_length = _convert_collection_to_numba_list(
+    _y, y_unequal_length = _convert_collection_to_numba_list(
         y, "y", multivariate_conversion
     )
+    unequal_length = unequal_length or y_unequal_length
     return _ddtw_from_multiple_to_multiple_distance(
         _X, _y, window, itakura_max_slope, unequal_length
     )

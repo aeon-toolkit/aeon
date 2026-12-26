@@ -11,6 +11,7 @@ from numba.typed import List as NumbaList
 
 from aeon.distances.elastic._alignment_paths import compute_min_return_path
 from aeon.distances.elastic._bounding_matrix import create_bounding_matrix
+from aeon.distances.elastic._validation import _check_non_negative
 from aeon.distances.pointwise._squared import _univariate_squared_distance
 from aeon.utils.conversion._convert_collection import _convert_collection_to_numba_list
 from aeon.utils.decorators.numba_threading import numba_thread_handler
@@ -97,7 +98,7 @@ def msm_distance(
         Whether to use the independent or dependent MSM distance. The
         default is True (to use independent).
     c : float, default=1.
-        Cost for split or merge operation. Default is 1.
+        Cost for split or merge operation. Default is 1. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -131,13 +132,14 @@ def msm_distance(
     >>> y = np.array([[11, 12, 13, 14, 15, 16, 17, 18, 19, 20]])
     >>> dist = msm_distance(x, y)
     """
+    _check_non_negative(c, "c")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
 
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
         if window is None and itakura_max_slope is None:
             return _msm_distance_unbounded(_x, _y, independent, c)
         bounding_matrix = create_bounding_matrix(
@@ -200,7 +202,7 @@ def msm_cost_matrix(
         Whether to use the independent or dependent MSM distance. The
         default is True (to use independent).
     c : float, default=1.
-        Cost for split or merge operation. Default is 1.
+        Cost for split or merge operation. Default is 1. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -236,13 +238,14 @@ def msm_cost_matrix(
            [16., 14., 12., 10.,  8.,  6.,  4.,  2.,  0.,  2.],
            [18., 16., 14., 12., 10.,  8.,  6.,  4.,  2.,  0.]])
     """
+    _check_non_negative(c, "c")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
 
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
         bounding_matrix = create_bounding_matrix(
             _x.shape[1], _y.shape[1], window, itakura_max_slope
         )
@@ -645,7 +648,7 @@ def msm_pairwise_distance(
         Whether to use the independent or dependent MSM distance. The
         default is True (to use independent).
     c : float, default=1.
-        Cost for split or merge operation. Default is 1.
+        Cost for split or merge operation. Default is 1. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -701,6 +704,7 @@ def msm_pairwise_distance(
            [10.,  0., 14.],
            [17., 14.,  0.]])
     """
+    _check_non_negative(c, "c")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)
 
@@ -715,9 +719,10 @@ def msm_pairwise_distance(
             _X, window, independent, c, itakura_max_slope, unequal_length
         )
 
-    _y, unequal_length = _convert_collection_to_numba_list(
+    _y, y_unequal_length = _convert_collection_to_numba_list(
         y, "y", multivariate_conversion
     )
+    unequal_length = unequal_length or y_unequal_length
     return _msm_from_multiple_to_multiple_distance(
         _X, _y, window, independent, c, itakura_max_slope, unequal_length
     )
@@ -822,7 +827,7 @@ def msm_alignment_path(
         Whether to use the independent or dependent MSM distance. The
         default is True (to use independent).
     c : float, default=1.
-        Cost for split or merge operation. Default is 1.
+        Cost for split or merge operation. Default is 1. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.

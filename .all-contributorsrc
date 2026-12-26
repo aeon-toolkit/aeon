@@ -3133,6 +3133,35 @@
         "code",
         "test"
       ]
+    },
+    {
+      "login": "RahulAdyaa",
+      "name": "Rahul Adya",
+      "avatar_url": "https://avatars.githubusercontent.com/u/113305175?v=4",
+      "profile": "https://github.com/RahulAdyaa",
+      "contributions": [
+        "test"
+      ]
+    },
+    {
+      "login": "AliMKCL",
+      "name": "Ali Murat Keçeli",
+      "avatar_url": "https://avatars.githubusercontent.com/u/189412387?v=4",
+      "profile": "http://alimuratkeceli.com",
+      "contributions": [
+        "doc"
+      ]
+    },
+    {
+      "login": "PiyushKumar74110",
+      "name": "Piyush Kumar",
+      "avatar_url": "https://avatars.githubusercontent.com/u/184361025?v=4",
+      "profile": "https://github.com/PiyushKumar74110",
+      "contributions": [
+        "code",
+        "test",
+        "maintenance"
+      ]
     }
   ],
   "commitType": "docs"
