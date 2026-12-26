@@ -23,9 +23,9 @@ test_cases = [
         ],  # X_expected
     ),
     (
-        10,
+        9,
         3,
-        0.7,
+        2 / 3,
         X,
         [
             np.array([[1, 4, 7, 10], [10, 7, 4, 1]]),
@@ -103,3 +103,51 @@ def test_value_errors():
     ):
         transformer = DownsampleTransformer(downsample_by="proportion", proportion=0)
         transformer.fit_transform(X)
+
+    with pytest.raises(
+        ValueError, match="source_sfreq and target_sfreq must be strictly positive."
+    ):
+        DownsampleTransformer(
+            downsample_by="frequency", source_sfreq=10, target_sfreq=0
+        ).fit_transform(X)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"downsample_by": "proportion", "proportion": 0.1},
+        {"downsample_by": "proportion", "proportion": 0.6},
+        {"downsample_by": "frequency", "source_sfreq": 250, "target_sfreq": 100},
+        {"downsample_by": "frequency", "source_sfreq": 1000, "target_sfreq": 256},
+        {"downsample_by": "frequency", "source_sfreq": 10, "target_sfreq": 3},
+    ],
+)
+def test_unachievable_ratios_raise(params):
+    """Non-integral decimation ratios must raise ValueError instead of truncating."""
+    with pytest.raises(ValueError, match="not achievable") as exc_info:
+        DownsampleTransformer(**params).fit_transform(X)
+    if params["downsample_by"] == "proportion":
+        assert f"proportion of {params['proportion']:.6g}" in str(exc_info.value)
+
+
+def test_float32_parameters():
+    """Float32 frequency and proportion inputs should respect float32 precision."""
+    t_prop = DownsampleTransformer(
+        downsample_by="proportion", proportion=np.float32(0.8)
+    )
+    res_prop = t_prop.fit_transform(X)
+
+    t_freq = DownsampleTransformer(
+        downsample_by="frequency",
+        source_sfreq=np.float32(10.0),
+        target_sfreq=np.float32(2.0),
+    )
+    res_freq = t_freq.fit_transform(X)
+
+    expected = [
+        np.array([[1, 6], [10, 5]]),
+        np.array([[10, 60], [100, 50]]),
+    ]
+    for idx in range(len(expected)):
+        np.testing.assert_array_equal(expected[idx], res_prop[idx])
+        np.testing.assert_array_equal(expected[idx], res_freq[idx])
