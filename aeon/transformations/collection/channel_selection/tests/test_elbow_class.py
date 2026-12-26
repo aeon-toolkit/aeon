@@ -1,5 +1,7 @@
 """Channel selection test code."""
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -100,3 +102,12 @@ def test_detect_knee_point_no_elbow_found():
     """Test all indices are returned when no elbow point is found."""
     result = _detect_knee_point([1.0, 1.0, 1.0], [0, 1, 2])
     assert result == [0, 1, 2]
+
+
+def test_detect_knee_point_single_point():
+    """Test a single point is returned without a normalization warning."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        result = _detect_knee_point([1.0], [3])
+
+    assert result == [3]

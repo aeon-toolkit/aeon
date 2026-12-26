@@ -75,8 +75,8 @@ def _dtw_gi(
     # Cast once, before any arithmetic: rebinding x_/y_ to a different dtype later
     # makes numba unify their types and fails to compile for float32 input.
     if x.ndim == 1 and y.ndim == 1:
-        x_ = x.reshape((1, x.shape[0])).astype(np.float64)
-        y_ = y.reshape((1, y.shape[0])).astype(np.float64)
+        x_ = np.ascontiguousarray(x).reshape((1, x.shape[0])).astype(np.float64)
+        y_ = np.ascontiguousarray(y).reshape((1, y.shape[0])).astype(np.float64)
     elif x.ndim == 2 and y.ndim == 2:
         x_ = x.astype(np.float64)
         y_ = y.astype(np.float64)
@@ -238,8 +238,8 @@ def dtw_gi_distance(
     359.2
     """
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
         return _dtw_gi(_x, _y, window, itakura_max_slope, init_p, max_iter, use_bias)[3]
     if x.ndim == 2 and y.ndim == 2:
         return _dtw_gi(x, y, window, itakura_max_slope, init_p, max_iter, use_bias)[3]
