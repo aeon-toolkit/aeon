@@ -31,7 +31,9 @@ class DCNNNetwork(BaseDeepLearningNetwork):
         powers of 2 for `n_layers` elements.
     padding: Union[str, List[str]], default="causal"
         Padding to be used in each DCNN Layer. Defaults to a list
-        of causal paddings for `n_layers` elements.
+        of causal paddings for `n_layers` elements. Must be "causal"
+        or "same", because the residual connection needs the convolution
+        output to keep the input length.
 
     References
     ----------
@@ -83,6 +85,13 @@ class DCNNNetwork(BaseDeepLearningNetwork):
         self._padding = BaseDeepLearningNetwork._check_layer_param(
             self.n_layers, self.padding, "paddings", default="causal"
         )
+        for padding in self._padding:
+            if padding not in ("causal", "same"):
+                raise ValueError(
+                    f"padding must be 'causal' or 'same', got {padding!r}. Other "
+                    "paddings change the output length, so the residual "
+                    "connection cannot be added."
+                )
 
     def build_base_graph(self, x):
 
