@@ -357,10 +357,15 @@ class HidalgoSegmenter(BaseSegmenter):
                     r1 = _rng.random()  # random sample for p[k]
                     r2 = _rng.random()  # random number for accepting
 
-                    rmax = (c1[k] - 1) / (c1[k] - 1 + c1[K - 1] - 1)
-                    frac = ((r1 / rmax) ** (c1[k] - 1)) * (
-                        ((1 - r1) / (1 - rmax)) ** (c1[K - 1] - 1)
-                    )
+                    if c1[k] == 1 and c1[K - 1] >= 1:
+                        frac = (1 - r1) ** (c1[K - 1] - 1)
+                    elif c1[K - 1] == 1 and c1[k] > 1:
+                        frac = r1 ** (c1[k] - 1)
+                    else:
+                        rmax = (c1[k] - 1) / (c1[k] - 1 + c1[K - 1] - 1)
+                        frac = ((r1 / rmax) ** (c1[k] - 1)) * (
+                            ((1 - r1) / (1 - rmax)) ** (c1[K - 1] - 1)
+                        )
 
                     if frac > r2:
                         stop = True
