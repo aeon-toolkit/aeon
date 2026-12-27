@@ -84,6 +84,17 @@ def test_fit_default_params_multivariate():
     assert np.allclose(fit_actual, fit_expected)
 
 
+def test_integer_input():
+    """Test integer data gives the same result as the same data as floats."""
+    X = np.array([[-7, -5], [-6, -8], [6, -6], [5, -5], [5, -7]])
+
+    from_int = EAggloSegmenter().fit(X, axis=0)
+    from_float = EAggloSegmenter().fit(X.astype(float), axis=0)
+
+    assert np.array_equal(from_int.cluster_, from_float.cluster_)
+    assert np.allclose(from_int.gof_, from_float.gof_)
+
+
 def test_len_penalty():
     """Test multivariate data with penalty function as string input."""
     X = pd.DataFrame(
