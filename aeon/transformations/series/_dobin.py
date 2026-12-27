@@ -109,7 +109,8 @@ class Dobin(BaseSeriesTransformer):
         -------
         self: reference to self
         """
-        self._X = X
+        # copy, so that changing X in place later is seen as different data in transform
+        self._X = X.copy()
 
         assert all(X.apply(is_numeric_dtype, axis=0))
 
@@ -197,13 +198,12 @@ class Dobin(BaseSeriesTransformer):
         transformed version of X, representing the original data on a new set of
         coordinates, obtained by multiplying input data by the basis vectors.
         """
-        # fit again if indices not seen, but don't store anything
-        if not X.index.equals(self._X.index):
-            X_full = X.combine_first(self._X)
+        # fit again if X is not the data seen in fit, but don't store anything
+        if not X.equals(self._X):
             new_dobin = Dobin(
                 frac=self.frac,
                 k=self.k,
-            ).fit(X_full)
+            ).fit(X, axis=self.axis)
             warnings.warn(
                 "Warning: Input data X differs from that given to fit(). "
                 "Refitting with new input data, not storing updated public class "

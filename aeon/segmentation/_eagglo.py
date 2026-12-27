@@ -106,7 +106,8 @@ class EAggloSegmenter(BaseSegmenter):
         of change points is estimated by the clustering that maximizes the goodness-of-
         fit statistic over the entire merging sequence.
         """
-        self._X = X
+        # copy, so that changing X in place later is seen as different data in predict
+        self._X = X.copy()
 
         if self.alpha <= 0 or self.alpha > 2:
             raise ValueError(
@@ -188,19 +189,17 @@ class EAggloSegmenter(BaseSegmenter):
         cluster
             numeric representation of cluster membership for each row of X.
         """
-        # fit again if indices not seen, but don't store anything
-        if not X.index.equals(self._X.index):
-            X_full = X.combine_first(self._X)
+        # fit again if X is not the data seen in fit, but don't store anything
+        if not X.equals(self._X):
             new_eagglo = EAggloSegmenter(
                 member=self.member,
                 alpha=self.alpha,
                 penalty=self.penalty,
-            ).fit(X_full)
+            ).fit(X, axis=self.axis)
             warnings.warn(
                 "Warning: Input data X differs from that given to fit(). "
-                "Refitting with both the data in fit and new input data, not storing "
-                "updated public class attributes. For this, explicitly use fit(X) or "
-                "fit_predict(X).",
+                "Refitting with new input data, not storing updated public class "
+                "attributes. For this, explicitly use fit(X) or fit_predict(X).",
                 stacklevel=1,
             )
             return new_eagglo.cluster_
