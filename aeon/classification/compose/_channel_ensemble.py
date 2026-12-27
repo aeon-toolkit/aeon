@@ -116,7 +116,7 @@ class ClassifierChannelEnsemble(BaseCollectionChannelEnsemble, BaseClassifier):
             # current probabilities
             for i, (_, clf) in enumerate(self.ensemble_):
                 preds = clf.predict(X=_get_channel(X, self.channels_[i]))
-                for n in range(X.shape[0]):
+                for n in range(len(X)):
                     dists[n, self._class_dictionary[preds[n]]] += 1
         else:
             # Call predict_proba on each classifier, then add them to the current

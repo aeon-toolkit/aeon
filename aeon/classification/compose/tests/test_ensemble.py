@@ -11,6 +11,7 @@ from sklearn.model_selection import KFold
 
 from aeon.classification import DummyClassifier
 from aeon.classification.compose._ensemble import ClassifierEnsemble
+from aeon.classification.distance_based import KNeighborsTimeSeriesClassifier
 from aeon.testing.data_generation import (
     make_example_3d_numpy,
     make_example_3d_numpy_list,
@@ -91,6 +92,24 @@ def test_classifier_ensemble_majority_vote(majority_vote):
 
     y_pred = ensemble.predict(X_test)
     assert isinstance(y_pred, np.ndarray)
+
+
+@pytest.mark.parametrize("majority_vote", [True, False])
+def test_classifier_ensemble_unequal_length(majority_vote):
+    """Test classifier ensemble predictions for a list of unequal length series."""
+    X, y = make_example_3d_numpy_list(n_cases=10, random_state=0)
+
+    ensemble = ClassifierEnsemble(
+        classifiers=[
+            ("knn1", KNeighborsTimeSeriesClassifier(distance="dtw")),
+            ("knn2", KNeighborsTimeSeriesClassifier(distance="msm")),
+        ],
+        majority_vote=majority_vote,
+    )
+    ensemble.fit(X, y)
+
+    # each 1-NN classifier returns the training labels, so the ensemble must too
+    np.testing.assert_array_equal(ensemble.predict(X), y)
 
 
 @pytest.mark.parametrize(

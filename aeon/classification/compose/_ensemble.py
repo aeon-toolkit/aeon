@@ -126,7 +126,7 @@ class ClassifierEnsemble(BaseCollectionEnsemble, BaseClassifier):
             # current probabilities
             for clf_name, clf in self.ensemble_:
                 preds = clf.predict(X=X)
-                for i in range(X.shape[0]):
+                for i in range(len(X)):
                     dists[i, self._class_dictionary[preds[i]]] += self.weights_[
                         clf_name
                     ]
