@@ -599,3 +599,80 @@ def test_auto_ets_restrict_excludes_additive_error_multiplicative_models(seed):
     assert loose.error_type_ == 1 and 2 in (loose.trend_type_, loose.seasonality_type_)
     f = AutoETS(**kwargs).fit(y)
     assert f.error_type_ == 2 or 2 not in (f.trend_type_, f.seasonality_type_)
+
+
+@pytest.mark.parametrize("kind", ["additive", "multiplicative"])
+def test_auto_ets_scale_invariant_selection(kind):
+    """AutoETS model choice and rescaled forecast must not depend on data scale.
+
+    Regression test for #4242: non-seasonal and seasonal candidates previously
+    used different observation counts in the AIC, so rescaling by ``c`` shifted
+    their AICs by different multiples of ``2 * log(c)``.
+    """
+    t = np.arange(120, dtype=np.float64)
+    if kind == "additive":
+        rng = np.random.default_rng(0)
+        y = 10.0 + np.sin(t * 2.0 * np.pi / 12.0) + rng.normal(scale=0.3, size=120)
+    else:
+        rng = np.random.default_rng(1)
+        y = (50.0 + 0.5 * t) * (1.0 + 0.2 * np.sin(2.0 * np.pi * t / 12.0))
+        y *= 1.0 + rng.normal(0.0, 0.05, 120)
+
+    base = AutoETS().fit(y)
+    base_spec = (
+        base.error_type_,
+        base.trend_type_,
+        base.seasonality_type_,
+        base.seasonal_period_,
+        base.damped_trend_,
+    )
+    assert base.seasonal_period_ == 12
+    if kind == "multiplicative":
+        assert base.error_type_ == 2
+
+    for scale in (1e-3, 1e3):
+        scaled = AutoETS().fit(y * scale)
+        scaled_spec = (
+            scaled.error_type_,
+            scaled.trend_type_,
+            scaled.seasonality_type_,
+            scaled.seasonal_period_,
+            scaled.damped_trend_,
+        )
+        assert scaled_spec == base_spec
+        assert np.isclose(scaled.forecast_ / scale, base.forecast_, rtol=1e-6)
+
+
+@pytest.mark.parametrize(
+    "model, params",
+    [
+        ([1, 0, 0, 1, 0], [0.3]),
+        ([1, 0, 1, 12, 0], [0.3, 0.2]),
+        ([2, 0, 0, 1, 0], [0.3]),
+        ([2, 1, 2, 12, 1], [0.3, 0.05, 0.95, 0.2]),
+    ],
+)
+def test_ets_fit_common_aic_window_scale_shift(model, params):
+    """With a common ``aic_start``, rescaling shifts AIC identically across models."""
+    from aeon.forecasting.utils._loss_functions import _ets_fit
+
+    rng = np.random.default_rng(0)
+    t = np.arange(120, dtype=np.float64)
+    y = 10.0 + np.sin(t * 2.0 * np.pi / 12.0) + rng.normal(scale=0.3, size=120)
+    model_arr = np.array(model, dtype=np.int32)
+    params_arr = np.array(params, dtype=np.float64)
+    aic_start = 12
+    n_scored = len(y) - aic_start
+
+    base_out = _ets_fit(params_arr, y, model_arr, aic_start)
+    for scale in (1e-3, 1e3):
+        scaled_out = _ets_fit(params_arr, y * scale, model_arr, aic_start)
+        expected_shift = 2.0 * n_scored * np.log(scale)
+        assert np.isclose(
+            scaled_out[0] - base_out[0], expected_shift, rtol=1e-10, atol=1e-10
+        )
+        assert scaled_out[4] == len(y) - model_arr[3]
+
+    # Empty scored window returns inf loss
+    empty_out = _ets_fit(params_arr, y, model_arr, len(y))
+    assert np.isinf(empty_out[0]) and empty_out[0] > 0

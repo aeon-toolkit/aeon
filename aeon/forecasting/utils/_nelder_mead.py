@@ -8,11 +8,11 @@ from aeon.forecasting.utils._loss_functions import _arima_fit, _ets_fit, _sarima
 
 
 @njit(cache=True)
-def dispatch_loss(fn_id, params, data, model):
+def dispatch_loss(fn_id, params, data, model, aic_start=0):
     if fn_id == 0:
         value = _arima_fit(params, data, model)
     elif fn_id == 1:
-        value = _ets_fit(params, data, model)[0]
+        value = _ets_fit(params, data, model, aic_start)[0]
     elif fn_id == 2:
         value = _sarima_fit(params, data, model)
     else:
@@ -176,7 +176,9 @@ def _simplex_converged(points, values, tol):
 
 
 @njit(cache=True, fastmath={"contract"})
-def _nelder_mead_from_simplex(loss_id, points, data, model, tol=1e-6, max_iter=500):
+def _nelder_mead_from_simplex(
+    loss_id, points, data, model, tol=1e-6, max_iter=500, aic_start=0
+):
     """Run Nelder-Mead from the starting simplex ``points``.
 
     ``points`` has shape ``(num_params + 1, num_params)``, one vertex per row,
@@ -187,7 +189,7 @@ def _nelder_mead_from_simplex(loss_id, points, data, model, tol=1e-6, max_iter=5
     points = points.copy()
     values = np.empty(len(points), dtype=np.float64)
     for i in range(len(points)):
-        values[i] = dispatch_loss(loss_id, points[i].copy(), data, model)
+        values[i] = dispatch_loss(loss_id, points[i].copy(), data, model, aic_start)
     for _ in range(max_iter):
         # Order simplex by function values
         order = np.argsort(values)
@@ -204,7 +206,9 @@ def _nelder_mead_from_simplex(loss_id, points, data, model, tol=1e-6, max_iter=5
         # Reflection
         # centre + distance between centre and largest value
         reflected_point = centre_point + (centre_point - points[-1])
-        reflected_value = dispatch_loss(loss_id, reflected_point, data, model)
+        reflected_value = dispatch_loss(
+            loss_id, reflected_point, data, model, aic_start
+        )
         # if between best and second best, use reflected value
         if (
             len(values) > 1
@@ -218,7 +222,9 @@ def _nelder_mead_from_simplex(loss_id, points, data, model, tol=1e-6, max_iter=5
         # Otherwise if it is better than the best value
         if not np.isnan(reflected_value) and reflected_value < values[0]:
             expanded_point = centre_point + 2 * (reflected_point - centre_point)
-            expanded_value = dispatch_loss(loss_id, expanded_point, data, model)
+            expanded_value = dispatch_loss(
+                loss_id, expanded_point, data, model, aic_start
+            )
             # if less than reflected value use expanded, otherwise go back to reflected
             if not np.isnan(expanded_value) and expanded_value < reflected_value:
                 points[-1] = expanded_point
@@ -230,7 +236,9 @@ def _nelder_mead_from_simplex(loss_id, points, data, model, tol=1e-6, max_iter=5
         # Contraction
         # Otherwise if reflection is worse than all current values
         contracted_point = centre_point - 0.5 * (centre_point - points[-1])
-        contracted_value = dispatch_loss(loss_id, contracted_point, data, model)
+        contracted_value = dispatch_loss(
+            loss_id, contracted_point, data, model, aic_start
+        )
         # If contraction is better use that otherwise move to shrinkage
         if not np.isnan(contracted_value) and contracted_value < values[-1]:
             points[-1] = contracted_point
@@ -240,7 +248,7 @@ def _nelder_mead_from_simplex(loss_id, points, data, model, tol=1e-6, max_iter=5
         # Shrinkage
         for i in range(1, len(points)):
             points[i] = points[0] - 0.5 * (points[0] - points[i])
-            values[i] = dispatch_loss(loss_id, points[i], data, model)
+            values[i] = dispatch_loss(loss_id, points[i], data, model, aic_start)
 
     # ``values`` is kept in sync with ``points`` at every exit of the main
     # loop (sort, reflect/expand/contract write to both, shrink updates both
@@ -337,7 +345,7 @@ def _ets_r_style_start(model):
 
 
 @njit(cache=True, fastmath={"contract"})
-def _fit_ets_parameters(data, model, max_iter=200, tol=1e-6):
+def _fit_ets_parameters(data, model, max_iter=200, tol=1e-6, aic_start=0):
     """Fit ETS smoothing parameters by minimising the AIC with Nelder-Mead.
 
     The ETS likelihood surface often has several local minima, and a single
@@ -356,6 +364,10 @@ def _fit_ets_parameters(data, model, max_iter=200, tol=1e-6):
         Maximum Nelder-Mead iterations per run.
     tol : float, default=1e-6
         Convergence tolerance per run.
+    aic_start : int, default=0
+        First observation index included in the AIC computation. Passed to
+        ``_ets_fit`` so models with different seasonal initialization lengths
+        can be optimised and compared on the same trailing window.
 
     Returns
     -------
@@ -367,7 +379,9 @@ def _fit_ets_parameters(data, model, max_iter=200, tol=1e-6):
     k = _ets_num_params(model)
     points = np.empty((k + 1, k))
     _init_ets_simplex(points, model)
-    best_x, best_v = _nelder_mead_from_simplex(1, points, data, model, tol, max_iter)
+    best_x, best_v = _nelder_mead_from_simplex(
+        1, points, data, model, tol, max_iter, aic_start
+    )
     x, v = _nelder_mead_from_simplex(
         1,
         _ets_simplex_around(_ets_r_style_start(model), model),
@@ -375,11 +389,12 @@ def _fit_ets_parameters(data, model, max_iter=200, tol=1e-6):
         model,
         tol,
         max_iter,
+        aic_start,
     )
     if v < best_v:
         best_x, best_v = x, v
     x, v = _nelder_mead_from_simplex(
-        1, _ets_simplex_around(best_x, model), data, model, tol, max_iter
+        1, _ets_simplex_around(best_x, model), data, model, tol, max_iter, aic_start
     )
     if v < best_v:
         best_x, best_v = x, v
