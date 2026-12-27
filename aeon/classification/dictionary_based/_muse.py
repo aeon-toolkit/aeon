@@ -464,6 +464,7 @@ def _parallel_fit(
             save_words=False,
             n_jobs=n_jobs,
             return_sparse=True,
+            random_state=random_state,
         )
 
         all_words.append(transformer.fit_transform(X_channel, y))
