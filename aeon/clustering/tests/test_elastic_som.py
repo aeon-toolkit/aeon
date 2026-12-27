@@ -331,15 +331,11 @@ def test_elastic_som_custom_alignment_path():
     assert not np.array_equal(first_labels, second_labels)
 
 
-@pytest.mark.parametrize(
-    "n_clusters, match",
-    [
-        (0, "n_clusters must be at least 1, got 0"),
-        (11, r"n_clusters \(11\) cannot be larger than n_cases \(10\)"),
-    ],
-)
-def test_elastic_som_invalid_n_clusters(n_clusters, match):
-    """Invalid n_clusters raises a clear ValueError."""
-    X = make_example_3d_numpy(10, 1, 20, random_state=0, return_y=False)
-    with pytest.raises(ValueError, match=match):
-        ElasticSOM(n_clusters=n_clusters).fit(X)
+def test_elastic_som_invalid_n_clusters():
+    """Test invalid n_clusters raises a clear ValueError."""
+    n_cases = 10
+    X = make_example_3d_numpy(n_cases, 1, 20, random_state=0, return_y=False)
+    with pytest.raises(ValueError, match="n_clusters must be at least 1"):
+        ElasticSOM(n_clusters=0).fit(X)
+    with pytest.raises(ValueError, match="cannot be larger than"):
+        ElasticSOM(n_clusters=n_cases + 1).fit(X)

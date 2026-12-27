@@ -65,3 +65,12 @@ def test_kasba_identical_series_raises_clear_error():
     X = np.ones_like(X)  # identical series: every case joins the same cluster
     with pytest.raises(ValueError, match="empty clusters kept forming"):
         KASBA(n_clusters=2, random_state=0).fit(X)
+
+
+def test_kasba_invalid_n_clusters():
+    """Test n_clusters below 1 raises a clear ValueError."""
+    X = make_example_3d_numpy(
+        n_cases=10, n_channels=1, n_timepoints=20, random_state=0, return_y=False
+    )
+    with pytest.raises(ValueError, match="n_clusters must be at least 1"):
+        KASBA(n_clusters=0).fit(X)
