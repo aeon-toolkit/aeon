@@ -38,8 +38,9 @@ class AEDCNNNetwork(BaseDeepLearningNetwork):
         `1` is not supported on `Conv1DTranspose` for some devices/OS.
     padding_encoder: Union[str, List[str]], default="same"
         The padding string for the encoder layers. Defaults to a list of "same"
-        for `n_layers` elements. Valid strings are "causal", "valid", "same" or
-        any other Keras compatible string.
+        for `n_layers` elements. Must be "causal" or "same", because the
+        residual connection needs the convolution output to keep the input
+        length.
     padding_decoder: Union[str, List[str]], default="same"
         The padding string for the decoder layers. Defaults to a list of "same"
         for `n_layers` elements.
@@ -100,6 +101,13 @@ class AEDCNNNetwork(BaseDeepLearningNetwork):
         self._padding_encoder = BaseDeepLearningNetwork._check_layer_param(
             self.n_layers, self.padding_encoder, "padding for encoder", default="same"
         )
+        for padding in self._padding_encoder:
+            if padding not in ("causal", "same"):
+                raise ValueError(
+                    "padding_encoder must be 'causal' or 'same', got "
+                    f"{padding!r}. Other paddings change the output length, so "
+                    "the residual connection cannot be added."
+                )
         self._padding_decoder = BaseDeepLearningNetwork._check_layer_param(
             self.n_layers, self.padding_decoder, "padding for decoder", default="same"
         )

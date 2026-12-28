@@ -267,6 +267,16 @@ class TimeSeriesKernelKMeans(BaseClusterer):
 
         _X = X.swapaxes(1, 2)
         self._tslearn_kernel_k_means.fit(_X)
+        # Before tslearn 0.11, failed initialisations could leave invalid labels.
+        if (
+            self._tslearn_kernel_k_means.labels_ is None
+            or self._tslearn_kernel_k_means.n_iter_ == 0
+        ):
+            raise ValueError(
+                "No valid clustering was found. Try reducing n_clusters or "
+                "adjusting the kernel parameters."
+            )
+
         self.labels_ = self._tslearn_kernel_k_means.labels_
         self.inertia_ = self._tslearn_kernel_k_means.inertia_
         self.n_iter_ = self._tslearn_kernel_k_means.n_iter_

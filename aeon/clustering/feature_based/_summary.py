@@ -21,7 +21,7 @@ class SummaryClusterer(BaseClusterer):
 
     This clusterer simply transforms the input data using the
     SevenNumberSummary transformer and builds a provided estimator using the
-    transformed data.
+    transformed data. Unequal length collections are supported.
 
     Parameters
     ----------
@@ -69,7 +69,9 @@ class SummaryClusterer(BaseClusterer):
     """
 
     _tags = {
+        "X_inner_type": ["np-list", "numpy3D"],
         "capability:multivariate": True,
+        "capability:unequal_length": True,
         "capability:multithreading": True,
         "algorithm_type": "feature",
     }
