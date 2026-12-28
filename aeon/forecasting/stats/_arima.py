@@ -337,11 +337,21 @@ class ARIMA(BaseForecaster, IterativeForecastingMixin):
                     f"Future exog must have {h} rows (matching prediction_horizon)."
                 )
             future_exog = exog
-        if self.beta_ is not None and future_exog is not None:
+        if self.beta_ is not None:
+            if future_exog is None:
+                raise ValueError(
+                    "Future exog must be provided when the model was fit with exog."
+                )
             if future_exog.shape[1] != self.exog_n_features_:
                 raise ValueError(
                     f"Future exog must have {self.exog_n_features_} columns."
                 )
+            # The ARIMA recursion and undifferencing run on the regression
+            # residuals; the regression part is added back once at the end.
+            X_train = np.column_stack([np.ones(len(self._series)), self.exog_])
+            level_series = self._series - X_train @ self.beta_
+        else:
+            level_series = self._series
         n = len(self._differenced_series)
         residuals = np.zeros(len(self.residuals_) + h)
         residuals[: len(self.residuals_)] = self.residuals_
@@ -357,18 +367,17 @@ class ARIMA(BaseForecaster, IterativeForecastingMixin):
             ma_term = 0.0
             if q > 0:
                 ma_term = np.dot(theta, residuals[t - np.arange(1, q + 1)])
-            next_value = c + ar_term + ma_term
-
-            if self.beta_ is not None and future_exog is not None:
-                Xf = np.concatenate(([1.0], future_exog[i]))
-                next_value += float(Xf @ self.beta_)
-            forecast_series[t] = next_value
-        # Correct differencing using forecast values
+            forecast_series[t] = c + ar_term + ma_term
+        # Correct differencing using forecast values of the residual series
         y_forecast_diff = forecast_series[n : n + h]
         if d == 0:
-            return y_forecast_diff
+            y_forecast = y_forecast_diff
         else:
-            return _undifference(y_forecast_diff, self._series[-d:])[d:]
+            y_forecast = _undifference(y_forecast_diff, level_series[-d:])[d:]
+        if self.beta_ is not None:
+            X_future = np.column_stack([np.ones(h), future_exog])
+            y_forecast = y_forecast + X_future @ self.beta_
+        return y_forecast
 
 
 class AutoARIMA(BaseForecaster, IterativeForecastingMixin):

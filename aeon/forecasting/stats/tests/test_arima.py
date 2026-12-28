@@ -784,3 +784,30 @@ def test_auto_arima_differences_short_trending_series():
     for _ in range(19):
         y = np.cumsum(0.5 + rng.normal(0, 1, 40)) + 100
     assert AutoARIMA().fit(y).d_ == 1
+
+
+@pytest.mark.parametrize("d", [0, 1])
+def test_arima_iterative_forecast_exog_adds_regression_once(d):
+    """The regression part is added once, on the original scale, not in the recursion.
+
+    The ARIMA recursion and undifferencing run on the residuals ``y - X @ beta``,
+    so the forecast must equal the residual forecast plus ``future_X @ beta``.
+    """
+    rng = np.random.default_rng(0)
+    n, h = 200, 5
+    x = rng.normal(size=(n + h, 1))
+    y_all = 100 + 5 * x[:, 0] + rng.normal(scale=0.1, size=n + h)
+    y_train, y_test = y_all[:n], y_all[n:]
+    x_train, x_test = x[:n], x[n:]
+
+    preds = ARIMA(p=1, d=d, q=0).iterative_forecast(
+        y_train, h, exog=x_train, future_exog=x_test
+    )
+
+    X_train = np.column_stack([np.ones(n), x_train])
+    beta = np.linalg.lstsq(X_train, y_train, rcond=None)[0]
+    resid = y_train - X_train @ beta
+    X_future = np.column_stack([np.ones(h), x_test])
+    expected = ARIMA(p=1, d=d, q=0).iterative_forecast(resid, h) + X_future @ beta
+    np.testing.assert_allclose(preds, expected, rtol=1e-6)
+    np.testing.assert_allclose(preds, y_test, atol=0.5)
