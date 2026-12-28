@@ -20,7 +20,7 @@ from sklearn.utils import check_random_state
 from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import validate_data
 
-from aeon.utils.sklearn import _check_sklearn_X
+from aeon.utils.sklearn import _check_sklearn_X, _reset_sklearn_estimator
 
 
 class _TreeNode:
@@ -370,6 +370,8 @@ class ContinuousIntervalTree(ClassifierMixin, BaseEstimator):
         Changes state by creating a fitted model that updates attributes
         ending in "_".
         """
+        _reset_sklearn_estimator(self)
+
         # data processing
         X = _check_sklearn_X(self, X)
         X, y = validate_data(

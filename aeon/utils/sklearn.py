@@ -231,6 +231,24 @@ def _replace_float32_nonfinite(X, value):
     return X
 
 
+def _reset_sklearn_estimator(estimator):
+    """Return the estimator to its post-init state, keeping its parameters.
+
+    Parameters
+    ----------
+    estimator : sklearn BaseEstimator
+        The estimator to reset, modified in place.
+    """
+    # attributes scikit-learn sets on estimators outside of fit
+    keep = {"_metadata_request", "_parent_callback_ctx"}
+    params = estimator.get_params(deep=False)
+
+    for attr in set(vars(estimator)) - keep:
+        delattr(estimator, attr)
+
+    estimator.__init__(**params)
+
+
 def _check_sklearn_X(estimator, X):
     """Convert X to a 2D numpy array, squeezing univariate 3D collections.
 

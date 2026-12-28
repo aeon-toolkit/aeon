@@ -24,7 +24,7 @@ from sklearn.utils.validation import validate_data
 
 from aeon.base._base import _clone_estimator
 from aeon.utils._parallel import _run_jobs
-from aeon.utils.sklearn import _check_sklearn_X
+from aeon.utils.sklearn import _check_sklearn_X, _reset_sklearn_estimator
 from aeon.utils.validation import check_n_jobs
 
 
@@ -156,6 +156,8 @@ class BaseRotationForest(BaseEstimator):
         super().__init__()
 
     def _fit_rotf(self, X, y, save_transformed_data: bool = False):
+        _reset_sklearn_estimator(self)
+
         # cache the task type once rather than calling is_classifier repeatedly
         # in the per-group/per-estimator inner loops
         self._is_classifier = is_classifier(self)
