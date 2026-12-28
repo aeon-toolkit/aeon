@@ -33,12 +33,15 @@ elif "[bot]" in pr.user.login:
 
 # title labels
 def get_title_labels(title):
-    """Get the type labels for the tags in a PR title."""
-    return [
-        label
-        for tag, label, _ in type_labels
-        if re.search(rf"\b{tag.lower()}\b", title.lower())
-    ]
+    """Get the type labels for the tags in a PR title.
+
+    Tags are read from square brackets, e.g. "[ENH, DOC]", and from the first word of
+    the title, so other uses of a tag word such as "Fix bug in X" are ignored.
+    """
+    first_word = re.match(r"\W*(\w*)", title).group(1)
+    tag_text = " ".join(re.findall(r"\[([^\]]*)\]", title) + [first_word])
+    tags = re.findall(r"[a-z]+", tag_text.lower())
+    return [label for tag, label, _ in type_labels if tag.lower() in tags]
 
 
 title_labels = get_title_labels(pr.title)
