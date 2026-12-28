@@ -211,7 +211,6 @@ class TimeSeriesKMeans(BaseClusterer):
         self.inertia_ = None
         self.n_iter_ = 0
 
-        self._random_state = None
         self._init = None
         self._averaging_method = None
         self._average_params = None
@@ -220,6 +219,7 @@ class TimeSeriesKMeans(BaseClusterer):
 
     def _fit(self, X: np.ndarray, y=None):
         self._check_params(X)
+        rng = check_random_state(self.random_state)
 
         best_centers = None
         best_inertia = np.inf
@@ -228,7 +228,7 @@ class TimeSeriesKMeans(BaseClusterer):
 
         for _ in range(self.n_init):
             try:
-                labels, centers, inertia, n_iters = self._fit_one_init(X)
+                labels, centers, inertia, n_iters = self._fit_one_init(X, rng)
                 if inertia < best_inertia:
                     best_centers = centers
                     best_labels = labels
@@ -251,9 +251,9 @@ class TimeSeriesKMeans(BaseClusterer):
         self.cluster_centers_ = best_centers
         self.n_iter_ = best_iters
 
-    def _fit_one_init(self, X: np.ndarray) -> tuple:
+    def _fit_one_init(self, X: np.ndarray, rng: np.random.RandomState) -> tuple:
         if isinstance(self._init, Callable):
-            cluster_centres = self._init(X=X)
+            cluster_centres = self._init(X=X, random_state=rng)
         else:
             cluster_centres = self._init.copy()
         prev_inertia = np.inf
@@ -289,9 +289,16 @@ class TimeSeriesKMeans(BaseClusterer):
                 break
 
             # Compute new cluster centres
+            avg_params = self._average_params
+            if (
+                isinstance(self.averaging_method, str)
+                and "random_state" not in avg_params
+                and self.averaging_method not in ["shift_scale", "mean"]
+            ):
+                avg_params = {**avg_params, "random_state": rng}
             for j in range(self.n_clusters):
                 cluster_centres[j] = self._averaging_method(
-                    X[curr_labels == j], **self._average_params
+                    X[curr_labels == j], **avg_params
                 )
 
             if self.verbose:
@@ -310,7 +317,6 @@ class TimeSeriesKMeans(BaseClusterer):
         return pairwise_matrix.argmin(axis=1)
 
     def _check_params(self, X: np.ndarray) -> None:
-        self._random_state = check_random_state(self.random_state)
         self._n_jobs = check_n_jobs(self.n_jobs)
 
         # Set up distance_params before init logic (needed for kmeans++ initializer)
@@ -323,7 +329,7 @@ class TimeSeriesKMeans(BaseClusterer):
             init=self.init,
             X=X,
             n_clusters=self.n_clusters,
-            random_state=self._random_state,
+            random_state=None,
             distance=self.distance,
             distance_params=self._distance_params,
             n_jobs=self._n_jobs,
@@ -362,12 +368,6 @@ class TimeSeriesKMeans(BaseClusterer):
                         "Use averaging_method='mean' or provide a string distance "
                         "that supports barycentre averaging."
                     )
-
-            if (
-                "random_state" not in self._average_params
-                and self.averaging_method not in ["shift_scale", "mean"]
-            ):
-                self._average_params["random_state"] = self._random_state
 
             # Mean is the only one that n_jobs doesn't support
             if self.averaging_method != "mean":

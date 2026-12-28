@@ -7,6 +7,7 @@ from sklearn.svm import SVC
 from aeon.classification.interval_based import QUANTClassifier
 from aeon.testing.testing_data import EQUAL_LENGTH_UNIVARIATE_CLASSIFICATION
 from aeon.testing.utils.estimator_checks import _assert_predict_probabilities
+from aeon.transformations.collection.interval_based import QUANTTransformer
 from aeon.utils.validation._dependencies import _check_soft_dependencies
 
 
@@ -63,3 +64,16 @@ def test_quant_classifier_with_class_weight():
     predictions = clf.predict(X)
     assert len(predictions) == len(y)
     assert set(predictions).issubset(set(y))
+
+
+@pytest.mark.skipif(
+    not _check_soft_dependencies("torch", severity="none"),
+    reason="skip test if torch is not available",
+)
+def test_make_intervals_shift():
+    """Test that QUANT interval shifts produce a non-empty integer tensor."""
+    transformer = QUANTTransformer(interval_depth=3)
+    intervals = transformer._make_intervals(input_length=13)
+
+    assert intervals.shape[0] > 0
+    assert intervals.dtype == pytest.importorskip("torch").int64
