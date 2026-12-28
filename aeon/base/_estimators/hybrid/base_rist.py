@@ -30,6 +30,7 @@ from aeon.utils.numba.stats import (
     row_slope,
     row_std,
 )
+from aeon.utils.sklearn import _replace_float32_nonfinite
 from aeon.utils.validation import check_n_jobs
 
 
@@ -221,7 +222,7 @@ class BaseRIST(ABC):
 
             Xt = np.hstack((Xt, t))
 
-        Xt = np.nan_to_num(Xt, nan=0.0, posinf=0.0, neginf=0.0)
+        _replace_float32_nonfinite(Xt, 0.0)
 
         self.estimator_.fit(Xt, y)
 
@@ -255,5 +256,5 @@ class BaseRIST(ABC):
             t = self.transformers_[i * 2 + 1].transform(s)
             Xt = np.hstack((Xt, t))
 
-        Xt = np.nan_to_num(Xt, nan=0.0, posinf=0.0, neginf=0.0)
+        _replace_float32_nonfinite(Xt, 0.0)
         return Xt

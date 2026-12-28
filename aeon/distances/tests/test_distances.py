@@ -16,6 +16,7 @@ from aeon.distances._distance import (
     MIN_DISTANCES,
     SINGLE_POINT_NOT_SUPPORTED_DISTANCES,
     UNEQUAL_LENGTH_SUPPORT_DISTANCES,
+    DistanceType,
     _custom_func_pairwise,
     _resolve_key_from_distance,
 )
@@ -259,3 +260,72 @@ def test_kneighbors_classifier_dtw_mixed_dtypes():
     X_test_f32 = rng.normal(size=(2, 1, 6)).astype(np.float32)
     preds_f32 = clf.predict(X_test_f32)
     assert preds_f32.shape == (2,)
+
+
+@pytest.mark.parametrize(
+    "dtype_x,dtype_y",
+    [(np.float32, np.float32), (np.float32, np.float64), (np.float64, np.float32)],
+)
+def test_dtw_gi_float32(dtype_x, dtype_y):
+    """Test that dtw_gi accepts float32 input and matches the float64 result."""
+    from aeon.distances import (
+        dtw_gi_alignment_path,
+        dtw_gi_cost_matrix,
+        dtw_gi_distance,
+        dtw_gi_pairwise_distance,
+    )
+
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(3, 2, 8))
+    x, y = X[0], X[1]
+    x_, y_ = x.astype(dtype_x), y.astype(dtype_y)
+
+    assert dtw_gi_distance(x_, y_) == pytest.approx(dtw_gi_distance(x, y), rel=1e-5)
+    assert dtw_gi_distance(x_[0], y_[0]) == pytest.approx(
+        dtw_gi_distance(x[0], y[0]), rel=1e-5
+    )
+    np.testing.assert_allclose(
+        dtw_gi_cost_matrix(x_, y_), dtw_gi_cost_matrix(x, y), rtol=1e-5
+    )
+    path, dist = dtw_gi_alignment_path(x_, y_)
+    path64, dist64 = dtw_gi_alignment_path(x, y)
+    assert path == path64
+    assert dist == pytest.approx(dist64, rel=1e-5)
+    np.testing.assert_allclose(
+        dtw_gi_pairwise_distance(X.astype(dtype_x), X.astype(dtype_y)),
+        dtw_gi_pairwise_distance(X),
+        rtol=1e-5,
+        atol=1e-8,
+    )
+
+    init_p = np.eye(2, dtype=np.float32)
+    assert dtw_gi_distance(x_, y_, init_p=init_p) == pytest.approx(
+        dtw_gi_distance(x, y), rel=1e-5
+    )
+
+
+@pytest.mark.parametrize(
+    "dist",
+    [d for d in DISTANCES if d["type"] == DistanceType.ELASTIC],
+    ids=lambda d: d["name"],
+)
+def test_elastic_distances_non_contiguous_1d(dist):
+    """Test elastic distances accept non-contiguous 1D arrays, such as x[::-1]."""
+    x = make_example_1d_numpy(n_timepoints=12, random_state=1)
+    y = make_example_1d_numpy(n_timepoints=12, random_state=2)
+    x_view, y_view = x[::-1], y[::2]
+    x_copy, y_copy = x_view.copy(), y_view.copy()
+    assert not x_view.flags.c_contiguous and not y_view.flags.c_contiguous
+
+    assert_almost_equal(
+        dist["distance"](x_view, y_view), dist["distance"](x_copy, y_copy)
+    )
+    if dist.get("cost_matrix") is not None:
+        np.testing.assert_allclose(
+            dist["cost_matrix"](x_view, y_view), dist["cost_matrix"](x_copy, y_copy)
+        )
+    if dist.get("alignment_path") is not None:
+        path, distance = dist["alignment_path"](x_view, y_view)
+        path_copy, distance_copy = dist["alignment_path"](x_copy, y_copy)
+        assert path == path_copy
+        assert_almost_equal(distance, distance_copy)

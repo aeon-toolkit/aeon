@@ -6,6 +6,10 @@ import pytest
 from aeon.utils.numba.stats import (
     gini,
     gini_gain,
+    median,
+    quantile,
+    quantile25,
+    quantile75,
     row_count_above_mean,
     row_count_mean_crossing,
     row_iqr,
@@ -73,6 +77,27 @@ def test_row_statistics_precision(dtype, scale):
         np.testing.assert_allclose(
             result, expected, rtol=1e-6 if dtype == "float32" else 1e-12, atol=0
         )
+
+
+@pytest.mark.parametrize("n_timepoints", [1, 2, 3, 4, 5, 8, 11])
+def test_quantile_matches_row_quantile(n_timepoints):
+    """Test the 1d quantiles agree with numpy and their row versions."""
+    X = np.random.default_rng(0).normal(size=(1, n_timepoints))
+    for q in [0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0]:
+        expected = np.quantile(X[0], q)
+        np.testing.assert_allclose(quantile(X[0], q), expected)
+        np.testing.assert_allclose(row_quantile(X, q)[0], expected)
+    np.testing.assert_allclose(median(X[0]), row_median(X)[0])
+    np.testing.assert_allclose(quantile25(X[0]), row_quantile25(X)[0])
+    np.testing.assert_allclose(quantile75(X[0]), row_quantile75(X)[0])
+
+
+def test_quantile_invalid_q():
+    """Test quantile rejects q outside [0, 1]."""
+    X = np.arange(4.0)
+    for q in [-0.1, 1.1]:
+        with pytest.raises(ValueError, match="q must be between 0 and 1"):
+            quantile(X, q)
 
 
 def test_gini():

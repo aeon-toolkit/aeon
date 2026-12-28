@@ -114,11 +114,12 @@ def _compute_distances_iterative(X, m, k, n_jobs=1, slack=0.5):
 
     means, stds = _sliding_mean_std(X, m)
     dot_first = _sliding_dot_product(X[:m], X)
-    bin_size = X.shape[0] // n_jobs
+    n_bins = min(n_jobs, n)
+    bin_size = (n + n_bins - 1) // n_bins
 
-    for idx in prange(n_jobs):
+    for idx in prange(n_bins):
         start = idx * bin_size
-        end = min((idx + 1) * bin_size, X.shape[0] - m + 1)
+        end = min(start + bin_size, n)
 
         dot_prev = None
         for order in np.arange(start, end):

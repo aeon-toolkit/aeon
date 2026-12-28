@@ -72,6 +72,15 @@ class SimpleImputer(BaseCollectionTransformer):
         """
         self._validate_parameters()
 
+        if callable(self.strategy):
+            Xt = X.copy() if isinstance(X, np.ndarray) else [x.copy() for x in X]
+            for case in Xt:
+                for channel in case:
+                    missing = np.isnan(channel)
+                    if missing.any():
+                        channel[missing] = self.strategy(channel[~missing])
+            return Xt
+
         if isinstance(X, np.ndarray):  # if X is a 3D array
             if self.strategy == "mean":
                 X = np.where(np.isnan(X), np.nanmean(X, axis=-1, keepdims=True), X)
@@ -89,13 +98,6 @@ class SimpleImputer(BaseCollectionTransformer):
                     X,
                 )
 
-            else:  # if strategy is a callable function
-                for i in range(X.shape[0]):
-                    for j in range(X.shape[1]):
-                        nan_mask = np.isnan(X[i, j])
-                        X[i, j] = np.where(
-                            nan_mask, self.strategy(X[i, j][nan_mask]), X[i, j]
-                        )  # applying callable function to each case without nan values
             return X
 
         else:  # if X is a list of 2D arrays
@@ -116,11 +118,6 @@ class SimpleImputer(BaseCollectionTransformer):
                         mode(x, axis=-1, nan_policy="omit", keepdims=True).mode,
                         x,
                     )
-                else:  # if strategy is a callable function
-                    n_channels = x.shape[0]
-                    for i in range(n_channels):
-                        nan_mask = np.isnan(x[i])
-                        x[i] = np.where(nan_mask, self.strategy(x[i][nan_mask]), x[i])
                 Xt.append(x)
 
             return Xt

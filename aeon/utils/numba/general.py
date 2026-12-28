@@ -23,6 +23,8 @@ __all__ = [
     "slope_derivative_3d",
     "generate_combinations",
     "get_all_subsequences",
+    "get_dilated_subsequences",
+    "normalise_dilated_subsequences",
     "prime_up_to",
     "is_prime",
 ]
@@ -34,7 +36,12 @@ from numpy.random._generator import Generator
 
 import aeon.utils.numba.stats as stats
 
+# Std at or below which numba utilities treat a series as constant.
 AEON_NUMBA_STD_THRESHOLD = 1e-8
+# Std at or below which check_series_variance and check_collection_variance flag
+# non-constant data. Deliberately 10x above AEON_NUMBA_STD_THRESHOLD, so data is
+# flagged before it reaches the range treated as constant.
+AEON_LOW_VARIANCE_THRESHOLD = 1e-7
 
 
 @njit(fastmath=True, cache=True)
@@ -427,6 +434,28 @@ def get_subsequence(
 
 
 @njit(fastmath=True, cache=True)
+def _centred_window_sums(
+    x: np.ndarray, i_start: int, length: int, dilation: int
+) -> tuple[float, float, float]:
+    """Return the first value of a window and the sums of its centred values.
+
+    The values are centred on the first value of the window. A shift does not change
+    the variance, and small centred values give a small rounding error. A constant
+    window gives sums of exactly zero.
+    """
+    shift = np.float64(x[i_start])
+    _sum = 0.0
+    _sum2 = 0.0
+    idx = i_start
+    for _ in range(length):
+        _d = x[idx] - shift
+        _sum += _d
+        _sum2 += _d * _d
+        idx += dilation
+    return shift, _sum, _sum2
+
+
+@njit(fastmath=True, cache=True)
 def get_subsequence_with_mean_std(
     X: np.ndarray, i_start: int, length: int, dilation: int
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -458,21 +487,17 @@ def get_subsequence_with_mean_std(
     means = np.zeros(n_channels, dtype=output_dtype)
     stds = np.zeros(n_channels, dtype=output_dtype)
     for i_channel in prange(n_channels):
-        _sum = 0
-        _sum2 = 0
         idx = i_start
         for i_length in prange(length):
-            _v = X[i_channel, idx]
-
-            _sum += _v
-            _sum2 += _v * _v
-
-            values[i_channel, i_length] = _v
+            values[i_channel, i_length] = X[i_channel, idx]
             idx += dilation
 
-        means[i_channel] = _sum / length
-        _s = (_sum2 / length) - (means[i_channel] ** 2)
-        if _s > AEON_NUMBA_STD_THRESHOLD:
+        _shift, _sum, _sum2 = _centred_window_sums(
+            X[i_channel], i_start, length, dilation
+        )
+        means[i_channel] = _shift + _sum / length
+        _s = (_sum2 - _sum * _sum / length) / length
+        if _s > AEON_NUMBA_STD_THRESHOLD**2:
             stds[i_channel] = _s**0.5
 
     return values, means, stds
@@ -518,38 +543,56 @@ def sliding_mean_std_one_series(
         for i_length in prange(length):
             _idx_sub[i_length] = (i_length * dilation) + i_mod_dil
 
+        _shift = np.zeros(n_channels)
         _sum = np.zeros(n_channels)
         _sum2 = np.zeros(n_channels)
+        # Largest sum of squares since the last direct computation
+        _scale = np.zeros(n_channels)
 
         # Initialize first subsequence if it is valid
         if np.all(_idx_sub < n_timepoints):
-            for i_length in prange(length):
-                _idx_sub[i_length] = (i_length * dilation) + i_mod_dil
-                for i_channel in prange(n_channels):
-                    _v = X[i_channel, _idx_sub[i_length]]
-                    _sum[i_channel] += _v
-                    _sum2[i_channel] += _v * _v
-
-            # Compute means and stds
             for i_channel in prange(n_channels):
-                mean[i_channel, i_mod_dil] = _sum[i_channel] / length
-                _s = (_sum2[i_channel] / length) - (mean[i_channel, i_mod_dil] ** 2)
-                if _s > AEON_NUMBA_STD_THRESHOLD:
+                _sh, _s1, _s2 = _centred_window_sums(
+                    X[i_channel], i_mod_dil, length, dilation
+                )
+                _shift[i_channel] = _sh
+                _sum[i_channel] = _s1
+                _sum2[i_channel] = _s2
+                _scale[i_channel] = _s2
+
+                mean[i_channel, i_mod_dil] = _sh + _s1 / length
+                _s = (_s2 - _s1 * _s1 / length) / length
+                if _s > AEON_NUMBA_STD_THRESHOLD**2:
                     std[i_channel, i_mod_dil] = _s**0.5
 
         _idx_sub += dilation
         # As long as subsequences further subsequences are valid
         while np.all(_idx_sub < n_timepoints):
-            # Update sums and mean stds arrays
             for i_channel in prange(n_channels):
-                _v_new = X[i_channel, _idx_sub[-1]]
-                _v_old = X[i_channel, _idx_sub[0] - dilation]
-                _sum[i_channel] += _v_new - _v_old
-                _sum2[i_channel] += (_v_new * _v_new) - (_v_old * _v_old)
+                _d_new = X[i_channel, _idx_sub[-1]] - _shift[i_channel]
+                _d_old = X[i_channel, _idx_sub[0] - dilation] - _shift[i_channel]
+                _sum[i_channel] += _d_new - _d_old
+                _sum2[i_channel] += (_d_new * _d_new) - (_d_old * _d_old)
+                _scale[i_channel] = max(_scale[i_channel], _sum2[i_channel])
 
-                mean[i_channel, _idx_sub[0]] = _sum[i_channel] / length
-                _s = (_sum2[i_channel] / length) - (mean[i_channel, _idx_sub[0]] ** 2)
-                if _s > AEON_NUMBA_STD_THRESHOLD:
+                _ss = _sum2[i_channel] - _sum[i_channel] * _sum[i_channel] / length
+                # Most digits cancelled, so the updated sums are not reliable.
+                # Compute them again directly from the window.
+                if _ss < 1e-6 * _scale[i_channel]:
+                    _sh, _s1, _s2 = _centred_window_sums(
+                        X[i_channel], _idx_sub[0], length, dilation
+                    )
+                    _shift[i_channel] = _sh
+                    _sum[i_channel] = _s1
+                    _sum2[i_channel] = _s2
+                    _scale[i_channel] = _s2
+                    _ss = _s2 - _s1 * _s1 / length
+                _s = _ss / length
+
+                mean[i_channel, _idx_sub[0]] = (
+                    _shift[i_channel] + _sum[i_channel] / length
+                )
+                if _s > AEON_NUMBA_STD_THRESHOLD**2:
                     std[i_channel, _idx_sub[0]] = _s**0.5
             _idx_sub += dilation
 
@@ -589,6 +632,152 @@ def normalise_subsequences(X_subs: np.ndarray, X_means: np.ndarray, X_stds: np.n
             else:
                 X_new[i_sub, i_channel] = 0
     return X_new
+
+
+@njit(fastmath=True, cache=True)
+def get_dilated_subsequences(X: np.ndarray, length: int, dilation: int) -> np.ndarray:
+    """
+    Copy all the subsequences of a time series given length and dilation values.
+
+    Unlike ``get_all_subsequences``, which returns a strided view of shape
+    (n_subsequences, n_channels, length), the copy is laid out as
+    (n_channels, length, n_subsequences): the values of the j-th point of all the
+    subsequences are contiguous, so a distance computation can loop over the
+    subsequences with a unit stride and be vectorised.
+
+    Parameters
+    ----------
+    X : array, shape = (n_channels, n_timepoints)
+        An input time series as (n_channels, n_timepoints).
+    length : int
+        Length of the subsequences to generate.
+    dilation : int
+        Dilation parameter to apply when generating the strides.
+
+    Returns
+    -------
+    array, shape = (n_channels, length, n_timepoints-(length-1)*dilation)
+        The subsequences of the input time series, ``X_subs[k, j, i]`` being the
+        j-th point of the i-th subsequence of channel k, i.e. ``X[k, i+j*dilation]``.
+
+    Raises
+    ------
+    ValueError
+        If ``X`` has ``(length-1)*dilation`` timepoints or fewer, as it then holds no
+        subsequence.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from aeon.utils.numba.general import get_dilated_subsequences
+    >>> X = np.array([[1, 2, 3, 4, 5, 6, 7, 8]])
+    >>> X_subs = get_dilated_subsequences(X, 3, 2)
+    >>> X_subs.shape
+    (1, 3, 4)
+    >>> X_subs[0, :, 0]  # first subsequence, X[0, [0, 2, 4]]
+    array([1, 3, 5])
+    """
+    n_channels, n_timepoints = X.shape
+    n_subsequences = n_timepoints - (length - 1) * dilation
+    if n_subsequences <= 0:
+        raise ValueError(
+            "The series must have more than (length-1)*dilation timepoints to hold "
+            "a subsequence."
+        )
+    X_subs = np.empty((n_channels, length, n_subsequences), dtype=X.dtype)
+    for i_channel in range(n_channels):
+        for i_length in range(length):
+            i_start = i_length * dilation
+            X_subs[i_channel, i_length] = X[
+                i_channel, i_start : i_start + n_subsequences
+            ]
+    return X_subs
+
+
+@njit(fastmath=True, cache=True)
+def normalise_dilated_subsequences(
+    X: np.ndarray, X_means: np.ndarray, X_stds: np.ndarray, length: int, dilation: int
+) -> np.ndarray:
+    """
+    Copy and z-normalise all the subsequences of a time series.
+
+    The result has the layout of ``get_dilated_subsequences``, with each subsequence
+    z-normalised per channel by the given means and standard deviations, as done by
+    ``normalise_subsequences``. Subsequences with a standard deviation below
+    ``AEON_NUMBA_STD_THRESHOLD`` are set to zero.
+
+    Parameters
+    ----------
+    X : array, shape = (n_channels, n_timepoints)
+        An input time series as (n_channels, n_timepoints).
+    X_means : array, shape (n_channels, n_timepoints-(length-1)*dilation)
+        Mean of each subsequence, as given by ``sliding_mean_std_one_series``.
+    X_stds : array, shape (n_channels, n_timepoints-(length-1)*dilation)
+        Standard deviation of each subsequence.
+    length : int
+        Length of the subsequences to generate.
+    dilation : int
+        Dilation parameter to apply when generating the strides.
+
+    Returns
+    -------
+    array, shape = (n_channels, length, n_timepoints-(length-1)*dilation)
+        The z-normalised subsequences, in the float dtype ``X`` normalises to:
+        float32 stays float32 and any other dtype gives float64.
+
+    Raises
+    ------
+    ValueError
+        If ``X`` has ``(length-1)*dilation`` timepoints or fewer, as it then holds no
+        subsequence.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from aeon.utils.numba.general import (
+    ...     normalise_dilated_subsequences,
+    ...     sliding_mean_std_one_series,
+    ... )
+    >>> X = np.array([[1, 2, 3, 4, 5, 6, 7, 8]])
+    >>> X_means, X_stds = sliding_mean_std_one_series(X, 3, 2)
+    >>> X_norm = normalise_dilated_subsequences(X, X_means, X_stds, 3, 2)
+    >>> X_norm.shape
+    (1, 3, 4)
+    >>> X_norm[0, :, 0]  # first subsequence, X[0, [0, 2, 4]] z-normalised
+    array([-1.22474487,  0.        ,  1.22474487])
+    """
+    n_channels, n_timepoints = X.shape
+    n_subsequences = n_timepoints - (length - 1) * dilation
+    if n_subsequences <= 0:
+        raise ValueError(
+            "The series must have more than (length-1)*dilation timepoints to hold "
+            "a subsequence."
+        )
+    # A one element probe gives the output dtype without copying the whole series
+    dtype = _as_normalised_float(X[:1, :1]).dtype
+    X_subs = np.empty((n_channels, length, n_subsequences), dtype=dtype)
+    inv_stds = np.zeros(n_subsequences, dtype=dtype)
+    for i_channel in range(n_channels):
+        means = X_means[i_channel]
+        # Multiplying by the inverse of the std is what the fastmath division of
+        # _z_normalise_inplace compiles to, and it is much cheaper than a division
+        # per point. An inverse of zero sets the subsequences below the std threshold
+        # to zero.
+        for i_sub in range(n_subsequences):
+            if X_stds[i_channel, i_sub] > AEON_NUMBA_STD_THRESHOLD:
+                inv_stds[i_sub] = 1.0 / X_stds[i_channel, i_sub]
+            else:
+                inv_stds[i_sub] = 0.0
+        for i_length in range(length):
+            i_start = i_length * dilation
+            x = X[i_channel, i_start : i_start + n_subsequences]
+            x_norm = X_subs[i_channel, i_length]
+            for i_sub in range(n_subsequences):
+                # Two stores, so that a float32 output is rounded at the same steps
+                # as in _z_normalise_inplace
+                x_norm[i_sub] = x[i_sub] - means[i_sub]
+                x_norm[i_sub] *= inv_stds[i_sub]
+    return X_subs
 
 
 @njit(cache=True)
@@ -716,6 +905,8 @@ def slope_derivative_2d(X: np.ndarray) -> np.ndarray:
     >>> X = np.array([[1, 2, 2, 3, 3, 3, 4, 4, 4, 4], [5, 6, 6, 7, 7, 7, 8, 8, 8, 8]])
     >>> X_der = slope_derivative_2d(X)
     """
+    if X.shape[1] < 3:
+        raise ValueError("Time series must have at least 3 points.")
     arr = np.zeros(
         (X.shape[0], X.shape[1] - 2), dtype=_as_normalised_float(X[:0]).dtype
     )
@@ -768,6 +959,8 @@ def slope_derivative_3d(X: np.ndarray) -> np.ndarray:
     ... ])
     >>> X_der = slope_derivative_3d(X)
     """
+    if X.shape[2] < 3:
+        raise ValueError("Time series must have at least 3 points.")
     arr = np.zeros(
         (X.shape[0], X.shape[1], X.shape[2] - 2),
         dtype=_as_normalised_float(X[:0]).dtype,
@@ -779,6 +972,8 @@ def slope_derivative_3d(X: np.ndarray) -> np.ndarray:
 
 @njit(fastmath=True, cache=True)
 def _comb(n, k):
+    if k < 0 or k > n:
+        return 0
     if k > n - k:  # Take advantage of symmetry
         k = n - k
     c = 1

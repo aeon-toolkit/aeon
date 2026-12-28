@@ -12,6 +12,7 @@ __all__ = [
 
 from inspect import isclass
 
+import numpy as np
 from sklearn.base import (
     BaseEstimator,
     ClassifierMixin,
@@ -206,3 +207,22 @@ def _resolve_balanced_class_weight(class_weight, y):
     if isinstance(class_weight, str) and class_weight == "balanced":
         return None, {"sample_weight": compute_sample_weight("balanced", y)}
     return class_weight, {}
+
+
+def _replace_float32_nonfinite(X, value):
+    """Replace values in X that are not finite after a cast to float32, in place.
+
+    scikit-learn trees cast their input to float32, so finite float64 values above
+    the float32 maximum are treated as infinite.
+
+    Parameters
+    ----------
+    X : np.ndarray
+        Float feature array.
+    value : float
+        The value to replace NaN and infinite values with.
+    """
+    with np.errstate(over="ignore"):
+        nonfinite = ~np.isfinite(X.astype(np.float32))
+    X[nonfinite] = value
+    return X

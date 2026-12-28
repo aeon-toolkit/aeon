@@ -59,13 +59,10 @@ if os.environ.get("CACHING_CICD_RUNNING") == "1":  # pragma: no cover
         """Overwrite load index method for numba.
 
         This is used to overwrite the numba internal logic to allow for caching during
-        the cicd run. Numba traditionally checks the timestamp of the file and if it
-        has changed it invalidates the cache. This is not ideal for the cicd run as
-        the cache restore is always before the files (since it is cloned in) and
-        thus the cache is always invalidated. This custom method ignores the timestamp
-        element and instead just checks the file name. This isn't as fine grained as
-        numba but it is better to invalidate more and make sure the right function has
-        been compiled than try to be too clever and miss some.
+        the cicd run. Older Numba versions stamp source files with their timestamp
+        and size. Ignore the timestamp, which changes on checkout, but still check
+        the size and changed module names. Newer versions use content hashes, which
+        must be compared in full.
 
         Returns
         -------
@@ -81,8 +78,11 @@ if os.environ.get("CACHING_CICD_RUNNING") == "1":  # pragma: no cover
         if version != self._version:
             return {}
         stamp, overloads = pickle.loads(data)
+        source_stamp = self._source_stamp
+        if isinstance(stamp, tuple) and isinstance(source_stamp, tuple):
+            stamp, source_stamp = stamp[1], source_stamp[1]
         cache_filename = self._index_path.split("/")[-1].split("-")[0].split(".")[0]
-        if stamp[1] != self._source_stamp[1] or cache_filename in CHANGED_FILES:
+        if stamp != source_stamp or cache_filename in CHANGED_FILES:
             return {}
         else:
             return overloads
