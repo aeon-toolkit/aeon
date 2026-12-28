@@ -15,14 +15,14 @@ from aeon.classification.sklearn import (
 )
 from aeon.testing.data_generation import make_example_2d_numpy_collection
 
+ESTIMATORS = [
+    RotationForestClassifier(n_estimators=3),
+    PrevalidatedRidgeClassifier(),
+    ContinuousIntervalTree(),
+]
 
-@parametrize_with_checks(
-    [
-        RotationForestClassifier(n_estimators=3),
-        PrevalidatedRidgeClassifier(),
-        ContinuousIntervalTree(),
-    ]
-)
+
+@parametrize_with_checks(ESTIMATORS)
 def test_sklearn_compatible_estimator(estimator, check):
     """Test that sklearn estimators adhere to sklearn conventions."""
     try:
@@ -35,14 +35,7 @@ def test_sklearn_compatible_estimator(estimator, check):
             raise error
 
 
-@pytest.mark.parametrize(
-    "estimator",
-    [
-        RotationForestClassifier(n_estimators=3),
-        PrevalidatedRidgeClassifier(),
-        ContinuousIntervalTree(),
-    ],
-)
+@pytest.mark.parametrize("estimator", ESTIMATORS)
 def test_refit_clears_fitted_state(estimator):
     """Test that nothing from a previous fit is kept when fitting again."""
     X, y = make_example_2d_numpy_collection(n_cases=10, random_state=0)

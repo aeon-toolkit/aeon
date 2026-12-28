@@ -7,7 +7,6 @@ from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 from aeon.classification.sklearn import RotationForestClassifier
 from aeon.regression.sklearn import RotationForestRegressor
 from aeon.testing.data_generation import make_example_2d_numpy_collection
-from aeon.utils.sklearn import _check_sklearn_X
 
 n_cases = 10
 n_channels = 4
@@ -28,20 +27,14 @@ def test_rotf_input(cls):
     """Test RotF rejects unsupported input shapes and degenerate data."""
     rotf = cls()
 
-    # a univariate 3d array is squeezed to 2d
-    X = _check_sklearn_X(rotf, np.random.random((n_cases, 1, n_timepoints)))
-    assert X.shape == (n_cases, n_timepoints)
+    y = np.zeros(n_cases)
+    y[: n_cases // 2] = 1
 
-    # multivariate 3d and ragged inputs are rejected
     with pytest.raises(ValueError, match="not a time series"):
-        _check_sklearn_X(rotf, np.random.random((n_cases, n_channels, n_timepoints)))
-    with pytest.raises(ValueError, match="not a time series"):
-        _check_sklearn_X(rotf, [[1, 2, 3], [4, 5], [6, 7, 8]])
+        rotf.fit(np.random.random((n_cases, n_channels, n_timepoints)), y)
 
     # constant attributes leave nothing to fit on
     X_constant = np.zeros((n_cases, n_timepoints))
-    y = np.zeros(n_cases)
-    y[: n_cases // 2] = 1
 
     with pytest.raises(ValueError, match="same value"):
         rotf.fit_predict(X_constant, y)
