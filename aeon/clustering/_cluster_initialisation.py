@@ -13,18 +13,20 @@ from functools import partial
 
 import numpy as np
 from numpy.random import RandomState
+from sklearn.utils import check_random_state
 
 from aeon.distances import pairwise_distance
 
 
 def _random_center_initialiser_indexes(
-    *, X: np.ndarray, n_clusters: int, random_state: RandomState
+    *, X: np.ndarray, n_clusters: int, random_state: RandomState | int | None = None
 ) -> np.ndarray:
+    random_state = check_random_state(random_state)
     return random_state.choice(X.shape[0], n_clusters, replace=False)
 
 
 def _random_center_initialiser(
-    *, X: np.ndarray, n_clusters: int, random_state: RandomState
+    *, X: np.ndarray, n_clusters: int, random_state: RandomState | int | None = None
 ) -> np.ndarray:
     return X[
         _random_center_initialiser_indexes(
@@ -34,13 +36,17 @@ def _random_center_initialiser(
 
 
 def _first_center_initialiser_indexes(
-    *, X: np.ndarray, n_clusters: int, random_state: RandomState, **kwargs
+    *,
+    X: np.ndarray,
+    n_clusters: int,
+    random_state: RandomState | int | None = None,
+    **kwargs,
 ) -> np.ndarray:
     return np.arange(n_clusters)
 
 
 def _first_center_initialiser(
-    *, X: np.ndarray, n_clusters: int, random_state: RandomState
+    *, X: np.ndarray, n_clusters: int, random_state: RandomState | int | None = None
 ) -> np.ndarray:
     return X[
         _first_center_initialiser_indexes(
@@ -50,8 +56,13 @@ def _first_center_initialiser(
 
 
 def _random_values_center_initialiser(
-    *, X: np.ndarray, n_clusters: int, random_state: RandomState, **kwargs
+    *,
+    X: np.ndarray,
+    n_clusters: int,
+    random_state: RandomState | int | None = None,
+    **kwargs,
 ):
+    random_state = check_random_state(random_state)
     return random_state.rand(n_clusters, X.shape[-2], X.shape[-1])
 
 
@@ -59,7 +70,7 @@ def _kmeans_plus_plus_center_initialiser_indexes(
     *,
     X: np.ndarray,
     n_clusters: int,
-    random_state: RandomState,
+    random_state: RandomState | int | None = None,
     distance: str | Callable,
     distance_params: dict,
     n_jobs: int = 1,
@@ -67,6 +78,7 @@ def _kmeans_plus_plus_center_initialiser_indexes(
     **kwargs,
 ) -> np.ndarray:
     n_samples = X.shape[0]
+    random_state = check_random_state(random_state)
     initial_center_idx = random_state.randint(n_samples)
     indexes = [initial_center_idx]
 
@@ -149,7 +161,7 @@ def _kmeans_plus_plus_center_initialiser(
     *,
     X: np.ndarray,
     n_clusters: int,
-    random_state: RandomState,
+    random_state: RandomState | int | None = None,
     distance: str | Callable,
     distance_params: dict,
     n_jobs: int = 1,
@@ -174,7 +186,7 @@ def _kmedoids_plus_plus_center_initialiser_indexes(
     *,
     X: np.ndarray,
     n_clusters: int,
-    random_state: RandomState,
+    random_state: RandomState | int | None = None,
     distance: str | Callable,
     distance_params: dict,
     n_jobs: int = 1,
@@ -187,6 +199,7 @@ def _kmedoids_plus_plus_center_initialiser_indexes(
     distance distribution to be non-negative.
     """
     n_samples = X.shape[0]
+    random_state = check_random_state(random_state)
     initial_center_idx = random_state.randint(n_samples)
     indexes = [initial_center_idx]
 
@@ -256,7 +269,7 @@ def _kmedoids_plus_plus_center_initialiser(
     *,
     X: np.ndarray,
     n_clusters: int,
-    random_state: RandomState,
+    random_state: RandomState | int | None = None,
     distance: str | Callable,
     distance_params: dict,
     n_jobs: int = 1,
@@ -278,7 +291,7 @@ def resolve_center_initialiser(
     init: str | np.ndarray,
     X: np.ndarray,
     n_clusters: int,
-    random_state: RandomState,
+    random_state: RandomState | None = None,
     distance: str | Callable | None = None,
     distance_params: dict | None = None,
     n_jobs: int = 1,
@@ -346,6 +359,9 @@ def resolve_center_initialiser(
             )
 
         initialiser_func = initialisers_dict[init]
+        extra_kwargs = (
+            {"random_state": random_state} if random_state is not None else {}
+        )
 
         if init in ("kmeans++", "kmedoids++"):
             if distance is None or distance_params is None:
@@ -356,23 +372,23 @@ def resolve_center_initialiser(
             return partial(
                 initialiser_func,
                 n_clusters=n_clusters,
-                random_state=random_state,
                 distance=distance,
                 distance_params=distance_params,
                 n_jobs=n_jobs,
+                **extra_kwargs,
             )
 
         if init == "random_values":
             return partial(
                 initialiser_func,
                 n_clusters=n_clusters,
-                random_state=random_state,
+                **extra_kwargs,
             )
 
         return partial(
             initialiser_func,
             n_clusters=n_clusters,
-            random_state=random_state,
+            **extra_kwargs,
         )
     elif isinstance(init, np.ndarray):
         if len(init) != n_clusters:

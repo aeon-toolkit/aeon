@@ -1305,7 +1305,7 @@ def download_archive(archive="UCR", extract_path=None):
         The great multivariate time series classification bake off: a review and
         experimental evaluation of recent algorithmic advances,
         Data Mining and Knowledge Discovery, 2020.
-        Data: https://zenodo.org/records/11206331
+        Data: https://zenodo.org/records/24281548
     [4] Middlehurst, M., Schäfer, P. & Bagnall, A.
         Bake off redux: a review and experimental evaluation of recent time series
         classification algorithms. Data Min Knowl Disc 38, 1958–2031 2024.
@@ -1692,6 +1692,14 @@ def _load_collection(
                 f"Could not download files for {name} from Zenodo record {zenodo_id}: "
                 f"{type(e).__name__}: {e}"
             ) from e
+
+        zip_name = f"{name}.zip"
+        if zip_name in downloaded_files:
+            zip_path = os.path.join(full_path, zip_name)
+            with zipfile.ZipFile(zip_path) as z:
+                z.extractall(full_path)
+                downloaded_files |= set(z.namelist())
+            os.remove(zip_path)
 
         eq_present = (
             f"{name}_eq_TRAIN.ts" in downloaded_files

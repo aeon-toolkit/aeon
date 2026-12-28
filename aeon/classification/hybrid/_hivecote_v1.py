@@ -91,6 +91,9 @@ class HIVECOTEV1(_BaseHIVECOTE):
     `tsml-java <https://github.com/time-series-machine-learning/tsml-java/blob/master/
     src/main/java/tsml/classifiers/hybrids/HIVE_COTE.java>`_.
 
+    If every component has a train accuracy of 0, for example with one training
+    case per class, all component weights are set to 1.
+
     References
     ----------
     .. [1] Anthony Bagnall, Michael Flynn, James Large, Jason Lines and

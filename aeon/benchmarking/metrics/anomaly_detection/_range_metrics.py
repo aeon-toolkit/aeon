@@ -433,7 +433,7 @@ def _ts_precision(
     bias_type : str, default="flat"
         Type of bias to apply. Should be one of ["flat", "front", "middle", "back"].
     gamma : str, default="one"
-        Cardinality type. Should be one of ["reciprocal", "one"].
+        Cardinality type. Should be one of ["reciprocal", "one", "udf_gamma"].
     alpha : float
         Default is 0 = no existence reward.
         Because precision emphasizes prediction quality, there is no need for an
@@ -444,8 +444,10 @@ def _ts_precision(
     float
         Range-based precision
     """
-    if gamma not in ["reciprocal", "one"]:
-        raise ValueError("Invalid gamma type for precision. Use 'reciprocal' or 'one'.")
+    if gamma not in ["reciprocal", "one", "udf_gamma"]:
+        raise ValueError(
+            "Invalid gamma type for precision. Use 'reciprocal', 'one' or 'udf_gamma'."
+        )
 
     if bias_type not in [
         "flat",
@@ -515,7 +517,9 @@ def _ts_recall(y_pred_ranges, y_real_ranges, gamma="one", bias_type="flat", alph
         Range-based recall
     """
     if gamma not in ["reciprocal", "one", "udf_gamma"]:
-        raise ValueError("Invalid gamma type for precision. Use 'reciprocal' or 'one'.")
+        raise ValueError(
+            "Invalid gamma type for recall. Use 'reciprocal', 'one' or 'udf_gamma'."
+        )
 
     if bias_type not in [
         "flat",

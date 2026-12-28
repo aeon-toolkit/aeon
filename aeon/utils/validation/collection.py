@@ -404,7 +404,9 @@ def get_type(X, raise_error=True):
             )
     elif isinstance(X, pd.DataFrame):  # pd-multiindex or pd-wide
         if _is_pd_multiindex(X):
-            return "pd-multiindex"
+            if not X.index.has_duplicates:
+                return "pd-multiindex"
+            msg = "ERROR pd-multiindex contains duplicate (case, timepoint) rows"
         elif _is_pd_wide(X):
             return "pd-wide"
         else:

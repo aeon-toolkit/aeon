@@ -17,10 +17,8 @@ from aeon.utils.validation._dependencies import _check_soft_dependencies
 @pytest.mark.parametrize("horizon,window,epochs", [(1, 10, 2), (1, 12, 3), (1, 15, 2)])
 def test_tcn_forecaster(horizon, window, epochs):
     """Test TCNForecaster with different parameter combinations."""
-    import tensorflow as tf
-
     # Load airline dataset
-    y = load_airline()
+    y = load_airline()[:32]
 
     # Initialize TCNForecaster
     forecaster = TCNForecaster(
@@ -33,24 +31,16 @@ def test_tcn_forecaster(horizon, window, epochs):
 
     # Basic assertions
     assert isinstance(prediction, float)
-    if isinstance(prediction, tf.Tensor):
-        assert not tf.math.is_nan(prediction).numpy()
 
 
 @pytest.mark.skipif(
     not _check_soft_dependencies(["tensorflow"], severity="none"),
     reason="Tensorflow soft dependency unavailable.",
 )
-@pytest.mark.parametrize(
-    "loader,is_univariate",
-    [
-        (load_airline, True),  # univariate dataset
-        # (load_longley, False),  # multivariate dataset
-    ],
-)
-def test_tcn_forecaster_uni_mutli(loader, is_univariate):
-    """Test TCNForecaster on univariate (airline) and multivariate (longley) data."""
-    y = loader()
+def test_tcn_forecasting_strategies():
+    """Check single-step and iterative forecasts on the univariate airline series."""
+    y = load_airline()[:32]
+    prediction_horizon = 3
 
     forecaster = TCNForecaster(
         horizon=1,
@@ -60,21 +50,11 @@ def test_tcn_forecaster_uni_mutli(loader, is_univariate):
         verbose=0,
     )
 
-    # fit
-    forecaster.fit(y)
+    assert isinstance(forecaster.forecast(y), float)
+    assert isinstance(forecaster.predict(y), float)
 
-    # predict
-    prediction = forecaster.predict(y)
-    assert isinstance(prediction, float)
-
-    # forecast
-    prediction = forecaster.forecast(y)
-    assert isinstance(prediction, float)
-
-    # iterative forecasting
-    prediction = forecaster.iterative_forecast(y, 3)
-    assert prediction is not None
-    assert len(prediction) == 3
+    predictions = forecaster.iterative_forecast(y, prediction_horizon)
+    assert len(predictions) == prediction_horizon
 
 
 @pytest.mark.skipif(

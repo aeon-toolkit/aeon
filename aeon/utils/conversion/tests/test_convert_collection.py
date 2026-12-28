@@ -165,6 +165,15 @@ def test_conversion_loop_returns_same_data_unequal(input_data):
     assert eq, msg
 
 
+def test_pd_multiindex_subset_keeps_stored_order():
+    """Test a subset of pd-multiindex cases and channels converts in stored order."""
+    X = np.arange(24, dtype=float).reshape(4, 2, 3)
+    df = convert_collection(X, "pd-multiindex").loc[[3, 0, 2], [1, 0]]
+    np.testing.assert_array_equal(
+        convert_collection(df, "numpy3D"), X[[3, 0, 2]][:, [1, 0]]
+    )
+
+
 def test_resolve_equal_length_inner_type():
     """Test the resolution of inner type for equal length collections."""
     for input in COLLECTIONS_DATA_TYPES:

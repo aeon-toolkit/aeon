@@ -57,6 +57,7 @@ def test_clasp_repeats_available_neighbours_when_k_exceeds_candidates():
     np.testing.assert_array_equal(knn_mask, expected)
 
 
+@pytest.mark.multithreading
 @pytest.mark.parametrize("n_jobs", [2, 7, 23])
 def test_compute_distances_iterative_n_jobs(n_jobs):
     """The kNN result does not depend on how the subsequences are split into jobs."""

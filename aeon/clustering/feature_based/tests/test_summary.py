@@ -4,6 +4,7 @@ import numpy as np
 
 from aeon.clustering.feature_based import SummaryClusterer
 from aeon.datasets import load_basic_motions, load_gunpoint
+from aeon.testing.data_generation import make_example_3d_numpy_list
 
 
 def test_all_summary_stat_uni():
@@ -64,3 +65,63 @@ def test_estimator_attribute_created_on_fit():
     assert hasattr(model, "estimator_")
     assert isinstance(model.estimator_, KMeans)
     assert not hasattr(model, "_estimator")
+
+
+def test_summary_unequal_length_uni():
+    """Test Summary Clusterer on univariate unequal length series."""
+    num_points = 8
+    X_train, y_train = make_example_3d_numpy_list(
+        min_n_timepoints=8,
+        max_n_timepoints=12,
+        n_cases=num_points,
+        n_channels=1,
+        random_state=0,
+    )
+    X_test, y_test = make_example_3d_numpy_list(
+        min_n_timepoints=8,
+        max_n_timepoints=12,
+        n_cases=num_points,
+        n_channels=1,
+        random_state=1,
+    )
+
+    summary = SummaryClusterer(random_state=1)
+    train_result = summary.fit_predict(X_train)
+    test_result = summary.predict(X_test)
+    predict_proba = summary.predict_proba(X_test)
+
+    assert not np.isnan(train_result).any()
+    assert not np.isnan(test_result).any()
+    assert train_result.shape == (num_points,)
+    assert test_result.shape == (num_points,)
+    assert len(predict_proba) == num_points
+
+
+def test_summary_unequal_length_multi():
+    """Test Summary Clusterer on multivariate unequal length series."""
+    num_points = 8
+    X_train, y_train = make_example_3d_numpy_list(
+        min_n_timepoints=8,
+        max_n_timepoints=12,
+        n_cases=num_points,
+        n_channels=3,
+        random_state=0,
+    )
+    X_test, y_test = make_example_3d_numpy_list(
+        min_n_timepoints=8,
+        max_n_timepoints=12,
+        n_cases=num_points,
+        n_channels=3,
+        random_state=1,
+    )
+
+    summary = SummaryClusterer(random_state=1)
+    train_result = summary.fit_predict(X_train)
+    test_result = summary.predict(X_test)
+    predict_proba = summary.predict_proba(X_test)
+
+    assert not np.isnan(train_result).any()
+    assert not np.isnan(test_result).any()
+    assert train_result.shape == (num_points,)
+    assert test_result.shape == (num_points,)
+    assert len(predict_proba) == num_points

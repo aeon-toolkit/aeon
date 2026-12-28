@@ -112,7 +112,6 @@ class KShape(BaseClusterer):
         self.inertia_ = None
         self.n_iter_ = 0
 
-        self._rng = None
         self._init_centres = None
 
         super().__init__()
@@ -123,9 +122,10 @@ class KShape(BaseClusterer):
         if self.z_normalise:
             X = z_normalise_series_3d(X)
 
+        rng = check_random_state(self.random_state)
         best: _KShapeRunResult | None = None
         for _ in range(self.n_init):
-            run_rng = check_random_state(self._rng.randint(0, np.iinfo(np.int32).max))
+            run_rng = check_random_state(rng.randint(0, np.iinfo(np.int32).max))
             res = self._fit_one_init(X, run_rng)
             if best is None or res.inertia < best.inertia:
                 best = res
@@ -156,8 +156,6 @@ class KShape(BaseClusterer):
             raise ValueError("n_init must be a positive integer.")
         if self.tol < 0:
             raise ValueError("tol must be non-negative.")
-
-        self._rng = check_random_state(self.random_state)
 
         if isinstance(self.init, str):
             if self.init not in {"random", "zero"}:

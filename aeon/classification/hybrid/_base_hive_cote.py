@@ -148,6 +148,12 @@ class _BaseHIVECOTE(BaseClassifier):
             self.weights_.append(weight)
             self.component_names_.append(name)
 
+        # if no component has a correct train prediction, for example with one
+        # training case per class, all weights are 0 and the ensemble would predict
+        # all-zero probabilities. Weight the components equally instead.
+        if not any(w > 0 for w in self.weights_):
+            self.weights_ = [1.0] * len(self.weights_)
+
         if logging_enabled:
             total_elapsed = perf_counter() - total_start
             self._log(f"[{verbose_name}] Finished fit in {total_elapsed:.2f}s")
