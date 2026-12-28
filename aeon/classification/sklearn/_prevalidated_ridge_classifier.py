@@ -159,6 +159,7 @@ class PrevalidatedRidgeClassifier(ClassifierMixin, BaseEstimator):
 
         # escape if only one class seen
         if self.n_classes_ == 1:
+            self._is_fitted = True
             return self
 
         if not np.isfinite(np.vdot(X, X)):
@@ -263,7 +264,13 @@ class PrevalidatedRidgeClassifier(ClassifierMixin, BaseEstimator):
         )
         self.coef_[:, ~self.mask_] = reference_coef[1:].T
         self.best_loss_ = best_loss
+
+        self._is_fitted = True
         return self
+
+    def __sklearn_is_fitted__(self):
+        """Check fitted status and return a Boolean value."""
+        return getattr(self, "_is_fitted", False)
 
     def predict(self, X) -> np.ndarray:
         """Predict for all cases in X. Built on top of predict_proba.

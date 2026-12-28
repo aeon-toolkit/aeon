@@ -7,6 +7,7 @@ import pytest
 from sklearn.base import clone
 from sklearn.exceptions import NotFittedError
 from sklearn.utils.estimator_checks import parametrize_with_checks
+from sklearn.utils.validation import check_is_fitted
 
 from aeon.regression.sklearn import RotationForestRegressor
 from aeon.testing.data_generation import make_example_2d_numpy_collection
@@ -29,6 +30,8 @@ def test_failed_refit_clears_fitted_state(estimator):
     estimator = clone(estimator).fit(X, y)
 
     with pytest.raises(ValueError):
-        estimator.fit(np.full_like(X, np.inf), y)
+        estimator.fit(np.ones_like(X), y)
+    with pytest.raises(NotFittedError):
+        check_is_fitted(estimator)
     with pytest.raises(NotFittedError):
         estimator.predict(X)

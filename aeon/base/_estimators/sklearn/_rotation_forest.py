@@ -644,6 +644,10 @@ class BaseRotationForest(BaseEstimator):
 
         return results
 
+    def __sklearn_is_fitted__(self):
+        """Check fitted status and return a Boolean value."""
+        return getattr(self, "_is_fitted", False)
+
     def _check_is_fitted(self):
         if not hasattr(self, "_is_fitted") or not self._is_fitted:
             raise NotFittedError(

@@ -423,6 +423,10 @@ class ContinuousIntervalTree(ClassifierMixin, BaseEstimator):
         self._is_fitted = True
         return self
 
+    def __sklearn_is_fitted__(self):
+        """Check fitted status and return a Boolean value."""
+        return getattr(self, "_is_fitted", False)
+
     def predict(self, X):
         """Predict for all cases in X. Built on top of predict_proba.
 
