@@ -10,6 +10,7 @@ from sklearn.cluster import AgglomerativeClustering
 
 from aeon.clustering.base import BaseClusterer
 from aeon.distances import pairwise_distance
+from aeon.distances._distance import UNEQUAL_LENGTH_SUPPORT_DISTANCES
 
 
 class TimeSeriesAgglomerative(BaseClusterer):
@@ -28,6 +29,7 @@ class TimeSeriesAgglomerative(BaseClusterer):
     scikit-learn with pairwise elastic distances provided by aeon. It supports
     single, average, and complete linkage strategies. Ward linkage is currently
     excluded [2]_. The estimator follows the interface and conventions of aeon.
+    Unequal length series are supported.
 
 
 
@@ -55,7 +57,8 @@ class TimeSeriesAgglomerative(BaseClusterer):
     distance : str or Callable, default="msm"
         Distance used by aeon to compute the pairwise time-series distance
         matrix. Any distance accepted by :func:`aeon.distances.pairwise_distance`
-        can be used.
+        can be used. For unequal length series, a distance that does not support
+        unequal length (such as ``"shift_scale"``) raises a ``ValueError``.
     distance_params : dict or None, default=None
         Additional keyword arguments for the distance function.
     compute_distances : bool, default=False
@@ -116,7 +119,9 @@ class TimeSeriesAgglomerative(BaseClusterer):
     """
 
     _tags = {
+        "X_inner_type": ["np-list", "numpy3D"],
         "capability:multivariate": True,
+        "capability:unequal_length": True,
         "algorithm_type": "distance",
         "capability:predict": False,
     }
@@ -222,6 +227,16 @@ class TimeSeriesAgglomerative(BaseClusterer):
             raise ValueError(
                 f"linkage must be one of {allowed_linkages}, "
                 f"but found {self.linkage!r}."
+            )
+
+        if (
+            self.metadata_["unequal_length"]
+            and isinstance(self.distance, str)
+            and self.distance not in UNEQUAL_LENGTH_SUPPORT_DISTANCES
+        ):
+            raise ValueError(
+                f"{self.distance!r} doesn't support unequal length series, "
+                "use a distance which does."
             )
 
         if self.n_clusters is None and self.distance_threshold is None:
