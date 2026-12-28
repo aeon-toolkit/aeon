@@ -151,7 +151,8 @@ class PrevalidatedRidgeClassifier(BaseClassifier):
         if Y.shape[-1] == 1:
             Y = np.hstack((-Y, Y))
 
-        # centre Y
+        # keep the uncentred +/-1 targets for the log loss, then centre Y
+        Y_signed = Y
         target_mean = Y.mean(0)
         Y = Y - target_mean
 
@@ -207,7 +208,7 @@ class PrevalidatedRidgeClassifier(BaseClassifier):
             result = minimize(
                 fun=_log_loss,
                 x0=1.0,
-                args=(Y, Y_loocv, target_mean),
+                args=(Y_signed, Y_loocv, target_mean),
                 method="BFGS",
                 jac="2-point",
             )

@@ -260,3 +260,16 @@ def test_msm_pairwise_matches_single_calls(dataset, independent):
             assert test_train[i, j] == msm_distance(
                 test[i], train[j], independent=independent
             )
+
+
+@pytest.mark.parametrize("c", [-2.0, -0.5, float("nan")])
+def test_msm_negative_c_raises(c):
+    """A negative split/merge cost must raise instead of giving a negative distance."""
+    x = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
+    y = np.array([1.0, 2.0, 4.0, 4.0, 6.0])
+    with pytest.raises(ValueError, match="c must be a non-negative number"):
+        msm_distance(x, y, c=c)
+    with pytest.raises(ValueError, match="c must be a non-negative number"):
+        msm_cost_matrix(x, y, c=c)
+    with pytest.raises(ValueError, match="c must be a non-negative number"):
+        msm_pairwise_distance(x.reshape(1, 1, -1), c=c)

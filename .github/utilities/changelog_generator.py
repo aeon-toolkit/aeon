@@ -4,6 +4,7 @@ import sys
 from collections import OrderedDict
 
 import httpx
+from _commons import section_labels, type_labels
 from dateutil import parser
 
 HEADERS = {
@@ -200,31 +201,8 @@ if __name__ == "__main__":
     if token is not None and token != "":
         HEADERS["Authorization"] = f"token {token}"
 
-    # if you edit these, consider editing the PR template as well
-    packages = [
-        ["Anomaly Detection", ["anomaly detection"]],
-        ["Benchmarking", ["benchmarking"]],
-        ["Classification", ["classification"]],
-        ["Clustering", ["clustering"]],
-        ["Datasets", ["datasets"]],
-        ["Distances", ["distances"]],
-        ["Forecasting", ["forecasting"]],
-        ["Networks", ["networks"]],
-        ["Regression", ["regression"]],
-        ["Segmentation", ["segmentation"]],
-        ["Similarity Search", ["similarity search"]],
-        ["Unit Testing", ["testing"]],
-        ["Transformations", ["transformations"]],
-        ["Visualisations", ["visualisation"]],
-    ]
-    categories = [
-        ["Bug Fixes", ["bug"]],
-        ["Documentation", ["documentation"]],
-        ["Enhancements", ["enhancement"]],
-        ["Maintenance", ["maintenance"]],
-        ["Refactored", ["refactor"]],
-        ["Deprecation", ["deprecation"]],
-    ]
+    packages = [[section, [label]] for label, section, _ in section_labels]
+    categories = [[category, [label]] for _, label, category in type_labels]
 
     pulls = fetch_pull_requests_since_last_release()
     print(f"Found {len(pulls)} merged PRs since last release")  # noqa: T201
