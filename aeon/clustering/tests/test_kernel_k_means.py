@@ -1,5 +1,7 @@
 """Tests for time series kernel kmeans."""
 
+import pickle
+
 import numpy as np
 import pytest
 from sklearn.cluster import KMeans
@@ -454,23 +456,92 @@ def test_kernel_k_means_relative_tolerance_is_scale_invariant():
     def scaled_linear(x, y, scale=1.0):
         return scale * np.dot(x, y)
 
-    X = _separated_univariate_data()
-    models = [
+    X = np.random.RandomState(0).randn(12, 2)
+    base, scaled = (
         TimeSeriesKernelKMeans(
             n_clusters=2,
             kernel=scaled_linear,
             kernel_params={"scale": scale},
-            random_state=3,
+            random_state=7,
             n_init=1,
             tol=1e-4,
         ).fit(X)
         for scale in (1.0, 1e-16)
-    ]
-
-    np.testing.assert_array_equal(
-        models[0].labels_[:, None] == models[0].labels_[None, :],
-        models[1].labels_[:, None] == models[1].labels_[None, :],
     )
+
+    np.testing.assert_array_equal(base.labels_, scaled.labels_)
+    assert base.n_iter_ == scaled.n_iter_ > 2
+
+
+@pytest.mark.parametrize("length", [2, 4, 16])
+def test_gak_identical_series_do_not_form_clusters(length):
+    """Identical series cannot fill two clusters."""
+    model = TimeSeriesKernelKMeans(n_clusters=2, random_state=0)
+    with pytest.raises(ValueError, match="No valid clustering"):
+        model.fit(np.zeros((6, 1, length)))
+
+
+def test_gak_repeated_series_do_not_form_extra_clusters():
+    """Two distinct repeated series cannot fill three clusters."""
+    rng = np.random.default_rng(0)
+    for seed in range(50):
+        a, b = rng.normal(size=(2, 1, int(rng.integers(3, 30))))
+        x, y = a.reshape(-1, 1), b.reshape(-1, 1)
+        assert _gak(x, y, 2.0) == _gak(y, x, 2.0)
+        model = TimeSeriesKernelKMeans(
+            n_clusters=3, kernel_params={"sigma": 2.0}, random_state=seed
+        )
+        with pytest.raises(ValueError, match="No valid clustering"):
+            model.fit(np.stack([a, b] * 3))
+
+
+def test_gak_log_space_fallback_is_symmetric():
+    """The log-space fallback is symmetric and exact for identical series."""
+    x, y = np.random.default_rng(0).normal(scale=0.05, size=(2, 450, 1))
+    assert np.isinf(_unnormalized_gak(x, x, 1.0))
+    assert _gak(x, y, 1.0) == _gak(y, x, 1.0)
+    assert _gak(x, x.copy(), 1.0) == 1.0
+
+
+def test_kernel_k_means_small_numpy_integers():
+    """Small NumPy integer parameters do not overflow."""
+    X = np.random.RandomState(0).randn(200, 2)
+    params = {"n_clusters": 2, "n_init": 13, "max_iter": 127}
+    expected = TimeSeriesKernelKMeans(**params, kernel="linear", random_state=7).fit(X)
+    small = {name: np.int8(value) for name, value in params.items()}
+    model = TimeSeriesKernelKMeans(**small, kernel="linear", random_state=7).fit(X)
+
+    np.testing.assert_array_equal(model.labels_, expected.labels_)
+    assert isinstance(model.max_iter, np.int8)
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("sigma", -1.0),
+        ("sigma", 0.0),
+        ("sigma", True),
+        ("sigma", np.nan),
+        ("epsilon", -0.5),
+        ("epsilon", True),
+        ("epsilon", np.inf),
+    ],
+)
+def test_kernel_k_means_rejects_invalid_kdtw_parameters(name, value):
+    """Invalid KDTW parameters raise a clear error."""
+    model = TimeSeriesKernelKMeans(
+        n_clusters=2, kernel="kdtw", kernel_params={name: value}
+    )
+    with pytest.raises(ValueError, match=f"KDTW {name}"):
+        model.fit(_separated_univariate_data())
+
+
+def test_kernel_k_means_kdtw_pickle():
+    """A fitted KDTW model survives pickling."""
+    X = _separated_univariate_data()
+    model = TimeSeriesKernelKMeans(n_clusters=2, kernel="kdtw", random_state=7).fit(X)
+    restored = pickle.loads(pickle.dumps(model))
+    np.testing.assert_array_equal(restored.predict(X), model.predict(X))
 
 
 @pytest.mark.parametrize(

@@ -4,6 +4,7 @@ __maintainer__ = []
 __all__ = ["TimeSeriesKernelKMeans"]
 
 from collections.abc import Callable
+from functools import partial
 
 import numpy as np
 from numba import njit, prange
@@ -106,6 +107,29 @@ def _kdtw(x, y, sigma=1.0, epsilon=1e-3):
     return _kdtw_lk(x, y, local_kernel)
 
 
+def _kdtw_flat(x, y, n_channels, sigma=1.0, epsilon=1e-3):
+    """Compute KDTW from series flattened in time-first order."""
+    return _kdtw(
+        x.reshape(-1, n_channels),
+        y.reshape(-1, n_channels),
+        sigma=sigma,
+        epsilon=epsilon,
+    )
+
+
+def _validate_kdtw_params(sigma=1.0, epsilon=1e-3, **_):
+    """Reject KDTW parameters that give an invalid local kernel."""
+    for name, value in (("sigma", sigma), ("epsilon", epsilon)):
+        if isinstance(value, (bool, np.bool_)) or not isinstance(
+            value, (int, float, np.integer, np.floating)
+        ):
+            raise ValueError(f"KDTW {name} must be a number.")
+    if not np.isfinite(sigma) or sigma <= 0:
+        raise ValueError("KDTW sigma must be finite and positive.")
+    if not np.isfinite(epsilon) or epsilon < 0:
+        raise ValueError("KDTW epsilon must be finite and non-negative.")
+
+
 @njit(cache=True)
 def _log_unnormalized_gak(x, y, sigma):
     """Compute the log of the unnormalized global alignment kernel."""
@@ -138,9 +162,8 @@ def _log_unnormalized_gak(x, y, sigma):
                 log_local
                 + maximum
                 + np.log(
-                    np.exp(top - maximum)
-                    + np.exp(left - maximum)
-                    + np.exp(diagonal - maximum)
+                    np.exp(diagonal - maximum)
+                    + (np.exp(top - maximum) + np.exp(left - maximum))
                 )
             )
         previous, current = current, previous
@@ -168,7 +191,8 @@ def _unnormalized_gak(x, y, sigma):
 
             local = np.exp(-squared_distance / denominator)
             local /= 2.0 - local
-            current[j + 1] = local * (previous[j] + previous[j + 1] + current[j])
+            # Grouping keeps the result independent of argument order.
+            current[j + 1] = local * (previous[j] + (previous[j + 1] + current[j]))
         previous, current = current, previous
 
     return previous[n_y]
@@ -209,7 +233,10 @@ def _normalized_gak_from_cache(x, y, sigma, x_value, x_log, y_value, y_log):
         and _is_safe_gak_value(x_value)
         and _is_safe_gak_value(y_value)
     ):
-        return (xy_value / np.sqrt(x_value)) / np.sqrt(y_value)
+        # Identical series must give exactly one, matching the training diagonal.
+        if x_value == y_value:
+            return xy_value / x_value
+        return xy_value / (np.sqrt(x_value) * np.sqrt(y_value))
 
     xy_log = _log_unnormalized_gak(x, y, sigma)
     if _is_safe_gak_value(x_value):
@@ -539,18 +566,8 @@ class TimeSeriesKernelKMeans(BaseClusterer):
         kernel_params = {} if self.kernel_params is None else self.kernel_params.copy()
         self.kernel_ = self.kernel
         if self.kernel == "kdtw":
-            n_channels = X.shape[1]
-
-            def kdtw_kernel(x, y, sigma=1.0, epsilon=1e-3):
-                if x.ndim == 1:
-                    T = x.size // n_channels
-                    x = x.reshape(T, n_channels)
-                if y.ndim == 1:
-                    T = y.size // n_channels
-                    y = y.reshape(T, n_channels)
-                return _kdtw(x, y, sigma=sigma, epsilon=epsilon)
-
-            self.kernel_ = kdtw_kernel
+            _validate_kdtw_params(**kernel_params)
+            self.kernel_ = partial(_kdtw_flat, n_channels=X.shape[1])
 
         self.sigma_gak_ = None
         self._gak_training_self_ = None
@@ -605,10 +622,11 @@ class TimeSeriesKernelKMeans(BaseClusterer):
         best_sizes = None
         best_kernel_sums = None
         n_successful = 0
-        max_attempts = max(10, self.n_init * 10)
+        n_init = int(self.n_init)
+        max_attempts = max(10, n_init * 10)
 
         for _ in range(max_attempts):
-            if n_successful >= self.n_init:
+            if n_successful >= n_init:
                 break
             labels = self._initial_labels(X.shape[0], random_state)
             try:
@@ -695,23 +713,26 @@ class TimeSeriesKernelKMeans(BaseClusterer):
         )
 
     def _initial_labels(self, n_cases, random_state):
+        n_clusters = int(self.n_clusters)
         order = random_state.permutation(n_cases)
         labels = np.empty(n_cases, dtype=np.int64)
-        labels[order[: self.n_clusters]] = np.arange(self.n_clusters)
-        if n_cases > self.n_clusters:
-            labels[order[self.n_clusters :]] = random_state.randint(
-                self.n_clusters, size=n_cases - self.n_clusters
+        labels[order[:n_clusters]] = np.arange(n_clusters)
+        if n_cases > n_clusters:
+            labels[order[n_clusters:]] = random_state.randint(
+                n_clusters, size=n_cases - n_clusters
             )
         return labels
 
     def _fit_one_init(self, K, diagonal, labels):
+        n_clusters = int(self.n_clusters)
+        max_iter = int(self.max_iter)
         previous_inertia = np.inf
         distances, roundoff, sizes, kernel_sums = _compute_kernel_distances(
-            K, diagonal, labels, self.n_clusters
+            K, diagonal, labels, n_clusters
         )
-        for n_iter in range(1, self.max_iter + 1):
+        for n_iter in range(1, max_iter + 1):
             new_labels = distances.argmin(axis=1)
-            if np.unique(new_labels).size != self.n_clusters:
+            if np.unique(new_labels).size != n_clusters:
                 raise _EmptyClusterError
 
             if np.array_equal(new_labels, labels):
@@ -722,7 +743,7 @@ class TimeSeriesKernelKMeans(BaseClusterer):
                 return labels, inertia, n_iter, sizes, kernel_sums
 
             new_distances, new_roundoff, sizes, kernel_sums = _compute_kernel_distances(
-                K, diagonal, new_labels, self.n_clusters
+                K, diagonal, new_labels, n_clusters
             )
             inertia = float(_compute_inertia(new_distances, new_roundoff, new_labels))
             if self.verbose:
@@ -743,7 +764,7 @@ class TimeSeriesKernelKMeans(BaseClusterer):
 
         if self.verbose:
             print()  # noqa: T201
-        return labels, inertia, self.max_iter, sizes, kernel_sums
+        return labels, inertia, max_iter, sizes, kernel_sums
 
     def _predict(self, X, y=None) -> np.ndarray:
         """Predict the closest cluster each sample in X belongs to.
