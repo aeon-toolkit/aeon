@@ -418,11 +418,11 @@ statistics for each series.
 ```
 
 There are also series-to-series transformations, such as the
-[Padder](transformations.collection.Padder) to lengthen
+[Padder](transformations.collection.unequal_length.Padder) to lengthen
 series and process unequal length collections.
 
 ```{code-block} python
->>> from aeon.transformations.collection import Padder
+>>> from aeon.transformations.collection.unequal_length import Padder
 >>> from aeon.testing.data_generation import make_example_3d_numpy_list
 >>> X, _ = make_example_3d_numpy_list(  # unequal length data with 8-12 timepoints
 ...     n_cases=2,
