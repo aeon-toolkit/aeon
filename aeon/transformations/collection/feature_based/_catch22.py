@@ -652,6 +652,9 @@ class Catch22(BaseCollectionTransformer):
     @njit(fastmath=True, cache=True)
     def _CO_HistogramAMI_even_2_5(X, smin, smax):
         # Automutual information, m = 2, tau = 5.
+        # There are no lag-2 pairs to compare in a series of fewer than 3 points.
+        if len(X) < 3:
+            return np.nan
         new_min = smin - 0.1
         new_max = smax + 0.1
         bin_width = (new_max - new_min) / 5
@@ -939,6 +942,9 @@ class Catch22(BaseCollectionTransformer):
     @njit(fastmath=True, cache=True)
     def _PD_PeriodicityWang_th0_01(X):
         # Periodicity measure of (Wang et al. 2007).
+        # The spline needs at least 3 points, report no period for shorter series.
+        if len(X) < 3:
+            return 0
         y_spline = _spline_fit(X)
 
         y_sub = np.zeros(len(X))

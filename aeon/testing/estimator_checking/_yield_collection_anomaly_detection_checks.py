@@ -49,18 +49,25 @@ def check_collection_detector_overrides_and_tags(estimator_class):
 
 
 def check_collection_anomaly_detector_output(estimator, datatype):
-    """Test the collection anomaly detector output on valid data."""
+    """Test collection anomaly detector predict and fit_predict output on valid data."""
     estimator = _clone_estimator(estimator)
+    X_train, y_train = FULL_TEST_DATA_DICT[datatype]["train"]
+    X_test = FULL_TEST_DATA_DICT[datatype]["test"][0]
 
-    estimator.fit(
-        FULL_TEST_DATA_DICT[datatype]["train"][0],
-        FULL_TEST_DATA_DICT[datatype]["train"][1],
-    )
+    estimator.fit(X_train, y_train)
+    y_pred = estimator.predict(X_test)
+    _assert_collection_output(estimator, y_pred, get_n_cases(X_test))
 
-    y_pred = estimator.predict(FULL_TEST_DATA_DICT[datatype]["test"][0])
+    # Preserve coverage of the base fit_predict implementation.
+    estimator_fp = _clone_estimator(estimator)
+    y_pred_fp = estimator_fp.fit_predict(X_train, y_train)
+    assert estimator_fp.is_fitted
+    _assert_collection_output(estimator_fp, y_pred_fp, get_n_cases(X_train))
+
+
+def _assert_collection_output(estimator, y_pred, n_cases):
     assert isinstance(y_pred, np.ndarray)
-    # collections need n_cases predictions
-    assert len(y_pred) == get_n_cases(FULL_TEST_DATA_DICT[datatype]["test"][0])
+    assert len(y_pred) == n_cases
 
     out_type = estimator.get_tag("anomaly_output_type")
     if out_type == "anomaly_scores":
@@ -79,12 +86,3 @@ def check_collection_anomaly_detector_output(estimator, datatype):
         )
     else:
         raise ValueError(f"Unknown anomaly output type: {out_type}")
-
-    # Test fit_predict method
-    estimator_fp = _clone_estimator(estimator)
-    y_pred_fp = estimator_fp.fit_predict(
-        FULL_TEST_DATA_DICT[datatype]["train"][0],
-        FULL_TEST_DATA_DICT[datatype]["train"][1],
-    )
-    assert isinstance(y_pred_fp, np.ndarray)
-    assert len(y_pred_fp) == get_n_cases(FULL_TEST_DATA_DICT[datatype]["train"][0])

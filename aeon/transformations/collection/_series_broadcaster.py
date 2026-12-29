@@ -43,7 +43,6 @@ class SeriesToCollectionBroadcaster(
         "input_data_type": "Collection",
         "output_data_type": "Collection",
         "capability:unequal_length": True,
-        "capability:inverse_transform": True,
         "X_inner_type": ["numpy3D", "np-list"],
     }
 
@@ -140,6 +139,10 @@ class SeriesToCollectionBroadcaster(
             The transformed collection of time series, either a 3D numpy or a
             list of 2D numpy.
         """
+        if not self.get_tag("capability:inverse_transform"):
+            raise NotImplementedError(
+                f"{type(self.transformer).__name__} does not support inverse_transform."
+            )
         n_cases = get_n_cases(X)
         Xt = []
         if self.get_tag("fit_is_empty"):

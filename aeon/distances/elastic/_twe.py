@@ -11,6 +11,7 @@ from numba.typed import List as NumbaList
 
 from aeon.distances.elastic._alignment_paths import compute_min_return_path
 from aeon.distances.elastic._bounding_matrix import create_bounding_matrix
+from aeon.distances.elastic._validation import _check_non_negative
 from aeon.distances.pointwise._euclidean import _univariate_euclidean_distance
 from aeon.utils.conversion._convert_collection import _convert_collection_to_numba_list
 from aeon.utils.decorators.numba_threading import numba_thread_handler
@@ -96,7 +97,7 @@ def twe_distance(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if nu or lmbda is negative or NaN.
 
     References
     ----------
@@ -113,13 +114,15 @@ def twe_distance(
     >>> twe_distance(x, y)
     46.017999999999994
     """
+    _check_non_negative(nu, "nu")
+    _check_non_negative(lmbda, "lmbda")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
 
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
         if window is None and itakura_max_slope is None:
             return _twe_distance_unbounded(_pad_arrs(_x), _pad_arrs(_y), nu, lmbda)
         bounding_matrix = create_bounding_matrix(
@@ -181,7 +184,7 @@ def twe_cost_matrix(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if nu or lmbda is negative or NaN.
 
     Examples
     --------
@@ -199,13 +202,15 @@ def twe_cost_matrix(
            [12.006, 10.005,  8.004,  6.003,  4.002,  2.001,  0.   ,  2.001],
            [14.007, 12.006, 10.005,  8.004,  6.003,  4.002,  2.001,  0.   ]])
     """
+    _check_non_negative(nu, "nu")
+    _check_non_negative(lmbda, "lmbda")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
 
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
         bounding_matrix = create_bounding_matrix(
             _x.shape[1], _y.shape[1], window, itakura_max_slope
         )
@@ -506,6 +511,7 @@ def twe_pairwise_distance(
     ValueError
         If X is not 2D or 3D array when only passing X.
         If X and y are not 1D, 2D or 3D arrays when passing both X and y.
+        If nu or lmbda is negative or NaN.
 
     Examples
     --------
@@ -540,6 +546,8 @@ def twe_pairwise_distance(
            [13.005,  0.   , 18.007],
            [19.006, 18.007,  0.   ]])
     """
+    _check_non_negative(nu, "nu")
+    _check_non_negative(lmbda, "lmbda")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)
 
@@ -552,9 +560,10 @@ def twe_pairwise_distance(
         return _twe_pairwise_distance(
             _X, window, nu, lmbda, itakura_max_slope, unequal_length
         )
-    _y, unequal_length = _convert_collection_to_numba_list(
+    _y, y_unequal_length = _convert_collection_to_numba_list(
         y, "y", multivariate_conversion
     )
+    unequal_length = unequal_length or y_unequal_length
     return _twe_from_multiple_to_multiple_distance(
         _X, _y, window, nu, lmbda, itakura_max_slope, unequal_length
     )
@@ -597,7 +606,7 @@ def _twe_pairwise_distance(
             x1, x2 = padded_X[i], padded_X[j]
             if unequal_length:
                 bounding_matrix = create_bounding_matrix(
-                    x1.shape[1], x2.shape[1], window, itakura_max_slope
+                    X[i].shape[1], X[j].shape[1], window, itakura_max_slope
                 )
             distances[i, j] = _twe_distance(x1, x2, bounding_matrix, nu, lmbda)
             distances[j, i] = distances[i, j]
@@ -646,7 +655,7 @@ def _twe_from_multiple_to_multiple_distance(
             x1, y1 = padded_x[i], padded_y[j]
             if unequal_length:
                 bounding_matrix = create_bounding_matrix(
-                    x1.shape[1], y1.shape[1], window, itakura_max_slope
+                    x[i].shape[1], y[j].shape[1], window, itakura_max_slope
                 )
             distances[i, j] = _twe_distance(x1, y1, bounding_matrix, nu, lmbda)
     return distances

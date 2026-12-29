@@ -6,6 +6,7 @@ from numba.typed import List as NumbaList
 from numpy.testing import assert_almost_equal
 
 from aeon.distances import alignment_path as compute_alignment_path
+from aeon.distances import lcss_alignment_path
 from aeon.distances._distance import (
     DISTANCES,
     DISTANCES_DICT,
@@ -159,6 +160,28 @@ def test_derivative_alignment_path_uses_original_indices(
     # A warping path moves by at most one point in each series at every step.
     for (i, j), (next_i, next_j) in zip(path, path[1:]):
         assert (next_i - i, next_j - j) in [(1, 1), (1, 0), (0, 1)]
+
+
+@pytest.mark.timeout(120)
+def test_lcss_alignment_path_window_backtrack_leaves_window():
+    """Test the LCSS alignment path when the backtrack leaves the window.
+
+    Regression test for #4082: with a window set, the backtrack in
+    compute_lcss_return_path could step onto a cell outside the bounding
+    matrix, where neither i nor j advanced and the loop never returned.
+    """
+    x = np.arange(8.0)
+    y = np.roll(np.arange(8.0), 3)  # [5, 6, 7, 0, 1, 2, 3, 4]
+
+    path, distance = lcss_alignment_path(x, y, epsilon=0.5, window=0.5)
+    assert path == [(0, 3), (1, 4), (2, 5), (3, 6), (4, 7)]
+    assert_almost_equal(distance, 0.375)
+
+    # This case hung indefinitely before the fix. Every match is outside
+    # this window, so the path is empty and the distance is 1.0.
+    path, distance = lcss_alignment_path(x, y, epsilon=0.5, window=0.2)
+    assert path == []
+    assert_almost_equal(distance, 1.0)
 
 
 def test_derivative_path_to_original_path():
