@@ -64,7 +64,7 @@ def _euclidean_distance(x: np.ndarray, y: np.ndarray) -> float:
     return np.sqrt(squared_distance(x, y))
 
 
-@njit(cache=True, fastmath=True)
+@njit(cache=True, fastmath=True, inline="always")
 def _univariate_euclidean_distance(x: np.ndarray, y: np.ndarray) -> float:
     return np.sqrt(_univariate_squared_distance(x, y))
 

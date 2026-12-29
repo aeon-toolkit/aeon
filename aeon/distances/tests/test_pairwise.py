@@ -1,7 +1,10 @@
 """Test for pairwise distances."""
 
+import re
+
 import numpy as np
 import pytest
+from numba import config, njit
 from numpy.testing import assert_almost_equal
 
 import aeon.distances as aeon_distances
@@ -13,6 +16,9 @@ from aeon.distances._distance import (
     SINGLE_POINT_NOT_SUPPORTED_DISTANCES,
     SYMMETRIC_DISTANCES,
 )
+from aeon.distances.elastic._msm import _cost_dependent
+from aeon.distances.pointwise._euclidean import _univariate_euclidean_distance
+from aeon.distances.pointwise._squared import _univariate_squared_distance
 from aeon.testing.data_generation import (
     make_example_1d_numpy,
     make_example_2d_numpy_collection,
@@ -757,3 +763,60 @@ def test_windowed_pairwise_mixed_lengths_x_single_length_y(name):
     got = pairwise(X, y, window=0.2)[:, 0]
     assert np.all(np.isfinite(got))
     assert_almost_equal(got, expected)
+
+
+@pytest.mark.skipif(config.DISABLE_JIT, reason="Requires Numba JIT")
+@pytest.mark.parametrize(
+    "helper_name",
+    ["squared", "euclidean", "msm_cost_dependent"],
+)
+def test_inner_distance_helpers_avoid_nrt_incref_on_slices(helper_name):
+    """Inner-loop distance helpers must not emit NRT_incref on column slices.
+
+    Regression test for gh-3705: when per-cell column views ``x[:, i]`` and
+    ``y[:, j]`` are passed to a non-inlined ``@njit`` helper inside an elastic
+    distance DP loop, Numba's ``refprune`` pass cannot eliminate the atomic
+    ``NRT_incref``/``NRT_decref`` calls. Under ``prange`` with a single query
+    series in ``y``, all threads contend on the same reference-count cache line.
+    """
+    if helper_name == "squared":
+
+        @njit(cache=False, fastmath=True)
+        def driver(x, y):
+            total = 0.0
+            for i in range(x.shape[1]):
+                for j in range(y.shape[1]):
+                    total += _univariate_squared_distance(x[:, i], y[:, j])
+            return total
+
+    elif helper_name == "euclidean":
+
+        @njit(cache=False, fastmath=True)
+        def driver(x, y):
+            total = 0.0
+            for i in range(x.shape[1]):
+                for j in range(y.shape[1]):
+                    total += _univariate_euclidean_distance(x[:, i], y[:, j])
+            return total
+
+    else:
+
+        @njit(cache=False, fastmath=True)
+        def driver(x, y):
+            total = 0.0
+            for i in range(1, x.shape[1]):
+                for j in range(1, y.shape[1]):
+                    total += _cost_dependent(x[:, i], x[:, i - 1], y[:, j], 1.0)
+            return total
+
+    rng = np.random.default_rng(0)
+    x = rng.random((3, 8))
+    y = rng.random((3, 8))
+    driver(x, y)
+
+    ir = "\n".join(driver.inspect_llvm().values())
+    assert ir, "Expected compiled LLVM IR from Numba driver."
+    increfs = re.findall(r"\bcall\b.*@NRT_incref\(", ir)
+    assert len(increfs) == 0, (
+        f"Unexpected NRT_incref calls for {helper_name}: {len(increfs)}"
+    )
