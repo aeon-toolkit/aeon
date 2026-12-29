@@ -431,9 +431,7 @@ class TimeSeriesKernelKMeans(BaseClusterer):
     kernel : string or callable, default="gak"
         The kernel should either be "gak", in which case the Global Alignment
         Kernel from [2]_ is used, "kdtw", or a value accepted by
-        :func:`sklearn.metrics.pairwise.pairwise_kernels
-        <https://scikit-learn.org/stable/modules/generated/\
-        sklearn.metrics.pairwise.pairwise_kernels.html>`. The value
+        :func:`sklearn.metrics.pairwise.pairwise_kernels`. The value
         ``"precomputed"`` accepts a kernel matrix directly.
     n_init: int, default=10
         Number of times the k-means algorithm will be run with different
@@ -443,6 +441,9 @@ class TimeSeriesKernelKMeans(BaseClusterer):
         Kernel parameters to be passed to the kernel function.
         For Global Alignment Kernel, ``sigma`` sets the bandwidth and defaults to 1.
         Set it to ``"auto"`` to estimate the bandwidth from sampled training points.
+        Results can be sensitive to ``sigma``. If it is small relative to the
+        distances between series, the kernel matrix approaches the identity and the
+        clustering may be uninformative.
         For KDTW, ``sigma`` and ``epsilon`` are passed to its local kernel.
         ``kernel="precomputed"`` expects a square training kernel matrix and
         cross-kernel matrices in ``predict``.
