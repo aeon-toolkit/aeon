@@ -7,9 +7,11 @@ __all__ = [
     "adtw_cost_matrix",
     "adtw_alignment_path",
     "dtw_distance",
+    "dtw_envelope",
     "dtw_pairwise_distance",
     "dtw_cost_matrix",
     "dtw_alignment_path",
+    "lb_keogh",
     "dtw_gi_distance",
     "dtw_gi_pairwise_distance",
     "dtw_gi_cost_matrix",
@@ -98,6 +100,10 @@ from aeon.distances.elastic._lcss import (
     lcss_cost_matrix,
     lcss_distance,
     lcss_pairwise_distance,
+)
+from aeon.distances.elastic._lower_bounds import (
+    dtw_envelope,
+    lb_keogh,
 )
 from aeon.distances.elastic._msm import (
     msm_alignment_path,
