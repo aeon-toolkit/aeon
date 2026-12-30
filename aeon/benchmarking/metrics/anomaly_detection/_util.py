@@ -39,7 +39,7 @@ def check_y(
         user accidentally swapped the input parameters, this functions swappes them
         back.
     inf_is_1 : bool, default True
-        Whether to treat infinite values in the anomaly scores as 1.
+        Whether to treat positive infinite values in the anomaly scores as 1.
     neginf_is_0 : bool, default True
         Whether to treat negative infinite values in the anomaly scores as 0.
     nan_is_0 : bool, default True
@@ -97,7 +97,7 @@ def check_y(
 
     # substitute NaNs and Infs
     nan_mask = np.isnan(y_pred)
-    inf_mask = np.isinf(y_pred)
+    inf_mask = np.isposinf(y_pred)
     neginf_mask = np.isneginf(y_pred)
     penalize_mask = np.full_like(y_pred, dtype=bool, fill_value=False)
     if inf_is_1:
