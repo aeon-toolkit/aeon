@@ -21,6 +21,7 @@ from aeon.testing.testing_data import (
 )
 from aeon.utils.data_types import COLLECTIONS_DATA_TYPES, SERIES_DATA_TYPES
 from aeon.utils.validation.collection import (
+    _check_pairwise_n_channels,
     _is_numpy_list_multivariate,
     check_collection_variance,
     get_n_cases,
@@ -526,3 +527,43 @@ def test_is_numpy_list_multivariate_two_multi():
         x_multi_numba_list, x_multi_2d_numba_list
     )
     assert is_multivariate is True
+
+
+@pytest.mark.parametrize("list_type", [list, NumbaList])
+@pytest.mark.parametrize(
+    "other,expected",
+    [
+        ([np.zeros(8), np.zeros(8)], False),
+        ([np.zeros(8), np.zeros(6)], False),
+        ([np.zeros((1, 8)), np.zeros((1, 8))], False),
+        ([np.zeros((1, 8)), np.zeros((1, 6))], False),
+        ([np.zeros((3, 8)), np.zeros((3, 8))], True),
+        ([np.zeros((3, 8)), np.zeros((3, 6))], True),
+    ],
+)
+def test_is_numpy_list_multivariate_2d_array_and_list(other, expected, list_type):
+    """Test a 2D array is interpreted using the list, in both argument orders."""
+    x_2d = np.zeros((3, 8))
+    other = list_type(other)
+    assert _is_numpy_list_multivariate(x_2d, other) is expected
+    assert _is_numpy_list_multivariate(other, x_2d) is expected
+
+
+def test_check_pairwise_n_channels():
+    """Test series with different numbers of channels are rejected."""
+    x_uni, x_multi = np.zeros((4, 8)), np.zeros((4, 3, 8))
+    # Valid, a 2D array is a single series only if multivariate is True
+    _check_pairwise_n_channels(x_uni)
+    _check_pairwise_n_channels(x_uni, np.zeros(8))
+    _check_pairwise_n_channels(x_uni, [np.zeros(8), np.zeros((1, 6))])
+    _check_pairwise_n_channels(x_multi, np.zeros((3, 8)), True)
+    _check_pairwise_n_channels([np.zeros((3, 8)), np.zeros((3, 6))], x_multi, True)
+
+    with pytest.raises(ValueError, match="in a collection"):
+        _check_pairwise_n_channels([np.zeros((3, 8)), np.zeros((2, 8))])
+    with pytest.raises(ValueError, match="in a collection"):
+        _check_pairwise_n_channels(x_multi, [np.zeros((3, 8)), np.zeros(8)], True)
+    with pytest.raises(ValueError, match="found 3 and 2"):
+        _check_pairwise_n_channels(x_multi, np.zeros((5, 2, 8)), True)
+    with pytest.raises(ValueError, match="found 3 and 4"):
+        _check_pairwise_n_channels(x_multi, np.zeros((4, 8)), True)

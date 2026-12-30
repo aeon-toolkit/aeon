@@ -10,7 +10,10 @@ from scipy.signal import correlate
 
 from aeon.utils.conversion._convert_collection import _convert_collection_to_numba_list
 from aeon.utils.decorators.numba_threading import numba_thread_handler
-from aeon.utils.validation.collection import _is_numpy_list_multivariate
+from aeon.utils.validation.collection import (
+    _check_pairwise_n_channels,
+    _is_numpy_list_multivariate,
+)
 
 
 @njit(cache=True, fastmath=True)
@@ -124,9 +127,7 @@ def sbd_pairwise_distance(
     Compute the shape-based distance (SBD) between all pairs of time series.
 
     For multivariate time series, SBD is computed independently for each channel and
-    then averaged. Both time series must have the same number of channels. This is not
-    checked in code for performance reasons. If the number of channels is different,
-    the minimum number of channels is used.
+    then averaged. All time series must have the same number of channels.
 
     Parameters
     ----------
@@ -198,6 +199,7 @@ def sbd_pairwise_distance(
            [0.5527864 , 0.29289322, 0.        ]])
     """
     multivariate_conversion = _is_numpy_list_multivariate(X, y)
+    _check_pairwise_n_channels(X, y, multivariate_conversion)
     _X, _ = _convert_collection_to_numba_list(X, "", multivariate_conversion)
 
     if y is None:

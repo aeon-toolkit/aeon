@@ -466,11 +466,19 @@ def _is_numpy_list_multivariate(
     of univariate time series. This is different from the is_univariate method as
     this reasoning is done using two different inputs rather than a single input.
 
+    A 2D array is ambiguous: it can be a collection of univariate series
+    (n_cases, n_timepoints) or a single multivariate series
+    (n_channels, n_timepoints). It is treated as a single multivariate series only if
+    the other input is a collection of multichannel series, i.e. a 3D array or a list
+    of 2D arrays with more than one channel. The order of the inputs does not matter.
+
     Parameters
     ----------
     x : Union[np.ndarray, List[np.ndarray]]
         One or more time series of shape (n_cases, n_channels, n_timepoints) or
         (n_cases, n_timepoints) or (n_timepoints,).
+    y : Union[np.ndarray, List[np.ndarray]], default=None
+        One or more time series in the same formats as x. If None, only x is used.
 
     Returns
     -------
@@ -562,15 +570,72 @@ def _is_numpy_list_multivariate(
             ndarray_y = x
 
         if list_x is not None and ndarray_y is not None:
-            list_y = []
+            if ndarray_y.ndim == 2:
+                # A 2D array is ambiguous, so the list decides: with multichannel
+                # series it is a single multivariate series, otherwise it is a
+                # collection of univariate series.
+                return _is_numpy_list_multivariate(list_x)
             if ndarray_y.ndim == 3:
-                for i in range(ndarray_y.shape[0]):
-                    list_y.append(ndarray_y[i])
+                list_y = [ndarray_y[i] for i in range(ndarray_y.shape[0])]
             else:
                 list_y = [ndarray_y]
             return _is_numpy_list_multivariate(list_x, list_y)
 
     raise ValueError("The format of you input is not supported.")
+
+
+def _check_pairwise_n_channels(
+    x: np.ndarray | list[np.ndarray],
+    y: np.ndarray | list[np.ndarray] | None = None,
+    multivariate: bool = False,
+) -> None:
+    """Check all series used in a pairwise distance have the same number of channels.
+
+    Parameters
+    ----------
+    x : Union[np.ndarray, List[np.ndarray]]
+        One or more time series of shape (n_cases, n_channels, n_timepoints) or
+        (n_cases, n_timepoints) or (n_timepoints,).
+    y : Union[np.ndarray, List[np.ndarray]], default=None
+        One or more time series in the same formats as x. If None, only x is checked.
+    multivariate : bool, default=False
+        The output of ``_is_numpy_list_multivariate(x, y)``. If True, a 2D array is a
+        single series of shape (n_channels, n_timepoints), otherwise it is a collection
+        of univariate series.
+
+    Raises
+    ------
+    ValueError
+        If the number of channels differs within or between x and y.
+    """
+    n_channels = _get_pairwise_n_channels(x, multivariate)
+    if len(n_channels) > 1:
+        raise ValueError(
+            "All series in a collection must have the same number of channels, but "
+            f"found {sorted(n_channels)}."
+        )
+    if y is None:
+        return
+    y_n_channels = _get_pairwise_n_channels(y, multivariate)
+    if len(y_n_channels) > 1:
+        raise ValueError(
+            "All series in a collection must have the same number of channels, but "
+            f"found {sorted(y_n_channels)}."
+        )
+    if n_channels and y_n_channels and n_channels != y_n_channels:
+        raise ValueError(
+            "Both collections must have the same number of channels, but found "
+            f"{n_channels.pop()} and {y_n_channels.pop()}."
+        )
+
+
+def _get_pairwise_n_channels(x, multivariate):
+    """Return the set of channel counts found in the input of a pairwise distance."""
+    if isinstance(x, np.ndarray):
+        if x.ndim == 3:
+            return {x.shape[1]}
+        return {x.shape[0]} if x.ndim == 2 and multivariate else {1}
+    return {s.shape[0] if isinstance(s, np.ndarray) and s.ndim == 2 else 1 for s in x}
 
 
 def check_collection_variance(

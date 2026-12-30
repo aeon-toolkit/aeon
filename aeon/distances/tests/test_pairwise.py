@@ -757,3 +757,43 @@ def test_windowed_pairwise_mixed_lengths_x_single_length_y(name):
     got = pairwise(X, y, window=0.2)[:, 0]
     assert np.all(np.isfinite(got))
     assert_almost_equal(got, expected)
+
+
+@pytest.mark.parametrize("dist", DISTANCES)
+def test_pairwise_2d_array_with_other_input_types(dist):
+    """Test how a 2D array is interpreted depends only on the other input."""
+    if dist["name"] in MIN_DISTANCES:
+        return
+    pairwise, distance = dist["pairwise_distance"], dist["distance"]
+
+    def _expected(x, y):
+        return np.array([[distance(_x, _y) for _y in y] for _x in x])
+
+    # With univariate input, a 2D array is a collection of univariate series
+    x = make_example_2d_numpy_collection(3, 8, random_state=1, return_y=False)
+    y = make_example_2d_numpy_collection(2, 8, random_state=2, return_y=False)
+    expected = _expected(x, y)
+    for _y in [y, list(y), list(y[:, np.newaxis, :]), y[:, np.newaxis, :]]:
+        np.testing.assert_allclose(pairwise(x, _y), expected)
+        np.testing.assert_allclose(pairwise(_y, x), _expected(y, x))
+
+    # With multichannel input, a 2D array is a single multivariate series
+    x = make_example_2d_numpy_series(8, 3, random_state=1)
+    y = make_example_3d_numpy(2, 3, 8, random_state=2, return_y=False)
+    for _y in [y, list(y)]:
+        np.testing.assert_allclose(pairwise(x, _y), _expected([x], y))
+        np.testing.assert_allclose(pairwise(_y, x), _expected(y, [x]))
+
+
+@pytest.mark.parametrize("dist", DISTANCES)
+def test_pairwise_different_n_channels(dist):
+    """Test series with different numbers of channels raise an error."""
+    # dtw_gi supports series with different numbers of channels
+    if dist["name"] in MIN_DISTANCES or dist["name"] == "dtw_gi":
+        return
+    x = make_example_3d_numpy(2, 3, 8, random_state=1, return_y=False)
+    y = make_example_3d_numpy(2, 2, 8, random_state=2, return_y=False)
+    with pytest.raises(ValueError, match="same number of channels"):
+        dist["pairwise_distance"](x, y)
+    with pytest.raises(ValueError, match="same number of channels"):
+        dist["pairwise_distance"]([x[0], y[0]])

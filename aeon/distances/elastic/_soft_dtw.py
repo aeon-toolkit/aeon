@@ -13,7 +13,10 @@ from aeon.distances.elastic._dtw import _dtw_cost_matrix
 from aeon.distances.pointwise._squared import _univariate_squared_distance
 from aeon.utils.conversion._convert_collection import _convert_collection_to_numba_list
 from aeon.utils.decorators.numba_threading import numba_thread_handler
-from aeon.utils.validation.collection import _is_numpy_list_multivariate
+from aeon.utils.validation.collection import (
+    _check_pairwise_n_channels,
+    _is_numpy_list_multivariate,
+)
 
 
 @njit(fastmath=True, cache=True)
@@ -323,6 +326,7 @@ def soft_dtw_pairwise_distance(
            [291.99999969,  82.43894439,   0.        ]])
     """
     multivariate_conversion = _is_numpy_list_multivariate(X, y)
+    _check_pairwise_n_channels(X, y, multivariate_conversion)
     _X, unequal_length = _convert_collection_to_numba_list(
         X, "X", multivariate_conversion
     )
