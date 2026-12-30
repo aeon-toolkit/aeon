@@ -329,3 +329,18 @@ def test_elastic_som_custom_alignment_path():
     second_labels = clst.labels_
 
     assert not np.array_equal(first_labels, second_labels)
+
+
+@pytest.mark.parametrize("init", ["random", "array"])
+def test_elastic_som_integers(init):
+    """Test that integer series give the same clusters as the same series as floats."""
+    X = np.random.RandomState(0).randint(0, 6, size=(10, 1, 15))
+    init_int = X[:3] if init == "array" else init
+    init_float = X[:3].astype(float) if init == "array" else init
+
+    params = {"n_clusters": 3, "random_state": 1, "num_iterations": 5}
+    som_int = ElasticSOM(init=init_int, **params).fit(X)
+    som_float = ElasticSOM(init=init_float, **params).fit(X.astype(float))
+
+    np.testing.assert_allclose(som_int.cluster_centers_, som_float.cluster_centers_)
+    np.testing.assert_array_equal(som_int.labels_, som_float.labels_)

@@ -666,3 +666,26 @@ def test_k_means_callable_averaging_method():
     )
     km_custom.fit(X)
     assert km_custom.cluster_centers_.shape == (2, 1, 15)
+
+
+@pytest.mark.parametrize("averaging_method", ["mean", "ba"])
+@pytest.mark.parametrize("init", ["random", "array"])
+def test_k_means_integers(averaging_method, init):
+    """Test that integer series give the same clusters as the same series as floats."""
+    X = np.random.RandomState(0).randint(0, 6, size=(20, 1, 15))
+    params = {
+        "n_clusters": 3,
+        "distance": "msm",
+        "averaging_method": averaging_method,
+        "random_state": 1,
+        "n_init": 1,
+        "max_iter": 5,
+    }
+    init_int = X[:3] if init == "array" else init
+    init_float = X[:3].astype(float) if init == "array" else init
+
+    km_int = TimeSeriesKMeans(init=init_int, **params).fit(X)
+    km_float = TimeSeriesKMeans(init=init_float, **params).fit(X.astype(float))
+
+    np.testing.assert_allclose(km_int.cluster_centers_, km_float.cluster_centers_)
+    np.testing.assert_array_equal(km_int.labels_, km_float.labels_)
