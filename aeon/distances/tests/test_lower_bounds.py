@@ -163,17 +163,41 @@ def test_lb_keogh_special_series_and_identity():
 
 
 def test_lb_keogh_precomputed_envelope_equivalence():
-    """Test precomputed envelope matches direct computation with or without y."""
+    """Test precomputed envelope matches direct computation."""
     rng = np.random.default_rng(9)
     x = rng.normal(size=(2, 20))
     y = rng.normal(size=(2, 16))
     env = dtw_envelope(y, window=0.2, query_length=x.shape[1])
 
     direct = lb_keogh(x, y, window=0.2)
-    with_y = lb_keogh(x, y, envelope=env)
-    without_y = lb_keogh(x, envelope=env)
+    from_env = lb_keogh(x, envelope=env)
 
-    assert direct == with_y == without_y
+    assert direct == from_env
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"y": np.arange(5, dtype=float)},
+        {"window": 0.2},
+        {"itakura_max_slope": 0.5},
+        {"y": np.arange(5, dtype=float), "window": 0.2},
+        {"y": np.arange(5, dtype=float), "itakura_max_slope": 0.5},
+        {"window": 0.2, "itakura_max_slope": 0.5},
+        {
+            "y": np.arange(5, dtype=float),
+            "window": 0.2,
+            "itakura_max_slope": 0.5,
+        },
+    ],
+)
+def test_lb_keogh_envelope_rejects_conflicting_args(kwargs):
+    """Test passing envelope with y, window, or itakura_max_slope raises ValueError."""
+    x = np.arange(5, dtype=float)
+    env = dtw_envelope(x, window=0.2)
+
+    with pytest.raises(ValueError, match="envelope cannot be combined"):
+        lb_keogh(x, envelope=env, **kwargs)
 
 
 def test_lb_keogh_early_abandoning():

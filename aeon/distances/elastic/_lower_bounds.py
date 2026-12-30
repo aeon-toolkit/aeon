@@ -126,7 +126,7 @@ def _compute_envelope_2d(
     return upper, lower
 
 
-@njit(cache=True, fastmath=True)
+@njit(cache=True)
 def _lb_keogh_from_envelope_2d(
     x: np.ndarray,
     upper: np.ndarray,
@@ -274,17 +274,18 @@ def lb_keogh(
         multivariate of shape ``(n_channels, n_timepoints)``.
     y : np.ndarray or None, default=None
         Target time series with the same number of dimensions (and channels,
-        for 2D input) as ``x``. Required unless ``envelope`` is provided.
+        for 2D input) as ``x``. Required when ``envelope`` is ``None``; must be
+        ``None`` when ``envelope`` is provided.
     window : float or None, default=None
         Sakoe-Chiba window size as a proportion in ``[0, 1]`` of the shorter
-        series length. Ignored when ``envelope`` is provided.
+        series length. Must be ``None`` when ``envelope`` is provided.
     itakura_max_slope : float or None, default=None
-        Maximum slope for an Itakura parallelogram in ``(0, 1]``. Ignored when
-        ``envelope`` is provided.
+        Maximum slope for an Itakura parallelogram in ``(0, 1]``. Must be
+        ``None`` when ``envelope`` is provided.
     envelope : tuple of (np.ndarray, np.ndarray) or None, default=None
         Precomputed ``(upper, lower)`` envelope returned by
-        :func:`dtw_envelope`. When provided, ``y`` does not need to be passed
-        and the envelope is not recomputed.
+        :func:`dtw_envelope`. Cannot be combined with ``y``, ``window``, or
+        ``itakura_max_slope``.
     best_so_far : float, default=np.inf
         Early-abandoning threshold. As soon as the accumulated lower bound
         exceeds ``best_so_far``, the partial sum (which is still a valid lower
@@ -299,9 +300,10 @@ def lb_keogh(
     Raises
     ------
     ValueError
-        If both ``y`` and ``envelope`` are ``None``, if array dimensions or
-        channel counts do not match, if ``envelope`` has invalid shape, or if
-        the band parameters are invalid.
+        If both ``y`` and ``envelope`` are ``None``, if ``envelope`` is passed
+        together with ``y``, ``window``, or ``itakura_max_slope``, if array
+        dimensions or channel counts do not match, if ``envelope`` has invalid
+        shape, or if the band parameters are invalid.
 
     References
     ----------
@@ -327,6 +329,10 @@ def lb_keogh(
         raise ValueError("Input series must be non-empty.")
 
     if envelope is not None:
+        if y is not None or window is not None or itakura_max_slope is not None:
+            raise ValueError(
+                "envelope cannot be combined with y, window, or itakura_max_slope."
+            )
         if len(envelope) != 2:
             raise ValueError("envelope must be a (upper, lower) tuple.")
         upper_raw, lower_raw = envelope
@@ -341,12 +347,6 @@ def lb_keogh(
                 f"envelope shape {np.asarray(upper_raw).shape} does not match "
                 f"x shape {np.asarray(x).shape}."
             )
-        if y is not None:
-            y_2d, y_is_1d = _as_float_2d(y, "y")
-            if y_is_1d != x_is_1d or y_2d.shape[0] != x_2d.shape[0]:
-                raise ValueError(
-                    "x and y must have the same number of dimensions and channels."
-                )
     else:
         if y is None:
             raise ValueError("Either y or envelope must be provided.")
