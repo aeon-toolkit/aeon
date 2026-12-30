@@ -256,6 +256,10 @@ class TimeSeriesKMeans(BaseClusterer):
             cluster_centres = self._init(X=X, random_state=rng)
         else:
             cluster_centres = self._init.copy()
+        # The average of integer series may not be an integer, so integer centres would
+        # be rounded
+        if not np.issubdtype(cluster_centres.dtype, np.floating):
+            cluster_centres = cluster_centres.astype(np.float64)
         prev_inertia = np.inf
         prev_labels = None
         i = 0
