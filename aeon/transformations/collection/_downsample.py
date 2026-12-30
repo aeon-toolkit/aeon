@@ -16,18 +16,20 @@ def _ratio_rel_tol(*values) -> float:
         (float(np.finfo(v.dtype).eps) for v in values if isinstance(v, np.floating)),
         default=0.0,
     )
-    return max(1e-9, 100.0 * eps)
+    return max(1e-9, 2.0 * eps)
 
 
 def _decimation_step(
-    ratio: float,
+    observed: float,
+    step: int,
+    expected: float,
+    min_step: int,
     error_prefix: str,
     requirement: str,
     rel_tol: float = 1e-9,
 ) -> int:
-    """Return integer decimation step for an exact ratio, or raise ValueError."""
-    step = int(round(ratio))
-    if step < 1 or not math.isclose(ratio, step, rel_tol=rel_tol):
+    """Return integer decimation step if observed matches expected, or raise."""
+    if step < min_step or not math.isclose(observed, expected, rel_tol=rel_tol):
         raise ValueError(
             f"{error_prefix} is not achievable by decimation: {requirement}."
         )
@@ -120,16 +122,24 @@ class DownsampleTransformer(BaseCollectionTransformer):
 
         if self.downsample_by == "frequency":
             ratio = float(self.source_sfreq) / float(self.target_sfreq)
+            nearest = int(round(ratio))
             step = _decimation_step(
                 ratio,
+                nearest,
+                float(nearest),
+                1,
                 f"frequency ratio of {ratio:.6g}",
                 "source_sfreq / target_sfreq must be an integer",
                 rel_tol=_ratio_rel_tol(self.source_sfreq, self.target_sfreq),
             )
         elif self.downsample_by == "proportion":
             prop = float(self.proportion)
+            nearest = int(round(1.0 / (1.0 - prop)))
             step = _decimation_step(
-                1.0 / (1.0 - prop),
+                prop,
+                nearest,
+                1.0 - 1.0 / nearest if nearest > 0 else 0.0,
+                2,
                 f"proportion of {prop:.6g}",
                 "proportion must be of the form 1 - 1/n for an integer n >= 2",
                 rel_tol=_ratio_rel_tol(self.proportion),

@@ -117,8 +117,14 @@ def test_value_errors():
     [
         {"downsample_by": "proportion", "proportion": 0.1},
         {"downsample_by": "proportion", "proportion": 0.6},
+        {"downsample_by": "proportion", "proportion": np.float16(0.05)},
         {"downsample_by": "frequency", "source_sfreq": 250, "target_sfreq": 100},
         {"downsample_by": "frequency", "source_sfreq": 1000, "target_sfreq": 256},
+        {
+            "downsample_by": "frequency",
+            "source_sfreq": np.float16(1000),
+            "target_sfreq": np.float16(256),
+        },
         {"downsample_by": "frequency", "source_sfreq": 10, "target_sfreq": 3},
     ],
 )
@@ -151,3 +157,10 @@ def test_float32_parameters():
     for idx in range(len(expected)):
         np.testing.assert_array_equal(expected[idx], res_prop[idx])
         np.testing.assert_array_equal(expected[idx], res_freq[idx])
+
+    t_high_prop = DownsampleTransformer(
+        downsample_by="proportion", proportion=np.float32(0.999)
+    )
+    X_long = np.arange(1001, dtype=float).reshape(1, 1, 1001)
+    res_high_prop = t_high_prop.fit_transform(X_long)
+    np.testing.assert_array_equal(res_high_prop, np.array([[[0.0, 1000.0]]]))
