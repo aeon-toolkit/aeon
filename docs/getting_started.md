@@ -436,7 +436,7 @@ series and process unequal length collections.
 >>> print(X[1])
 [[2.         0.28414423 0.3485172  0.08087359 3.33047938 3.112627
   3.48004859 3.91447337 3.19663426]]
->>> pad = Padder(pad_length=12, fill_value=0)  # pad to length 12
+>>> pad = Padder(padded_length=12, fill_value=0)  # pad to length 12
 >>> pad.fit_transform(X)
 [[[0.         1.6885315  1.71589124 1.69450348 1.24712739 0.76876341
    0.59506921 0.11342595 0.54531259 0.95533023 1.62433746 0.95995434]]
