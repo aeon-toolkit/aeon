@@ -4,8 +4,23 @@ import numpy as np
 import pytest
 from sklearn.metrics import adjusted_mutual_info_score
 
+from aeon.datasets import load_basic_motions
 from aeon.transformations.collection.channel_selection import MSTS
 from aeon.transformations.collection.channel_selection._msts import _merit_score
+
+
+def test_msts_matches_reference_on_basic_motions():
+    """Match the authors' five-fold DTW search on subsampled BasicMotions."""
+    X, y = load_basic_motions(split="train")
+    # Keep every fifth time point to limit DTW cost when Numba is disabled.
+    selector = MSTS(n_splits=5).fit(X[:, :, ::5], y)
+
+    # Reference results from https://github.com/bahavathyk/MSTS/tree/70092a3
+    subsets, scores = zip(*selector.selection_history_)
+    assert subsets == ((0, 5), (0, 2, 5), (0, 1, 2, 5), (0, 1, 2, 4, 5))
+    np.testing.assert_allclose(
+        scores, [0.9172988998, 0.9223761893, 0.9239173238, 0.9258032226]
+    )
 
 
 def test_msts_merit_score_matches_definition():
