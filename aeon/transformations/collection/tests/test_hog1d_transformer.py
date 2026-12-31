@@ -112,3 +112,13 @@ def test_output_of_transformer():
     res = h.transform(X)
     orig = np.array([[[0, 0, 0, 0, 4, 1, 0, 0, 0, 0, 2, 0, 2, 1, 0, 0]]])
     np.testing.assert_array_equal(res, orig)
+
+
+@pytest.mark.parametrize("n_intervals", [5, 6, 12])
+def test_output_dimensions_n_intervals(n_intervals):
+    """Test the output has n_bins values for each of the n_intervals intervals."""
+    X = np.ones(shape=(10, 1, 13))
+    h = HOG1DTransformer(n_intervals=n_intervals, n_bins=4).fit(X)
+    res = h.transform(X)
+
+    assert res.shape == (10, 1, n_intervals * 4)

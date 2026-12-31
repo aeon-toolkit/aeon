@@ -6,7 +6,9 @@ __all__ = [
     "test_base_rocketGPU_univariate",
     "test_base_rocketGPU_multivariate",
     "test_rocket_cpu_gpu",
+    "test_rocket_gpu_float32_input",
 ]
+import numpy as np
 import pytest
 from numpy.testing import assert_array_almost_equal
 
@@ -25,7 +27,6 @@ from aeon.utils.validation._dependencies import _check_soft_dependencies
 
 
 class DummyROCKETGPU(BaseROCKETGPU):
-
     def __init__(self, n_kernels=1):
         super().__init__(n_kernels)
 
@@ -153,3 +154,21 @@ def test_rocket_cpu_gpu(n_channels):
     X_transform_cpu = rocket_cpu.transform(X)
     X_transform_gpu = rocket_gpu.transform(X)
     assert_array_almost_equal(X_transform_cpu, X_transform_gpu, decimal=8)
+
+
+@pytest.mark.skipif(
+    not _check_soft_dependencies("tensorflow", severity="none"),
+    reason="skip test if required soft dependency not available",
+)
+@pytest.mark.parametrize("n_channels", [1, 3])
+def test_rocket_gpu_float32_input(n_channels):
+    """Test ROCKETGPU transforms float32 input like float64 input."""
+    X, _ = make_example_3d_numpy(n_channels=n_channels, random_state=0)
+    # a small batch_size so the transform runs over several batches
+    rocket_gpu = ROCKETGPU(n_kernels=20, batch_size=3, random_state=0).fit(X)
+
+    X_transform = rocket_gpu.transform(X)
+    X_transform_32 = rocket_gpu.transform(X.astype(np.float32))
+
+    assert X_transform_32.dtype == np.float32
+    assert_array_almost_equal(X_transform, X_transform_32, decimal=4)

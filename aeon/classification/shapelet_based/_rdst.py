@@ -18,7 +18,7 @@ from aeon.classification.base import BaseClassifier
 from aeon.transformations.collection.shapelet_based import (
     RandomDilatedShapeletTransform,
 )
-from aeon.utils.validation import check_n_jobs
+from aeon.utils.validation import check_lapack_svd_safe, check_n_jobs
 
 
 class RDSTClassifier(BaseClassifier):
@@ -65,18 +65,19 @@ class RDSTClassifier(BaseClassifier):
         `None` a default `RidgeClassifierCV` classifier is used with standard scaling.
     save_transformed_data : bool, default=False
         If True, the transformed training dataset for all classifiers will be saved.
-    class_weight{“balanced”, “balanced_subsample”}, dict or list of dicts, default=None
+    class_weight : {None, "balanced"}, dict or list of dicts, default=None
         Only applies if estimator is None, and the default is used.
         From sklearn documentation:
-        If not given, all classes are supposed to have weight one.
+        If None, all classes are assigned equal weights.
         The “balanced” mode uses the values of y to automatically adjust weights
         inversely proportional to class frequencies in the input data as
         n_samples / (n_classes * np.bincount(y))
-        The “balanced_subsample” mode is the same as “balanced” except that weights
-        are computed based on the bootstrap sample for every tree grown.
         For multi-output, the weights of each column of y will be multiplied.
+        A dictionary can also be provided to specify weights for each class manually.
         Note that these weights will be multiplied with sample_weight (passed through
         the fit method) if sample_weight is specified.
+        Note: "balanced_subsample" is not supported as RidgeClassifierCV
+        is not an ensemble model.
     n_jobs : int, default=1
         The number of jobs to run in parallel for both ``fit`` and ``predict``.
         `-1` means using all processors.
@@ -201,7 +202,9 @@ class RDSTClassifier(BaseClassifier):
             random_state=self.random_state,
         )
 
-        if self.estimator is None:
+        _using_default_estimator = self.estimator is None
+
+        if _using_default_estimator:
             self.estimator_ = make_pipeline(
                 StandardScaler(with_mean=True),
                 RidgeClassifierCV(
@@ -221,7 +224,13 @@ class RDSTClassifier(BaseClassifier):
         if self.save_transformed_data:
             self.transformed_data_ = X_t
 
-        self.estimator_.fit(X_t, y)
+        try:
+            self.estimator_.fit(X_t, y)
+        except ValueError as error:
+            if _using_default_estimator:
+                n_samples, n_features = X_t.shape
+                check_lapack_svd_safe(error, n_samples, n_features, "RDSTClassifier")
+            raise
 
         return self
 

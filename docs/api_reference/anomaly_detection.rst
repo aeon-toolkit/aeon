@@ -42,9 +42,11 @@ Distance-based
     :template: class.rst
 
     CBLOF
+    DAMP
     KMeansAD
     LeftSTAMPi
     LOF
+    MADRID
     MERLIN
     STOMP
     ROCKAD

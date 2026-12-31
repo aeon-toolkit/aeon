@@ -6,6 +6,7 @@ __all__ = ["RSTSF"]
 import numpy as np
 from sklearn.ensemble import ExtraTreesClassifier
 from sklearn.preprocessing import FunctionTransformer
+from sklearn.utils.class_weight import compute_sample_weight
 
 from aeon.classification import BaseClassifier
 from aeon.transformations.collection import (
@@ -14,6 +15,7 @@ from aeon.transformations.collection import (
 )
 from aeon.transformations.collection.interval_based import SupervisedIntervals
 from aeon.utils.numba.general import first_order_differences_3d
+from aeon.utils.sklearn import _replace_float32_nonfinite
 from aeon.utils.validation import check_n_jobs
 
 
@@ -132,15 +134,19 @@ class RSTSF(BaseClassifier):
             self.transformers_.append(si)
             transform_data_lengths.append(features.shape[1])
 
+        _replace_float32_nonfinite(Xt, np.nan)
+
         self.clf_ = ExtraTreesClassifier(
             n_estimators=self.n_estimators,
             criterion="entropy",
-            class_weight="balanced",
             max_features="sqrt",
             n_jobs=self._n_jobs,
             random_state=self.random_state,
         )
-        self.clf_.fit(Xt, y)
+        # equivalent to passing class_weight="balanced" to the classifier, which
+        # scikit-learn 1.9 mishandles for string class labels that parse as
+        # integers, see _resolve_balanced_class_weight
+        self.clf_.fit(Xt, y, sample_weight=compute_sample_weight("balanced", y))
 
         relevant_features = []
         for tree in self.clf_.estimators_:
@@ -177,7 +183,7 @@ class RSTSF(BaseClassifier):
             si = self.transformers_[i]
             Xt = np.hstack((Xt, si.transform(t)))
 
-        return Xt
+        return _replace_float32_nonfinite(Xt, np.nan)
 
     @classmethod
     def _get_test_params(cls, parameter_set="default"):

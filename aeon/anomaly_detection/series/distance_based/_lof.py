@@ -18,7 +18,7 @@ class LOF(PyODAdapter):
     Local Outlier Factor (LOF) algorithm from PyOD.
 
     The documentation for parameters has been adapted from the
-    [PyOD documentation](https://pyod.readthedocs.io/en/latest/pyod.models.html#id586).
+    [PyOD documentation](https://pyod.readthedocs.io/en/latest/pyod.models.tabular.html#pyod.models.lof.LOF).
     Here, ``X`` refers to the set of sliding windows extracted from the time series
     using :func:`aeon.utils.windowing.sliding_windows` with the parameters
     ``window_size`` and ``stride``. The internal ``X`` has the shape
@@ -60,12 +60,10 @@ class LOF(PyODAdapter):
         The number of parallel jobs to run for neighbors search.
         If ``-1``, then the number of jobs is set to the number of CPU cores.
         Affects only kneighbors and kneighbors_graph methods.
-    novelty : bool (default=False)
-        By default, LocalOutlierFactor is only meant to be used for outlier
-        detection (novelty=False). Set novelty to True if you want to use
-        LocalOutlierFactor for novelty detection. In this case be aware that
-        that you should only use predict, decision_function and score_samples
-        on new unseen data and not on the training set.
+    window_size : int, default=10
+        Number of time points in each window.
+    stride : int, default=1
+        Number of time points from the start of one window to the start of the next.
     """
 
     _tags = {
@@ -125,9 +123,6 @@ class LOF(PyODAdapter):
         # Set novelty to True for semi-supervised learning
         self.pyod_model.novelty = True
         super()._fit(X, y)
-
-    def _predict(self, X: np.ndarray) -> np.ndarray:
-        return super()._predict(X)
 
     def _fit_predict(self, X: np.ndarray, y: np.ndarray | None = None) -> np.ndarray:
         # Set novelty to False for unsupervised learning

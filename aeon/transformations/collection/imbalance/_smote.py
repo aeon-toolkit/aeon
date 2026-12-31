@@ -93,12 +93,10 @@ class SMOTE(BaseCollectionTransformer):
         self.weights = weights
         self.n_jobs = n_jobs
 
-        self._random_state = None
         self._distance_params = distance_params or {}
         super().__init__()
 
     def _fit(self, X, y=None):
-        self._random_state = check_random_state(self.random_state)
         self._n_jobs = check_n_jobs(self.n_jobs)
 
         # set the additional_neighbor required by SMOTE
@@ -125,10 +123,16 @@ class SMOTE(BaseCollectionTransformer):
         return self
 
     def _transform(self, X, y=None):
+        if y is None:
+            raise ValueError(
+                f"{self.__class__.__name__} resamples X and y together, so transform "
+                "needs the labels: pass y, or call fit_transform."
+            )
         # remove the channel axis to be compatible with sklearn
         X = np.squeeze(X, axis=1)
         X_resampled = [X.copy()]
         y_resampled = [y.copy()]
+        rng = check_random_state(self.random_state)
 
         # got the minority class label and the number needs to be generated
         for class_sample, n_samples in self.sampling_strategy_.items():
@@ -140,7 +144,7 @@ class SMOTE(BaseCollectionTransformer):
             self.nn_.fit(X_class, y_class)
             nns = self.nn_.kneighbors(X_class, return_distance=False)[:, 1:]
             X_new, y_new = self._make_samples(
-                X_class, y.dtype, class_sample, X_class, nns, n_samples, 1.0
+                X_class, y.dtype, class_sample, X_class, nns, n_samples, 1.0, rng=rng
             )
             X_resampled.append(X_new)
             y_resampled.append(y_new)
@@ -150,7 +154,15 @@ class SMOTE(BaseCollectionTransformer):
         return X_resampled, y_resampled
 
     def _make_samples(
-        self, X, y_dtype, y_type, nn_data, nn_num, n_samples, step_size=1.0, y=None
+        self,
+        X,
+        y_dtype,
+        y_type,
+        nn_data,
+        nn_num,
+        n_samples,
+        step_size,
+        rng,
     ):
         """Make artificial samples constructed based on nearest neighbours.
 
@@ -180,10 +192,6 @@ class SMOTE(BaseCollectionTransformer):
         step_size : float, default=1.0
             The step size to create samples.
 
-        y : ndarray of shape (n_samples_all,), default=None
-            The true target associated with `nn_data`. Used by Borderline SMOTE-2 to
-            weight the distances in the sample generation process.
-
         Returns
         -------
         X_new : ndarray
@@ -192,22 +200,18 @@ class SMOTE(BaseCollectionTransformer):
         y_new : ndarray
             Target values for synthetic samples of shape (n_samples_new,).
         """
-        samples_indices = self._random_state.randint(
-            low=0, high=nn_num.size, size=n_samples
-        )
+        samples_indices = rng.randint(low=0, high=nn_num.size, size=n_samples)
 
         # np.newaxis for backwards compatibility with random_state
-        steps = step_size * self._random_state.uniform(size=n_samples)[:, np.newaxis]
+        steps = step_size * rng.uniform(size=n_samples)[:, np.newaxis]
         rows = np.floor_divide(samples_indices, nn_num.shape[1])
         cols = np.mod(samples_indices, nn_num.shape[1])
 
-        X_new = self._generate_samples(X, nn_data, nn_num, rows, cols, steps, y_type, y)
+        X_new = self._generate_samples(X, nn_data, nn_num, rows, cols, steps)
         y_new = np.full(n_samples, fill_value=y_type, dtype=y_dtype)
         return X_new, y_new
 
-    def _generate_samples(
-        self, X, nn_data, nn_num, rows, cols, steps, y_type=None, y=None
-    ):
+    def _generate_samples(self, X, nn_data, nn_num, rows, cols, steps):
         r"""Generate a synthetic sample.
 
         The rule for the generation is:
@@ -237,12 +241,6 @@ class SMOTE(BaseCollectionTransformer):
             will be used when creating new samples.
         steps : ndarray of shape (n_samples,), dtype=float
             Step sizes for new samples.
-        y_type : str, int or None, default=None
-            Class label of the current target classes for which we want to generate
-            samples.
-        y : ndarray of shape (n_samples_all,), default=None
-            The true target associated with `nn_data`. Used by Borderline SMOTE-2 to
-            weight the distances in the sample generation process.
 
         Returns
         -------
@@ -250,11 +248,6 @@ class SMOTE(BaseCollectionTransformer):
             Synthetically generated samples.
         """
         diffs = nn_data[nn_num[rows, cols]] - X[rows]
-        if y is not None:
-            mask_pair_samples = y[nn_num[rows, cols]] != y_type
-            diffs[mask_pair_samples] *= self._random_state.uniform(
-                low=0.0, high=0.5, size=(mask_pair_samples.sum(), 1)
-            )
         X_new = X[rows] + steps * diffs
         return X_new.astype(X.dtype)
 

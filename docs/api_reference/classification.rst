@@ -26,6 +26,7 @@ Convolution-based
     RocketClassifier
     MiniRocketClassifier
     MultiRocketClassifier
+    KGMTPClassifier
 
 Deep learning
 -------------
@@ -36,6 +37,7 @@ Deep learning
     :toctree: auto_generated/
     :template: class.rst
 
+    DeepClassifier
     TimeCNNClassifier
     EncoderClassifier
     FCNClassifier
@@ -141,6 +143,7 @@ Shapelet-based
     :template: class.rst
 
     RDSTClassifier
+    ShapeleterClassifier
     SASTClassifier
     RSASTClassifier
     ShapeletTransformClassifier

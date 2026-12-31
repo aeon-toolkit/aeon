@@ -7,6 +7,8 @@ import pytest
 from aeon.networks import AEBiGRUNetwork
 from aeon.utils.validation._dependencies import _check_soft_dependencies
 
+_INPUT_SHAPE = (50, 5)
+
 
 @pytest.mark.skipif(
     not _check_soft_dependencies(["tensorflow"], severity="none"),
@@ -30,7 +32,7 @@ def test_aebigrunetwork_init(latent_space_dim, n_layers, temporal_latent_space):
         activation=random.choice(["relu", "tanh"]),
         n_units=[random.choice([50, 25, 100]) for _ in range(n_layers)],
     )
-    encoder, decoder = aebigru.build_network((1000, 5))
+    encoder, decoder = aebigru.build_network(_INPUT_SHAPE)
     assert encoder is not None
     assert decoder is not None
 
@@ -49,6 +51,6 @@ def test_aebigrunetwork_activations(activation):
         activation=activation,
         n_units=[50, 50],
     )
-    encoder, decoder = aebigru.build_network((1000, 5))
+    encoder, decoder = aebigru.build_network(_INPUT_SHAPE)
     assert encoder is not None
     assert decoder is not None

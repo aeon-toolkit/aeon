@@ -27,44 +27,17 @@ def test_rotf_input(cls):
     """Test RotF rejects unsupported input shapes and degenerate data."""
     rotf = cls()
 
-    # a univariate 3d array is squeezed to 2d
-    X = rotf._check_X(np.random.random((n_cases, 1, n_timepoints)))
-    assert X.shape == (n_cases, n_timepoints)
-
-    # multivariate 3d and ragged inputs are rejected
-    with pytest.raises(ValueError, match="not a time series"):
-        rotf._check_X(np.random.random((n_cases, n_channels, n_timepoints)))
-    with pytest.raises(ValueError, match="not a time series"):
-        rotf._check_X([[1, 2, 3], [4, 5], [6, 7, 8]])
-
-    # constant attributes leave nothing to fit on
-    X_constant = np.zeros((n_cases, n_timepoints))
     y = np.zeros(n_cases)
     y[: n_cases // 2] = 1
 
+    with pytest.raises(ValueError, match="not a time series"):
+        rotf.fit(np.random.random((n_cases, n_channels, n_timepoints)), y)
+
+    # constant attributes leave nothing to fit on
+    X_constant = np.zeros((n_cases, n_timepoints))
+
     with pytest.raises(ValueError, match="same value"):
         rotf.fit_predict(X_constant, y)
-
-
-def test_rotf_pca_solver_is_deprecated():
-    """Test setting the deprecated pca_solver warns and has no effect on output."""
-    X, y = _example_data(RotationForestClassifier)
-
-    rotf_default = RotationForestClassifier(n_estimators=5, random_state=0)
-    rotf_default.fit(X, y)
-
-    rotf_solver = RotationForestClassifier(
-        n_estimators=5,
-        pca_solver="full",
-        random_state=0,
-    )
-    with pytest.warns(DeprecationWarning, match="pca_solver"):
-        rotf_solver.fit(X, y)
-
-    np.testing.assert_array_equal(
-        rotf_default.predict_proba(X),
-        rotf_solver.predict_proba(X),
-    )
 
 
 @pytest.mark.parametrize(
@@ -77,7 +50,7 @@ def test_rotf_pca_solver_is_deprecated():
         ),
         (
             RotationForestRegressor,
-            DecisionTreeRegressor(criterion="friedman_mse", max_depth=3),
+            DecisionTreeRegressor(criterion="absolute_error", max_depth=3),
             "squared_error",
         ),
     ],
