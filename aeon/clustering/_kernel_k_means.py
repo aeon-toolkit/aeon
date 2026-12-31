@@ -117,7 +117,7 @@ def _kdtw_flat(x, y, n_channels, sigma=1.0, epsilon=1e-3):
     )
 
 
-def _validate_kdtw_params(sigma=1.0, epsilon=1e-3, **_):
+def _validate_kdtw_params(sigma=1.0, epsilon=1e-3):
     """Reject KDTW parameters that give an invalid local kernel."""
     for name, value in (("sigma", sigma), ("epsilon", epsilon)):
         if isinstance(value, (bool, np.bool_)) or not isinstance(
@@ -567,7 +567,14 @@ class TimeSeriesKernelKMeans(BaseClusterer):
         kernel_params = {} if self.kernel_params is None else self.kernel_params.copy()
         self.kernel_ = self.kernel
         if self.kernel == "kdtw":
+            unexpected_params = set(kernel_params).difference({"sigma", "epsilon"})
+            if unexpected_params:
+                raise ValueError(
+                    "Unsupported KDTW kernel parameter(s): "
+                    f"{sorted(str(param) for param in unexpected_params)}."
+                )
             _validate_kdtw_params(**kernel_params)
+            kernel_params = {k: float(v) for k, v in kernel_params.items()}
             self.kernel_ = partial(_kdtw_flat, n_channels=X.shape[1])
 
         self.sigma_gak_ = None

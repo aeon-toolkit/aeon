@@ -536,6 +536,28 @@ def test_kernel_k_means_rejects_invalid_kdtw_parameters(name, value):
         model.fit(_separated_univariate_data())
 
 
+def test_kernel_k_means_kdtw_rejects_unsupported_parameters():
+    """KDTW parameters cannot override the number of channels."""
+    X = np.random.RandomState(0).randn(12, 3, 10)
+    model = TimeSeriesKernelKMeans(
+        n_clusters=2, kernel="kdtw", kernel_params={"n_channels": 1}
+    )
+    with pytest.raises(ValueError, match="Unsupported KDTW"):
+        model.fit(X)
+
+
+def test_kernel_k_means_kdtw_small_integer_epsilon():
+    """Small NumPy integers do not overflow in the KDTW local kernel."""
+    X = np.random.RandomState(0).randn(12, 3, 10)
+    params = {"n_clusters": 2, "kernel": "kdtw", "n_init": 3, "random_state": 7}
+    expected = TimeSeriesKernelKMeans(**params, kernel_params={"epsilon": 42.0}).fit(X)
+    actual = TimeSeriesKernelKMeans(
+        **params, kernel_params={"epsilon": np.int8(42)}
+    ).fit(X)
+    np.testing.assert_array_equal(actual.labels_, expected.labels_)
+    np.testing.assert_allclose(actual.inertia_, expected.inertia_)
+
+
 def test_kernel_k_means_kdtw_pickle():
     """A fitted KDTW model survives pickling."""
     X = _separated_univariate_data()
