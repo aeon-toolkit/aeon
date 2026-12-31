@@ -153,6 +153,17 @@
 ### Data Conversion & Validation
 
 ```{eval-rst}
+.. currentmodule:: aeon.utils.preprocessing
+
+.. autosummary::
+    :toctree: auto_generated/
+    :template: function.rst
+
+    preprocess_collection
+    preprocess_series
+```
+
+```{eval-rst}
 .. currentmodule:: aeon.utils.conversion
 
 .. autosummary::
