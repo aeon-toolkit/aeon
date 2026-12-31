@@ -34,6 +34,8 @@ __all__ = ["BaseSeriesEstimator"]
 from abc import abstractmethod
 
 from aeon.base._base import BaseAeonEstimator
+
+# Keep the existing import path used by the anomaly detector checks.
 from aeon.utils.data_types import VALID_SERIES_INNER_TYPES as VALID_SERIES_INNER_TYPES
 from aeon.utils.preprocessing import _check_series, _convert_series
 

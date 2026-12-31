@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from aeon.base import BaseCollectionEstimator
 from aeon.utils.numba.general import AEON_LOW_VARIANCE_THRESHOLD
 from aeon.utils.preprocessing import preprocess_collection, preprocess_series
 
@@ -146,6 +147,27 @@ def test_preprocess_series_allowed_inner_type():
     pd.testing.assert_frame_equal(converted, X.T)
 
 
+def test_preprocess_series_with_collection_tags():
+    """A single query matches its training case after overriding the inner type."""
+    tags = BaseCollectionEstimator.get_class_tags()
+    X = np.arange(12).reshape(3, -1)
+    cases = preprocess_collection(X, tags, return_metadata=False)
+    query_tags = {**tags, "X_inner_type": "np.ndarray"}
+    query = preprocess_series(X[0], 0, query_tags, 1, return_metadata=False)
+
+    np.testing.assert_array_equal(query, cases[0])
+
+
+@pytest.mark.parametrize("invalid", [2, 0.5, 1.0, False])
+@pytest.mark.parametrize("parameter", ["axis", "estimator_axis"])
+def test_preprocess_series_invalid_axis(parameter, invalid):
+    """Reject invalid time axes even when the input has only one dimension."""
+    axes = {"axis": 0, "estimator_axis": 1}
+    axes[parameter] = invalid
+    with pytest.raises(ValueError, match=parameter):
+        preprocess_series(np.arange(5), tags=SERIES_TAGS, **axes)
+
+
 @pytest.mark.parametrize("preprocess, tags, kwargs", PREPROCESSORS)
 def test_preprocess_univariate_disabled(preprocess, tags, kwargs):
     """Reject univariate data for multivariate-only estimators."""
@@ -156,7 +178,7 @@ def test_preprocess_univariate_disabled(preprocess, tags, kwargs):
 
 @pytest.mark.parametrize("preprocess, tags, kwargs", PREPROCESSORS)
 def test_preprocess_low_variance(preprocess, tags, kwargs):
-    """Warn about small non-zero variation without rescaling the input."""
+    """Warn at the caller about small non-zero variation without rescaling."""
     # The range exceeds the threshold, but the standard deviation is below it.
     X = np.array([[0.0, 1.5 * AEON_LOW_VARIANCE_THRESHOLD]])
     name = "Example"
@@ -164,6 +186,7 @@ def test_preprocess_low_variance(preprocess, tags, kwargs):
         converted = preprocess(
             X, tags=tags, estimator_name=name, return_metadata=False, **kwargs
         )
+    assert warnings[0].filename == __file__
     message = str(warnings[0].message)
     assert name in message
     assert f"std <= {AEON_LOW_VARIANCE_THRESHOLD}" in message
@@ -173,6 +196,7 @@ def test_preprocess_low_variance(preprocess, tags, kwargs):
 @pytest.mark.parametrize(
     "X, tags, error, message",
     [
+        ([], COLLECTION_TAGS, ValueError, "empty"),
         (np.arange(4), COLLECTION_TAGS, TypeError, "2D or 3D"),
         (
             np.arange(4)[None, :],
@@ -183,7 +207,7 @@ def test_preprocess_low_variance(preprocess, tags, kwargs):
     ],
 )
 def test_preprocess_collection_invalid(X, tags, error, message):
-    """Reject invalid collection dimensions and unsupported inner types."""
+    """Reject invalid collections and unsupported inner types."""
     with pytest.raises(error, match=message):
         preprocess_collection(X, tags)
 
@@ -191,7 +215,6 @@ def test_preprocess_collection_invalid(X, tags, error, message):
 @pytest.mark.parametrize(
     "X, axis, tags, message",
     [
-        (np.arange(4), 2, SERIES_TAGS, "Input axis"),
         (pd.Series(["a"]), 0, SERIES_TAGS, "dtype must be numeric"),
         (np.array([1, np.nan]), 0, SERIES_TAGS, "Missing values"),
         (np.arange(4).reshape(2, -1), 1, SERIES_TAGS, "Multivariate data"),
@@ -201,6 +224,7 @@ def test_preprocess_collection_invalid(X, tags, error, message):
             {**SERIES_TAGS, "X_inner_type": "invalid"},
             "Unsupported inner type",
         ),
+        (np.arange(4), 0, {**SERIES_TAGS, "X_inner_type": []}, "X_inner_type"),
         (np.arange(4), 0, {}, "Tag with name"),
     ],
 )

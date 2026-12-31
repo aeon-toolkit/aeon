@@ -67,11 +67,14 @@ def preprocess_collection(X, tags, return_metadata=True, estimator_name=None):
     >>> metadata["n_cases"]
     3
     """
-    if isinstance(X, list) and isinstance(X[0], np.ndarray):
-        X = _reshape_np_list(X)
+    if isinstance(X, list):
+        if not X:
+            raise ValueError("X must not be an empty list.")
+        if isinstance(X[0], np.ndarray):
+            X = _reshape_np_list(X)
 
     get_tag = partial(_get_tag, tags)
-    metadata = _check_collection(X, get_tag, estimator_name)
+    metadata = _check_collection(X, get_tag, estimator_name, stacklevel=3)
     X = _convert_collection_type(X, get_tag("X_inner_type"), metadata)
     return (X, metadata) if return_metadata else X
 
@@ -85,13 +88,15 @@ def preprocess_series(
     ----------
     X : np.ndarray, pd.Series or pd.DataFrame
         Univariate or multivariate time series.
-    axis : {0, 1}
+    axis : int, {0, 1}
         Time axis of the input. Use 0 for time points in rows and 1 for columns.
     tags : dict
         Estimator tags, e.g. from ``estimator.get_tags()``. Must include
         ``X_inner_type``, ``capability:univariate``, ``capability:multivariate``
-        and ``capability:missing_values``.
-    estimator_axis : {0, 1}
+        and ``capability:missing_values``. When reusing collection tags for a
+        single query, override the collection type with a series type, e.g.
+        ``{**tags, "X_inner_type": "np.ndarray"}``.
+    estimator_axis : int, {0, 1}
         Time axis of the converted series.
     return_metadata : bool, default=True
         Whether to return metadata alongside the converted series.
@@ -116,9 +121,16 @@ def preprocess_series(
     >>> X.shape
     (1, 4)
     """
+    for name, value in (("Input axis", axis), ("estimator_axis", estimator_axis)):
+        if not pd.api.types.is_integer(value) or value not in (0, 1):
+            raise ValueError(f"{name} should be 0 or 1, saw {value}")
+
     get_tag = partial(_get_tag, tags)
-    metadata = _check_series(X, axis, get_tag, estimator_name)
-    X = _convert_series(X, axis, get_tag("X_inner_type"), estimator_axis)
+    metadata = _check_series(X, axis, get_tag, estimator_name, stacklevel=3)
+    inner_type = get_tag("X_inner_type")
+    if isinstance(inner_type, list) and not inner_type:
+        raise ValueError("X_inner_type must contain at least one series type.")
+    X = _convert_series(X, axis, inner_type, estimator_axis)
     return (X, metadata) if return_metadata else X
 
 
