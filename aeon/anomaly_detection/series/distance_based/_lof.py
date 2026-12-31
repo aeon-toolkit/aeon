@@ -60,12 +60,10 @@ class LOF(PyODAdapter):
         The number of parallel jobs to run for neighbors search.
         If ``-1``, then the number of jobs is set to the number of CPU cores.
         Affects only kneighbors and kneighbors_graph methods.
-    novelty : bool (default=False)
-        By default, LocalOutlierFactor is only meant to be used for outlier
-        detection (novelty=False). Set novelty to True if you want to use
-        LocalOutlierFactor for novelty detection. In this case be aware that
-        that you should only use predict, decision_function and score_samples
-        on new unseen data and not on the training set.
+    window_size : int, default=10
+        Number of time points in each window.
+    stride : int, default=1
+        Number of time points from the start of one window to the start of the next.
     """
 
     _tags = {
