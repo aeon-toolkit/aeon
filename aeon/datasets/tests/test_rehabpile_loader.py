@@ -95,18 +95,22 @@ def test_load_rehab_pile_dataset_from_archive():
     reason="Only run on overnights because of read from internet.",
 )
 @pytest.mark.xfail(raises=CONNECTION_ERRORS)
-def test_load_rehab_pile_dataset_return_meta():
+def test_load_rehab_pile_dataset_return_meta(tmp_path):
     """Test the return_meta parameter."""
     classification_names = load_rehab_pile_classification_datasets()
     if classification_names:
         clf_name = classification_names[0]
         # Test return_meta=False
-        result_false = load_rehab_pile_dataset(name=clf_name, return_meta=False)
+        result_false = load_rehab_pile_dataset(
+            name=clf_name, extract_path=tmp_path, return_meta=False
+        )
         assert isinstance(result_false, tuple)
         assert len(result_false) == 2
 
         # Test return_meta=True
-        result_true = load_rehab_pile_dataset(name=clf_name, return_meta=True)
+        result_true = load_rehab_pile_dataset(
+            name=clf_name, extract_path=tmp_path, return_meta=True
+        )
         assert isinstance(result_true, tuple)
         assert len(result_true) == 3
         assert isinstance(result_true[2], dict)

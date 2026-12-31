@@ -15,6 +15,7 @@ from sklearn.ensemble._base import _set_random_states
 
 from aeon.base import CheckpointableMixin
 from aeon.base._base import _clone_estimator
+from aeon.classification.base import BaseClassifier
 from aeon.classification.deep_learning import BaseDeepClassifier
 from aeon.testing.expected_results._write_estimator_results import (
     X_bm_test,
@@ -30,6 +31,7 @@ from aeon.testing.expected_results.expected_classifier_results import (
 )
 from aeon.testing.testing_data import FULL_TEST_DATA_DICT
 from aeon.testing.utils.estimator_checks import (
+    _assert_predict_is_max_probability,
     _assert_predict_labels,
     _assert_predict_probabilities,
     _get_tag,
@@ -378,8 +380,8 @@ def check_classifier_train_estimate(estimator, datatype):
     estimator_class = type(estimator)
 
     if (
-        "_fit_predict" not in estimator_class.__dict__
-        or "_fit_predict_proba" not in estimator_class.__dict__
+        estimator_class._fit_predict is BaseClassifier._fit_predict
+        or estimator_class._fit_predict_proba is BaseClassifier._fit_predict_proba
     ):
         raise ValueError(
             f"Classifier {estimator_class} has capability:train_estimate=True "
@@ -443,8 +445,12 @@ def check_classifier_random_state_deep_learning(estimator, datatype):
 
 
 def check_classifier_output(estimator, datatype):
-    """Test classifier outputs the correct data types and values."""
-    estimator = _clone_estimator(estimator)
+    """Test classifier outputs the correct data types and values.
+
+    Also tests that predict returns a class with the highest predict_proba
+    probability. The estimator is seeded so repeated predict calls agree.
+    """
+    estimator = _clone_estimator(estimator, random_state=0)
 
     unique_labels = np.unique(FULL_TEST_DATA_DICT[datatype]["train"][1])
 
@@ -459,3 +465,6 @@ def check_classifier_output(estimator, datatype):
     # check predict proba (all classifiers have predict_proba by default)
     y_proba = estimator.predict_proba(FULL_TEST_DATA_DICT[datatype]["test"][0])
     _assert_predict_probabilities(y_proba, datatype, n_classes=len(unique_labels))
+
+    # check the predicted class has the highest probability
+    _assert_predict_is_max_probability(y_pred, y_proba, labels=estimator.classes_)

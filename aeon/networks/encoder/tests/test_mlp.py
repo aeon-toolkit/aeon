@@ -79,7 +79,7 @@ def test_mlp_initialization(n_layers, n_units, activation):
     [
         (0.2, 3),
         ([0.1, 0.2, 0.3], 3),
-        pytest.param([0.1, 0.2], 3, marks=pytest.mark.xfail(raises=AssertionError)),
+        pytest.param([0.1, 0.2], 3, marks=pytest.mark.xfail(raises=ValueError)),
     ],
 )
 def test_mlp_dropout_rate(dropout_rate, n_layers):
@@ -124,7 +124,7 @@ def test_mlp_dropout_rate(dropout_rate, n_layers):
 )
 @pytest.mark.parametrize(
     "dropout_last",
-    [0.3, 0.5, pytest.param(1.2, marks=pytest.mark.xfail(raises=AssertionError))],
+    [0.3, 0.5, pytest.param(1.2, marks=pytest.mark.xfail(raises=ValueError))],
 )
 def test_mlp_dropout_last(dropout_last):
     """Test MLPNetwork dropout_last configurations."""
@@ -151,7 +151,7 @@ def test_mlp_dropout_last(dropout_last):
     not _check_soft_dependencies(["tensorflow"], severity="none"),
     reason="Tensorflow soft dependency unavailable.",
 )
-@pytest.mark.parametrize("use_bias", [True, False])
+@pytest.mark.parametrize("use_bias", [True, False, [True, False, True]])
 def test_mlp_use_bias(use_bias):
     """Test MLPNetwork use_bias configurations."""
     from tensorflow.keras.layers import Dense, Dropout, Flatten, InputLayer
@@ -168,14 +168,12 @@ def test_mlp_use_bias(use_bias):
     assert isinstance(layers[1], Flatten), "Expected second layer to be Flatten"
     assert isinstance(layers[-1], Dropout), "Expected final layer to be Dropout"
 
-    # Find the last Dense layer before the final Dropout layer
-    last_dense_layer = next(
-        (layer for layer in reversed(layers) if isinstance(layer, Dense)), None
-    )
+    # for each dense layer check the use_bias attribute
+    for i in range(mlp.n_layers):
+        dense_layer = layers[3 + 2 * i]  # Dense comes after Dropout
+        assert isinstance(dense_layer, Dense), f"Expected Dense at index {3 + 2 * i}"
 
-    assert last_dense_layer is not None, "No Dense layer found before final Dropout"
-    assert isinstance(last_dense_layer, Dense), "Expected last layer to be Dense"
-
-    assert last_dense_layer.use_bias == use_bias, (
-        f"Expected use_bias {use_bias}, got {last_dense_layer.use_bias}"
-    )
+        expected_use_bias = use_bias[i] if isinstance(use_bias, list) else use_bias
+        assert dense_layer.use_bias == expected_use_bias, (
+            f"Expected use_bias {expected_use_bias}, got {dense_layer.use_bias}"
+        )

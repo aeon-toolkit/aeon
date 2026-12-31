@@ -130,6 +130,25 @@ def test_arsenal_extend_and_truncate(training_data):
     )
 
 
+def test_arsenal_resume_recomputes_zero_weight_fallback():
+    """Equal weighting applies only while all retained members score zero."""
+    y = np.repeat(np.arange(3), 2)
+    X = np.random.RandomState(1).normal(size=(len(y), 1, N_TIMEPOINTS))
+    params = dict(n_kernels=N_KERNELS, random_state=0)
+    initial_size, target_size = 1, 2
+    full = Arsenal(**params, n_estimators=target_size).fit(X, y)
+    assert full.weights_[0] == 0 and full.weights_[1] > 0
+
+    partial = Arsenal(**params, n_estimators=initial_size).fit(X, y)
+    assert partial.weights_ == [1.0]
+    partial.set_params(n_estimators=target_size).resume_fit(X, y)
+    np.testing.assert_array_equal(partial.weights_, full.weights_)
+    np.testing.assert_allclose(partial.predict_proba(X), full.predict_proba(X))
+
+    partial.set_params(n_estimators=initial_size).resume_fit(X, y)
+    assert partial.weights_ == [1.0]
+
+
 def test_arsenal_resume_validation(training_data):
     """Wrong values, labels and model parameters fail without changing metadata."""
     X, y = training_data

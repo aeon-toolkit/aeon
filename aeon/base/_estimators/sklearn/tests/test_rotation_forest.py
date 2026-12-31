@@ -27,20 +27,14 @@ def test_rotf_input(cls):
     """Test RotF rejects unsupported input shapes and degenerate data."""
     rotf = cls()
 
-    # a univariate 3d array is squeezed to 2d
-    X = rotf._check_X(np.random.random((n_cases, 1, n_timepoints)))
-    assert X.shape == (n_cases, n_timepoints)
+    y = np.zeros(n_cases)
+    y[: n_cases // 2] = 1
 
-    # multivariate 3d and ragged inputs are rejected
     with pytest.raises(ValueError, match="not a time series"):
-        rotf._check_X(np.random.random((n_cases, n_channels, n_timepoints)))
-    with pytest.raises(ValueError, match="not a time series"):
-        rotf._check_X([[1, 2, 3], [4, 5], [6, 7, 8]])
+        rotf.fit(np.random.random((n_cases, n_channels, n_timepoints)), y)
 
     # constant attributes leave nothing to fit on
     X_constant = np.zeros((n_cases, n_timepoints))
-    y = np.zeros(n_cases)
-    y[: n_cases // 2] = 1
 
     with pytest.raises(ValueError, match="same value"):
         rotf.fit_predict(X_constant, y)

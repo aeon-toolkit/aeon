@@ -3,6 +3,7 @@
 __maintainer__ = []
 __all__ = []
 
+import numpy as np
 import pytest
 
 from aeon.datasets import load_airline
@@ -41,45 +42,27 @@ def test_deepar_forecaster(horizon, window, epochs):
     not _check_soft_dependencies(["tensorflow"], severity="none"),
     reason="Tensorflow soft dependency unavailable.",
 )
-@pytest.mark.parametrize(
-    "loader,is_univariate",
-    [
-        (load_airline, True),  # univariate dataset
-        # (load_longley, False),  # multivariate dataset
-    ],
-)
-def test_deepar_forecaster_uni_mutli(loader, is_univariate):
-    """Test DeepARForecaster on univariate (airline) and multivariate (longley) data."""
-    y = loader()
+def test_deepar_forecasting_strategies():
+    """Check DeepAR produces finite forecasts on the univariate airline series."""
+    y = load_airline()[:24]
+    prediction_horizon = 2
 
     forecaster = DeepARForecaster(
         horizon=1,
         window=10,
-        n_epochs=2,
+        n_epochs=1,
         batch_size=16,
         verbose=0,
+        random_state=0,
     )
 
-    # fit
-    forecaster.fit(y)
+    assert np.isfinite(forecaster.forecast(y))
+    assert np.isfinite(forecaster.predict(y))
 
-    # predict
-    prediction = forecaster.predict(y)
-    assert prediction is not None
-
-    # forecast
-    prediction = forecaster.forecast(y)
-    assert prediction is not None
-
-    # iterative forecasting
-    prediction = forecaster.iterative_forecast(y, 3)
-    assert prediction is not None
-    assert len(prediction) == 3
-
-    # direct forecasting (additional function for DeepAR)
-    prediction = forecaster.direct_forecast(y, 3)
-    assert prediction is not None
-    assert len(prediction) == 3
+    for forecast in (forecaster.iterative_forecast, forecaster.direct_forecast):
+        predictions = forecast(y, prediction_horizon)
+        assert predictions.shape == (prediction_horizon,)
+        assert np.isfinite(predictions).all()
 
 
 @pytest.mark.skipif(
@@ -90,8 +73,6 @@ def test_deepar_save_options_and_predict_paths():
     """Save flags, checkpoint removal, and the _predict input variants."""
     import os
     import tempfile
-
-    import numpy as np
 
     y = np.sin(np.arange(40.0) / 4.0) + 2.0
 

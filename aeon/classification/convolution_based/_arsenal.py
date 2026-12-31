@@ -183,7 +183,9 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
     estimators_ : list of shape (n_estimators) of BaseEstimator
         The collections of estimators trained in fit.
     weights_ : list of shape (n_estimators) of float
-        Weight of each estimator in the ensemble.
+        Weight of each estimator in the ensemble. If every estimator has a
+        cross-validation accuracy of 0, for example with one training case per
+        class, all weights are set to 1.
     n_estimators_ : int
         The number of estimators in the ensemble.
     fit_elapsed_time_ : float
@@ -354,7 +356,9 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
             Predicted probabilities using the ordering in classes_.
         """
         if self.rocket_transform == "rocket":
-            X = Normalizer().fit_transform(X).astype(np.float32, copy=False)
+            X = Normalizer().fit_transform(X)
+        # every rocket transform convolves in float32; cast once, not per member
+        X = X.astype(np.float32, copy=False)
 
         y_probas = _run_jobs(
             (
@@ -405,6 +409,9 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
     def _train_estimate_proba(self) -> np.ndarray:
         """Aggregate the retained out-of-bag estimates of every member."""
         class_indices, weights, oobs = zip(*self._train_estimates)
+        if not any(w > 0 for w in weights):
+            # Give equal weight only to members with out-of-bag cases.
+            weights = [1.0 if oob.size > 0 else 0.0 for oob in oobs]
 
         results = _aggregate_class_votes(
             class_indices,
@@ -472,21 +479,30 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
             )
         return target
 
+    def _update_weights(self):
+        """Recompute voting weights from the retained members' LOO CV scores."""
+        # A later batch can introduce a positive score and end equal weighting.
+        self.weights_ = [member[-1].best_score_ for member in self.estimators_]
+        if not any(w > 0 for w in self.weights_):
+            self.weights_ = [1.0] * self.n_estimators_
+        # Match the vote accumulation order so unanimous votes cannot exceed 1.
+        self._weight_sum = float(np.cumsum(self.weights_, dtype=float)[-1])
+
     def _continue_arsenal(self, X, y):
         self._n_jobs = check_n_jobs(self.n_jobs)
         time_limit = self.time_limit_in_minutes * 60
         target = self._get_ensemble_target()
         if self.n_estimators_ > target:
             del self.estimators_[target:]
-            del self.weights_[target:]
             del self._train_estimates[target:]
             self.n_estimators_ = len(self.estimators_)
-            self._weight_sum = float(np.sum(self.weights_))
+            self._update_weights()
         start_time = time.perf_counter()
         train_time = 0.0
         initial_count = self.n_estimators_
         if self.rocket_transform == "rocket":
-            X = Normalizer().fit_transform(X).astype(np.float32, copy=False)
+            X = Normalizer().fit_transform(X)
+        X = X.astype(np.float32, copy=False)
 
         log_each_estimator = self.verbose >= 2
         log_progress = self.verbose == 1
@@ -542,16 +558,15 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
                 self._n_jobs,
                 prefer="threads",
             )
-            estimators, weights, train_data = zip(*fit)
+            estimators, train_data = zip(*fit)
             self.estimators_.extend(estimators)
-            self.weights_.extend(weights)
             if self._train_rng is not None:
                 self._train_estimates.extend(train_data)
             self._rng.set_state(rng.get_state())
             if self._train_rng is not None:
                 self._train_rng.set_state(train_rng.get_state())
             self.n_estimators_ = len(self.estimators_)
-            self._weight_sum = float(np.sum(self.weights_))
+            self._update_weights()
             elapsed = time.perf_counter() - start_time
             self.fit_elapsed_time_ += elapsed - train_time
             train_time = elapsed
@@ -641,7 +656,7 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
             if train_rng is not None
             else None
         )
-        return pipeline, ridge.best_score_, train_estimate
+        return pipeline, train_estimate
 
     def _predict_for_estimator(self, X, classifier):
         rocket, scaler, ridge = (step[1] for step in classifier.steps)

@@ -150,8 +150,10 @@ def minkowski_pairwise_distance(
         The order of the norm of the difference
         (default is 2.0, which represents the Euclidean distance).
     w : np.ndarray, default=None
-        An array of weights, applied to each pairwise calculation.
-        The weights should match the shape of the time series in X and y.
+        A 2D array of weights of shape ``(n_channels, n_timepoints)``.
+        For univariate series the shape must be ``(1, n_timepoints)``. One-dimensional
+        weight arrays are not accepted. The same weights are applied to every
+        pairwise comparison.
     n_jobs : int, default=1
         The number of jobs to run in parallel. If -1, then the number of jobs is set
         to the number of CPU cores. If 1, then the function is executed in a single
@@ -168,7 +170,8 @@ def minkowski_pairwise_distance(
     ValueError
         If X (and y if provided) are not 1D, 2D or 3D arrays.
         If p is less than 1.
-        If w is provided and its shape does not match the instances in X and y.
+        If w is provided and its shape does not match every series in X (and y).
+        If w contains negative values.
 
     Examples
     --------
@@ -189,10 +192,10 @@ def minkowski_pairwise_distance(
 
     >>> X = np.array([[1, 2, 3], [4, 5, 6]])
     >>> y = np.array([[11, 12, 13], [14, 15, 16]])
-    >>> w = np.array([[21, 22, 23], [24, 25, 26]])
+    >>> w = np.array([[2.0, 2.0, 2.0]])
     >>> minkowski_pairwise_distance(X, y, p=2, w=w)
-    array([[ 81.24038405, 105.61249926],
-           [ 60.62177826,  86.60254038]])
+    array([[24.49489743, 31.84336666],
+           [17.1464282 , 24.49489743]])
 
     >>> X = np.array([[[1, 2, 3]],[[4, 5, 6]], [[7, 8, 9]]])
     >>> y_univariate = np.array([11, 12, 13])
@@ -208,12 +211,43 @@ def minkowski_pairwise_distance(
            [ 5.19615242,  0.        ,  8.        ],
            [12.12435565,  8.        ,  0.        ]])
     """
+    if p < 1:
+        raise ValueError("p should be greater or equal to 1")
+
     multivariate_conversion = _is_numpy_list_multivariate(X, y)
     _X, _ = _convert_collection_to_numba_list(X, "X", multivariate_conversion)
+
+    # Validate weights against every series in X (and y). Weights must be
+    # series-shaped and are shared across all pairs; per-case weights are
+    # not supported. Checking up front avoids opaque SystemError / silent
+    # truncation inside the parallel numba kernels.
+    if w is not None:
+        if len(_X) == 0:
+            raise ValueError(
+                "X must contain at least one series when weights are given"
+            )
+        if np.any(w < 0):
+            raise ValueError("Input weights should be all non-negative")
+        for i, series in enumerate(_X):
+            if w.shape != series.shape:
+                raise ValueError(
+                    f"Weights w must have the same shape as every series in X "
+                    f"(got w.shape={w.shape}, series {i} shape={series.shape})"
+                )
+
     if y is None:
         return _minkowski_pairwise_distance(_X, p, w)
 
     _y, _ = _convert_collection_to_numba_list(y, "y", multivariate_conversion)
+
+    if w is not None:
+        for i, series in enumerate(_y):
+            if w.shape != series.shape:
+                raise ValueError(
+                    f"Weights w must have the same shape as every series in y "
+                    f"(got w.shape={w.shape}, series {i} shape={series.shape})"
+                )
+
     return _minkowski_from_multiple_to_multiple_distance(_X, _y, p, w)
 
 
@@ -229,10 +263,7 @@ def _minkowski_pairwise_distance(
             if w is None:
                 distances[i, j] = minkowski_distance(X[i], X[j], p)
             else:
-                # Reshape weights to 2D for matching instance
-                # channels in distance calculation.
-                _w = w[i].reshape((1, w.shape[1]))
-                distances[i, j] = minkowski_distance(X[i], X[j], p, _w)
+                distances[i, j] = minkowski_distance(X[i], X[j], p, w)
             distances[j, i] = distances[i, j]
 
     return distances
@@ -254,7 +285,6 @@ def _minkowski_from_multiple_to_multiple_distance(
             if w is None:
                 distances[i, j] = minkowski_distance(x[i], y[j], p)
             else:
-                _w = w[i].reshape((1, w.shape[1]))
-                distances[i, j] = minkowski_distance(x[i], y[j], p, _w)
+                distances[i, j] = minkowski_distance(x[i], y[j], p, w)
 
     return distances

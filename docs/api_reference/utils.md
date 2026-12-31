@@ -75,6 +75,8 @@
     MockClassifierParams
     MockClassifierComposite
     MockCluster
+    MockCyclicLabelCluster
+    MockTransductiveCluster
     MockDeepClusterer
     MockCollectionTransformer
     MockForecaster
@@ -199,6 +201,7 @@
     :toctree: auto_generated/
     :template: function.rst
 
+    is_constant
     unique_count
     first_order_differences
     first_order_differences_2d
@@ -220,6 +223,8 @@
     slope_derivative_3d
     generate_combinations
     get_all_subsequences
+    get_dilated_subsequences
+    normalise_dilated_subsequences
     prime_up_to
     is_prime
 ```

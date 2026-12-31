@@ -22,6 +22,9 @@ from aeon.transformations.collection.channel_selection.base import BaseChannelSe
 def _detect_knee_point(values: list[float], indices: list[int]) -> list[int]:
     """Find elbow point."""
     n_points = len(values)
+    if n_points == 1:
+        return indices
+
     all_coords = np.vstack((range(n_points), values)).T
     first_point = all_coords[0]
     line_vec = all_coords[-1] - all_coords[0]
