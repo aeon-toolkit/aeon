@@ -18,6 +18,7 @@ from aeon.utils.numba.general import (
     get_dilated_subsequences,
     get_subsequence,
     get_subsequence_with_mean_std,
+    is_constant,
     is_prime,
     normalise_dilated_subsequences,
     normalise_subsequences,
@@ -36,6 +37,32 @@ from aeon.utils.numba.general import (
 )
 
 DATATYPES = ["int32", "int64", "float32", "float64"]
+
+
+@pytest.mark.parametrize(
+    "x, expected",
+    [
+        (np.array([]), True),
+        (np.array([np.nan]), True),
+        (np.zeros(4, dtype=np.int32), True),
+        (np.full(4, -2, dtype=np.float32), True),
+        (np.full(3, 0.1), True),
+        (np.full(100, 1000.1), True),
+        (np.array([2, 1, 1]), False),
+        (np.array([1, 2, 1]), False),
+        (np.array([1, 1, 2]), False),
+        (np.array([0, 1e-30], dtype=np.float32), False),
+        (np.array([0.1, 0.1, np.nextafter(0.1, 1.0)]), False),
+        (np.array([1, 2, 1, 2])[::2], True),
+        (np.array([1, 2, 2])[::-1], False),
+        (np.array([np.nan, np.nan]), False),
+        (np.array([np.inf, np.inf]), True),
+        (np.array([np.inf, -np.inf]), False),
+    ],
+)
+def test_is_constant(x, expected):
+    """Check exact equality, including adjacent floats and NaNs."""
+    assert is_constant(x) == expected
 
 
 @pytest.mark.parametrize("type", DATATYPES)
