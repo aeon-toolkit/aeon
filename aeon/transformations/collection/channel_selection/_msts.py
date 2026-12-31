@@ -1,6 +1,6 @@
 """Merit Score for Time Series channel selection."""
 
-__maintainer__ = ["aeon developers"]
+__maintainer__ = ["TonyBagnall"]
 __all__ = ["MSTS"]
 
 from itertools import combinations
@@ -10,7 +10,7 @@ import numpy as np
 from sklearn.metrics import adjusted_mutual_info_score
 from sklearn.model_selection import StratifiedKFold
 
-from aeon.classification.distance_based import KNeighborsTimeSeriesClassifier
+from aeon.distances import pairwise_distance
 from aeon.transformations.collection.channel_selection.base import BaseChannelSelector
 from aeon.utils.validation import check_n_jobs
 
@@ -28,9 +28,9 @@ def _merit_score(
 
     pair_values = pair_scores[np.ix_(channels, channels)]
     upper_values = pair_values[np.triu_indices(k, 1)]
-    dd = float(np.mean(upper_values))
-    denominator_squared = k + k * (k - 1) * dd
-    denominator = np.sqrt(max(denominator_squared, np.finfo(float).eps))
+    # Below-chance agreement carries no redundancy penalty.
+    dd = max(float(np.mean(upper_values)), 0.0)
+    denominator = np.sqrt(k + k * (k - 1) * dd)
     return float(k * dc / denominator)
 
 
@@ -40,14 +40,15 @@ class MSTS(BaseChannelSelector):
     MSTS evaluates each channel with out-of-fold predictions from a 1-nearest
     neighbour dynamic time warping classifier. It measures channel-to-class and
     channel-to-channel agreement with adjusted mutual information, then uses a
-    greedy forward search to select the subset with the highest merit score.
+    greedy forward search to select channels that improve the merit score.
 
     Parameters
     ----------
     n_splits : int, default=3
         Number of stratified folds used to generate single-channel predictions.
+        Each class must have at least this many cases. The paper uses 10 folds.
     n_jobs : int, default=1
-        Number of parallel jobs used by the 1-NN DTW classifiers.
+        Number of parallel jobs used to compute the DTW distances for each channel.
     random_state : int or None, default=None
         Controls shuffling of the stratified folds. If None, folds are not shuffled.
 
@@ -68,6 +69,16 @@ class MSTS(BaseChannelSelector):
 
     Notes
     -----
+    Following Algorithm 1 in [1]_, the search starts with the highest-scoring
+    pair and adds one channel at a time while the merit strictly increases.
+    Multivariate inputs therefore retain at least two channels, even if a single
+    channel would score higher. Univariate inputs retain their only channel.
+
+    Each channel's pairwise DTW distance matrix is shared across folds. Only
+    training cases in the current fold are eligible neighbours. Negative mean
+    pairwise agreement is treated as zero in the merit denominator, leaving
+    the stored adjusted mutual information scores unchanged.
+
     MSTS is implemented as a channel selector, so it does not fit a final
     classifier. The selected channels are applied by ``transform`` and can be
     passed to a downstream multivariate time-series estimator.
@@ -77,9 +88,10 @@ class MSTS(BaseChannelSelector):
     .. [1] Kathirgamanathan, B. and Cunningham, P. "Correlation Based Feature
         Subset Selection for Multivariate Time-Series Data." 2021.
         https://arxiv.org/abs/2112.03705
-    .. [2] aeon issue #1481, "Implement Merit Score Function channel selection
-        algorithm."
-        https://github.com/aeon-toolkit/aeon/issues/1481
+    .. [2] Kathirgamanathan, B. and Cunningham, P. "A Feature Selection Method
+        for Multi-dimension Time-Series Data." Advanced Analytics and Learning
+        on Temporal Data, Springer, 2020, pp. 220-231.
+        https://doi.org/10.1007/978-3-030-65742-0_15
 
     Examples
     --------
@@ -96,6 +108,7 @@ class MSTS(BaseChannelSelector):
 
     _tags = {
         "capability:multivariate": True,
+        "capability:multithreading": True,
         "requires_y": True,
         "X_inner_type": "numpy3D",
     }
@@ -135,17 +148,15 @@ class MSTS(BaseChannelSelector):
 
         predictions = np.empty((n_cases, n_channels), dtype=y.dtype)
         for channel in range(n_channels):
-            channel_data = X[:, channel : channel + 1, :]
+            distances = pairwise_distance(
+                X[:, channel : channel + 1, :], method="dtw", n_jobs=self._n_jobs
+            )
             for train_index, validation_index in fold_indices:
-                classifier = KNeighborsTimeSeriesClassifier(
-                    n_neighbors=1,
-                    distance="dtw",
-                    n_jobs=self._n_jobs,
+                nearest = distances[np.ix_(validation_index, train_index)].argmin(
+                    axis=1
                 )
-                classifier.fit(channel_data[train_index], y[train_index])
-                predictions[validation_index, channel] = classifier.predict(
-                    channel_data[validation_index]
-                )
+                predictions[validation_index, channel] = y[train_index[nearest]]
+            del distances
 
         self.channel_predictions_ = predictions
         self.channel_class_scores_ = np.asarray(
@@ -227,4 +238,4 @@ class MSTS(BaseChannelSelector):
     @classmethod
     def _get_test_params(cls, parameter_set: str = "default") -> dict[str, Any]:
         """Return a small parameter set for estimator checks."""
-        return {"n_splits": 2, "n_jobs": 1, "random_state": 0}
+        return {"n_splits": 2, "random_state": 0}
