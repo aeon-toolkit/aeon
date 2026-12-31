@@ -45,11 +45,17 @@ def test_ar_selects_order_zero_for_white_noise(method):
 def test_ar_selection_is_scale_invariant(method):
     """Rescaling the series does not change the selected model."""
     y = _simulate_ar([0.5, 0.2, -0.2], 300, seed=2)
-    fits = [ARForecaster(method=method).fit(y * s) for s in (1e-3, 1.0, 1e3)]
+    scales = (1e-3, 1.0, 1e3)
+    fits = [ARForecaster(method=method).fit(y * s) for s in scales]
     assert len({f.p_ for f in fits}) == 1
-    for f, s in zip(fits, (1e-3, 1.0, 1e3)):
+    for f, s in zip(fits, scales):
+        n_eff = len(y) - f.p_ if method == "ols" else len(y)
         np.testing.assert_allclose(f.coef_, fits[1].coef_, rtol=1e-6)
         np.testing.assert_allclose(f.forecast_ / s, fits[1].forecast_, rtol=1e-6)
+        np.testing.assert_allclose(f.sigma2_ / s**2, fits[1].sigma2_, rtol=1e-6)
+        np.testing.assert_allclose(
+            f.aic_ - 2 * n_eff * np.log(s), fits[1].aic_, rtol=1e-6
+        )
 
 
 @pytest.mark.parametrize("method", METHODS)
@@ -116,12 +122,34 @@ def test_ar_fixed_order_ols_matches_least_squares():
     np.testing.assert_allclose(np.r_[f.intercept_, f.coef_], beta, rtol=1e-8)
 
 
+@pytest.mark.parametrize("index", [0, -1])
+def test_ar_ols_spikes_match_least_squares(index):
+    """An extreme endpoint must not erase variation in the other lag windows."""
+    n, p = 100, 5
+    y = np.random.default_rng(0).normal(size=n)
+    y[index] = 1e8
+    X = np.column_stack([np.ones(n - p)] + [y[p - j : n - j] for j in range(1, p + 1)])
+    beta, rss, _, _ = np.linalg.lstsq(X, y[p:], rcond=None)
+    f = ARForecaster(method="ols", p=p).fit(y)
+    np.testing.assert_allclose(np.r_[f.intercept_, f.coef_], beta, rtol=1e-7, atol=1e-9)
+    np.testing.assert_allclose(f.sigma2_, rss[0] / (n - p))
+
+
+@pytest.mark.parametrize("horizon", [0, -1, 1.5, True])
+def test_ar_invalid_horizon(horizon):
+    """Reject invalid forecast horizons before running the recursion."""
+    with pytest.raises(ValueError, match="horizon"):
+        ARForecaster(p=2, horizon=horizon).fit(np.arange(10.0))
+
+
 def test_ar_horizon_matches_iterative_forecast():
     """A horizon h forecast equals step h of the iterative forecast."""
     y = np.asarray(load_airline(), dtype=np.float64).squeeze()
-    path = ARForecaster(p=4).iterative_forecast(y, 5)
-    for h in range(1, 6):
-        assert ARForecaster(p=4, horizon=h).forecast(y) == pytest.approx(path[h - 1])
+    p = 4
+    horizons = (1, np.int64(2), 3, 4, 5)
+    path = ARForecaster(p=p).iterative_forecast(y, max(horizons))
+    for h in horizons:
+        assert ARForecaster(p=p, horizon=h).forecast(y) == pytest.approx(path[h - 1])
 
 
 def test_ar_iterative_forecast_matches_base_mixin():
@@ -135,31 +163,43 @@ def test_ar_iterative_forecast_matches_base_mixin():
         ext = np.append(ext, path[i])
 
 
-def test_ar_constant_series():
+@pytest.mark.parametrize("constant", [0.1, 1e308])
+def test_ar_constant_series(constant):
     """A constant fit forecasts the training level even from new input."""
-    constant = 0.1
     y = np.full(30, constant)
     for method in METHODS:
-        f = ARForecaster(method=method).fit(y)
+        # The input variance check can overflow when summing large constants.
+        with np.errstate(over="ignore"):
+            f = ARForecaster(method=method).fit(y)
         assert f.p_ == 0
         assert f.forecast_ == pytest.approx(constant)
         assert f.predict(np.array([2.0])) == pytest.approx(constant)
 
 
+@pytest.mark.parametrize("method", ["burg", "yule_walker"])
+def test_ar_mean_with_large_offset(method):
+    """The order zero forecast preserves small changes around a large level."""
+    y = 1e12 + np.tile([0.0, 0.001, 0.002], 1000)
+    f = ARForecaster(method=method, p=0)
+    assert f.forecast(y) == y[1]
+
+
 @pytest.mark.parametrize("method", ["burg", "ols"])
 @pytest.mark.parametrize("max_p", [None, np.int64(50)])
 def test_ar_max_p_reduced_for_short_series(method, max_p):
-    """Short white noise series cannot select orders above the search limit."""
-    y = np.random.default_rng(3).normal(size=10)
+    """The automatic search stops at the method's limit on short series."""
+    y = np.random.default_rng(5).normal(size=10)
     f = ARForecaster(method=method, max_p=max_p).fit(y)
-    assert f.p_ <= (len(y) - 2) // 2
+    limit = len(y) // 4 if method == "ols" else (len(y) - 2) // 2
+    assert f.p_ == limit
 
 
+@pytest.mark.parametrize("method", ["burg", "ols"])
 @pytest.mark.parametrize("n", [2, 3])
-def test_burg_forecasts_mean_for_very_short_series(n):
-    """With too few observations for order selection, Burg forecasts the mean."""
+def test_ar_forecasts_mean_for_very_short_series(method, n):
+    """With too few observations for order selection, forecast the mean."""
     y = np.arange(n, dtype=float)
-    f = ARForecaster().fit(y)
+    f = ARForecaster(method=method).fit(y)
     assert f.p_ == 0
     assert f.forecast_ == pytest.approx(y.mean())
 

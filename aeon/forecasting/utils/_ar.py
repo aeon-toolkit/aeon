@@ -254,9 +254,10 @@ def ar_ols(y, order, start):
     The models are nested, so a single Cholesky factorisation of the
     cross-product matrix of ``[1, y_{t-1}, ..., y_{t-order}, y_t]`` gives the
     residual sum of squares and coefficients of every order. The series is
-    centred first to improve the conditioning of the cross products. A
-    regressor that is (numerically) a linear combination of earlier ones gets a
-    zero coefficient.
+    centred first to improve the conditioning of the cross products. If the
+    sliding sums lose precision or a pivot is dropped, the cross products are
+    recomputed directly from individually centred columns. A regressor that is
+    numerically a linear combination of earlier ones gets a zero coefficient.
 
     Parameters
     ----------
@@ -322,24 +323,24 @@ def ar_ols(y, order, start):
         for j in range(i, m - 1):
             A[i, j] = G[i, j]
     A[m - 1, m - 1] = G[0, 0]
-    # Upper Cholesky factor R, with R.T @ R = A.
-    R = np.zeros((m, m))
-    for i in range(m):
-        d = A[i, i]
-        for k in range(i):
-            d -= R[k, i] * R[k, i]
-        if i < m - 1 and d <= 1e-12 * A[i, i]:
-            continue  # redundant regressor: leave its row of R at zero
-        if d < 0.0:
-            d = 0.0
-        R[i, i] = np.sqrt(d)
-        if R[i, i] == 0.0:
-            continue
-        for j in range(i + 1, m):
-            s = A[i, j]
-            for k in range(i):
-                s -= R[k, i] * R[k, j]
-            R[i, j] = s / R[i, i]
+    R, retry = _ar_cholesky(A)
+    means = np.empty(order + 1)
+    if retry:
+        # A spike outside a lag window can swamp its variation when shifting
+        # the cross products or subtracting the mean. Centre each column on
+        # its own observations and form the cross products directly.
+        Z = np.empty((order + 1, n - start))
+        for j in range(order + 1):
+            lag = j + 1 if j < order else 0
+            window = y[start - lag : n - lag]
+            origin = np.float64(window[0])
+            Z[j] = window - origin
+            shift = np.mean(Z[j])
+            Z[j] -= shift
+            means[j] = origin + shift
+        A[0, 1:] = 0.0
+        A[1:, 1:] = Z @ Z.T
+        R, _ = _ar_cholesky(A)
     # RSS of the model with the first q regressors is the sum of the squared
     # entries of the target column below row q.
     last = m - 1
@@ -365,8 +366,45 @@ def ar_ols(y, order, start):
         for j in range(k):
             coefs[k, j] = beta[j + 1]
             total += beta[j + 1]
-        intercepts[k] = beta[0] + mean * (1.0 - total)
+        if retry:
+            intercepts[k] = means[order] - np.dot(coefs[k], means[:order])
+        else:
+            intercepts[k] = beta[0] + mean * (1.0 - total)
     return coefs, intercepts, rss
+
+
+@njit(cache=True, fastmath=True)
+def _ar_cholesky(A):
+    """Factor the AR cross products and flag cancellation or a dropped lag."""
+    m = A.shape[0]
+    # Below this scale, subtraction can lose half the significant digits.
+    scale = np.max(np.diag(A)[1:])
+    tolerance = np.sqrt(np.finfo(np.float64).eps) * scale
+    retry = False
+    R = np.zeros((m, m))
+    for i in range(m):
+        d = A[i, i]
+        for k in range(i):
+            d -= R[k, i] * R[k, i]
+        if i > 0:
+            # Compare the pivot with the variation left after fitting the intercept.
+            centred = A[i, i] - A[0, i] ** 2 / A[0, 0]
+            if centred <= tolerance:
+                retry = True
+            if i < m - 1 and d <= 1e-12 * max(centred, 0.0):
+                retry = True
+                continue  # redundant regressor: leave its row of R at zero
+        if d < 0.0:
+            d = 0.0
+        R[i, i] = np.sqrt(d)
+        if R[i, i] == 0.0:
+            continue
+        for j in range(i + 1, m):
+            s = A[i, j]
+            for k in range(i):
+                s -= R[k, i] * R[k, j]
+            R[i, j] = s / R[i, i]
+    return R, retry and scale > 0.0
 
 
 @njit(cache=True, fastmath=True)
@@ -382,13 +420,15 @@ def ar_forecast(y, intercept, coef, h):
     coef : np.ndarray
         The coefficients :math:`\phi_1, \dots, \phi_p`.
     h : int
-        Number of steps to forecast, ``h >= 1``.
+        Number of steps to forecast. Non-positive values give an empty array.
 
     Returns
     -------
     np.ndarray
         Array of shape ``(h,)``, the forecasts for steps ``1..h``.
     """
+    if h <= 0:
+        return np.empty(0)
     p = coef.shape[0]
     n = y.shape[0]
     buf = np.empty(p + h)

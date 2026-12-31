@@ -68,7 +68,7 @@ class ARForecaster(BaseForecaster, IterativeForecastingMixin):
         Largest order considered when ``p`` is ``None``. The default is
         ``floor(10 * log10(n))`` for a series of length ``n``. For both default
         and explicit values, the search is capped at ``max(0, (n - 2) // 2)``
-        for ``"burg"`` and ``"ols"``, and at ``n - 1`` for ``"yule_walker"``.
+        for ``"burg"``, ``n // 4`` for ``"ols"`` and ``n - 1`` for ``"yule_walker"``.
 
         For example, the default search on a year of hourly data stops at
         lag 39. Set ``max_p=144`` to consider orders up to six days, or
@@ -86,7 +86,7 @@ class ARForecaster(BaseForecaster, IterativeForecastingMixin):
         - ``"aicc"``: AIC plus :math:`2k(k + 1) / (n_{eff} - k - 1)`, a small
           sample correction.
     horizon : int, default=1
-        Number of steps ahead to forecast. Forecasts more than one step ahead
+        Positive number of steps ahead to forecast. Forecasts more than one step ahead
         run the fitted recursion forward on its own forecasts.
 
     Attributes
@@ -146,6 +146,14 @@ class ARForecaster(BaseForecaster, IterativeForecastingMixin):
     def _fit(self, y, exog=None):
         y = np.ascontiguousarray(y.ravel(), dtype=np.float64)
         n = y.shape[0]
+        if (
+            isinstance(self.horizon, bool)
+            or not isinstance(self.horizon, (int, np.integer))
+            or self.horizon < 1
+        ):
+            raise ValueError(
+                f"horizon must be a positive integer, got {self.horizon!r}."
+            )
         if self.method not in _METHODS:
             raise ValueError(
                 f"method must be one of {list(_METHODS)}, got {self.method!r}."
@@ -164,9 +172,14 @@ class ARForecaster(BaseForecaster, IterativeForecastingMixin):
                 if self.max_p is None
                 else int(self.max_p)
             )
-            # At high orders Burg estimates each reflection coefficient from
-            # too few error pairs, which can artificially reduce the variance.
-            limit = (n - 2) // 2 if self.method in ("burg", "ols") else n - 1
+            # Leave enough error pairs for Burg and residual degrees of freedom
+            # for OLS, which scores all orders on the last n - max_p observations.
+            if self.method == "ols":
+                limit = n // 4
+            elif self.method == "burg":
+                limit = (n - 2) // 2
+            else:
+                limit = n - 1
             max_p = max(0, min(max_p, limit))
             p = -1
         else:
@@ -352,7 +365,9 @@ def _fit_ar(y, p, max_p, method, criterion):
                 best = a
                 order = k
     coef = coefs[order, :order].copy()
-    intercept = np.mean(y) * (1.0 - np.sum(coef))
+    offset = np.float64(y[0])
+    mean = offset + np.mean(y - offset)
+    intercept = mean * (1.0 - np.sum(coef))
     return (
         order,
         intercept,

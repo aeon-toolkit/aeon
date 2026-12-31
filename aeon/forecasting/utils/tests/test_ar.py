@@ -74,6 +74,15 @@ def test_ar_ols_matches_reference(log_airline):
     np.testing.assert_allclose(rss[3], OLS_RSS, rtol=1e-10)
 
 
+def test_ar_ols_final_spike():
+    """A spike confined to the target leaves the first lag identifiable."""
+    y = np.arange(10.0) % 3
+    y[-1] = 1e7
+    coefs, _, _ = ar_ols(y, 1, 1)
+    # The centred lag repeats [-1, 0, 1] three times.
+    assert coefs[1, 0] == pytest.approx((y[-1] - 3) / 6, rel=1e-12)
+
+
 @pytest.mark.parametrize("order", [0, 1, 4, 13])
 def test_ar_ols_every_order_matches_lstsq(order):
     """Each nested order matches a direct least squares fit on the same rows."""
@@ -170,6 +179,12 @@ def test_estimators_on_constant_series(constant):
     assert np.all(coefs == 0)
     np.testing.assert_allclose(intercepts, constant)
     assert np.all(rss == 0.0)
+
+
+@pytest.mark.parametrize("h", [0, -1])
+def test_ar_forecast_non_positive_horizon(h):
+    """A non-positive horizon gives an empty forecast even with non-empty lags."""
+    assert ar_forecast(np.arange(10.0), 0.0, np.array([0.5, 0.25]), h).size == 0
 
 
 def test_ar_forecast_runs_recursion_forward():
