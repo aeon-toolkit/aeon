@@ -126,9 +126,6 @@ class LOF(PyODAdapter):
         self.pyod_model.novelty = True
         super()._fit(X, y)
 
-    def _predict(self, X: np.ndarray) -> np.ndarray:
-        return super()._predict(X)
-
     def _fit_predict(self, X: np.ndarray, y: np.ndarray | None = None) -> np.ndarray:
         # Set novelty to False for unsupervised learning
         self.pyod_model.novelty = False

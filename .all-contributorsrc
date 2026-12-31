@@ -1867,7 +1867,7 @@
       "login": "michaelfeil",
       "name": "Michael Feil",
       "avatar_url": "https://avatars.githubusercontent.com/u/63565275?v=4",
-      "profile": "michaelfeil.eu",
+      "profile": "https://michaelfeil.eu",
       "contributions": [
         "code",
         "test",
@@ -3150,6 +3150,17 @@
       "profile": "http://alimuratkeceli.com",
       "contributions": [
         "doc"
+      ]
+    },
+    {
+      "login": "PiyushKumar74110",
+      "name": "Piyush Kumar",
+      "avatar_url": "https://avatars.githubusercontent.com/u/184361025?v=4",
+      "profile": "https://github.com/PiyushKumar74110",
+      "contributions": [
+        "code",
+        "test",
+        "maintenance"
       ]
     }
   ],
