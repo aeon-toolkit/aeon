@@ -11,6 +11,7 @@ from numba.typed import List as NumbaList
 
 from aeon.distances.elastic._alignment_paths import compute_min_return_path
 from aeon.distances.elastic._bounding_matrix import create_bounding_matrix
+from aeon.distances.elastic._validation import _check_non_negative
 from aeon.distances.pointwise._euclidean import _univariate_euclidean_distance
 from aeon.utils.conversion._convert_collection import _convert_collection_to_numba_list
 from aeon.utils.decorators.numba_threading import numba_thread_handler
@@ -81,6 +82,7 @@ def edr_distance(
         Matching threshold to determine if two subsequences are considered close
         enough to be considered 'common'. If not specified as per the original paper
         epsilon is set to a quarter of the maximum standard deviation.
+        Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -96,7 +98,7 @@ def edr_distance(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if epsilon is negative or NaN.
 
 
     References
@@ -114,13 +116,15 @@ def edr_distance(
     >>> edr_distance(x, y)
     1.0
     """
+    if epsilon is not None:
+        _check_non_negative(epsilon, "epsilon")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
 
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
         if window is None and itakura_max_slope is None:
             return _edr_distance_unbounded(_x, _y, epsilon)
         bounding_matrix = create_bounding_matrix(
@@ -165,6 +169,7 @@ def edr_cost_matrix(
         Matching threshold to determine if two subsequences are considered close
         enough to be considered 'common'. If not specified as per the original paper
         epsilon is set to a quarter of the maximum standard deviation.
+        Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -180,7 +185,7 @@ def edr_cost_matrix(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if epsilon is negative or NaN.
 
     Examples
     --------
@@ -200,13 +205,15 @@ def edr_cost_matrix(
            [8., 7., 6., 5., 4., 3., 2., 1., 0., 1.],
            [9., 8., 7., 6., 5., 4., 3., 2., 1., 0.]])
     """
+    if epsilon is not None:
+        _check_non_negative(epsilon, "epsilon")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
 
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
         bounding_matrix = create_bounding_matrix(
             _x.shape[1], _y.shape[1], window, itakura_max_slope
         )
@@ -370,6 +377,7 @@ def edr_pairwise_distance(
         Matching threshold to determine if two subsequences are considered close
         enough to be considered 'common'. If not specified as per the original paper
         epsilon is set to a quarter of the maximum standard deviation.
+        Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -390,7 +398,8 @@ def edr_pairwise_distance(
     ------
     ValueError
         If X is not 2D or 3D array when only passing X.
-        If X and y are not 1D, 2D or 3D arrays when passing both X and y.
+        If X and y are not 1D, 2D or 3D arrays when passing both X and y,
+        or if epsilon is negative or NaN.
 
     Examples
     --------
@@ -425,6 +434,8 @@ def edr_pairwise_distance(
            [1., 0., 1.],
            [1., 1., 0.]])
     """
+    if epsilon is not None:
+        _check_non_negative(epsilon, "epsilon")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)
 
@@ -439,9 +450,10 @@ def edr_pairwise_distance(
             _X, window, epsilon, itakura_max_slope, unequal_length
         )
 
-    _y, unequal_length = _convert_collection_to_numba_list(
+    _y, y_unequal_length = _convert_collection_to_numba_list(
         y, "y", multivariate_conversion
     )
+    unequal_length = unequal_length or y_unequal_length
     return _edr_from_multiple_to_multiple_distance(
         _X, _y, window, epsilon, itakura_max_slope, unequal_length
     )
@@ -543,6 +555,7 @@ def edr_alignment_path(
         Matching threshold to determine if two subsequences are considered close
         enough to be considered 'common'. If not specified as per the original paper
         epsilon is set to a quarter of the maximum standard deviation.
+        Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -562,7 +575,7 @@ def edr_alignment_path(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if epsilon is negative or NaN.
 
     Examples
     --------

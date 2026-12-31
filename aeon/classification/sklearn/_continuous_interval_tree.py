@@ -12,15 +12,15 @@ import math
 import sys
 
 import numpy as np
-import pandas as pd
 from numba import njit
-from scipy.sparse import issparse
 from sklearn import preprocessing
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.exceptions import NotFittedError
 from sklearn.utils import check_random_state
 from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import validate_data
+
+from aeon.utils.sklearn import _check_sklearn_X, _reset_sklearn_estimator
 
 
 class _TreeNode:
@@ -370,8 +370,10 @@ class ContinuousIntervalTree(ClassifierMixin, BaseEstimator):
         Changes state by creating a fitted model that updates attributes
         ending in "_".
         """
+        _reset_sklearn_estimator(self)
+
         # data processing
-        X = self._check_X(X)
+        X = _check_sklearn_X(self, X)
         X, y = validate_data(
             self,
             X=X,
@@ -421,6 +423,10 @@ class ContinuousIntervalTree(ClassifierMixin, BaseEstimator):
         self._is_fitted = True
         return self
 
+    def __sklearn_is_fitted__(self):
+        """Check fitted status and return a Boolean value."""
+        return getattr(self, "_is_fitted", False)
+
     def predict(self, X):
         """Predict for all cases in X. Built on top of predict_proba.
 
@@ -462,7 +468,7 @@ class ContinuousIntervalTree(ClassifierMixin, BaseEstimator):
             return np.repeat([[1]], X.shape[0], axis=0)
 
         # data processing
-        X = self._check_X(X)
+        X = _check_sklearn_X(self, X)
         X = validate_data(
             self, X=X, reset=False, ensure_all_finite="allow-nan", accept_sparse=False
         )
@@ -490,30 +496,6 @@ class ContinuousIntervalTree(ClassifierMixin, BaseEstimator):
         for next_node in node.children:
             if next_node.best_split > -1:
                 self._find_splits_gain(next_node, splits, gains)
-
-    def _check_X(self, X):
-        if issparse(X):
-            return X
-
-        msg = (
-            "ContinuousIntervalTree is not a time series classifier. "
-            "A valid sklearn input such as a 2d numpy array is required. "
-            "Sparse input formats are currently not supported."
-        )
-        if isinstance(X, pd.DataFrame):
-            X = X.to_numpy()
-        else:
-            try:
-                X = np.array(X)
-            except Exception:
-                raise ValueError(msg)
-
-        if isinstance(X, np.ndarray) and len(X.shape) == 3 and X.shape[1] == 1:
-            X = np.reshape(X, (X.shape[0], -1))
-        elif not isinstance(X, np.ndarray) or len(X.shape) > 2:
-            raise ValueError(msg)
-
-        return X
 
 
 @njit(fastmath=True, cache=True)

@@ -4,7 +4,14 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
-from aeon.distances import wdtw_cost_matrix, wdtw_distance, wdtw_pairwise_distance
+from aeon.distances import (
+    wddtw_cost_matrix,
+    wddtw_distance,
+    wddtw_pairwise_distance,
+    wdtw_cost_matrix,
+    wdtw_distance,
+    wdtw_pairwise_distance,
+)
 from aeon.testing.utils._mixed_dtypes import (
     ITAKURA,
     LONG_LENGTH,
@@ -68,3 +75,21 @@ def test_wdtw_pairwise_distance_mixed_dtypes(dtype_y, bounding):
                     -1, -1
                 ]
         assert_allclose(pw, expected, rtol=_mixed_rtol(dtype_y))
+
+
+@pytest.mark.parametrize("g", [-0.05, -1.0, float("nan")])
+def test_wdtw_wddtw_negative_g_raises(g):
+    """A negative/NaN penalty parameter must raise."""
+    x = np.array([0.0, 1.0, 2.0, 3.0])
+    y = np.array([0.0, 1.0, 2.0, 4.0])
+    match = "g must be a non-negative number"
+    for distance, cost_matrix, pairwise in [
+        (wdtw_distance, wdtw_cost_matrix, wdtw_pairwise_distance),
+        (wddtw_distance, wddtw_cost_matrix, wddtw_pairwise_distance),
+    ]:
+        with pytest.raises(ValueError, match=match):
+            distance(x, y, g=g)
+        with pytest.raises(ValueError, match=match):
+            cost_matrix(x, y, g=g)
+        with pytest.raises(ValueError, match=match):
+            pairwise(x.reshape(1, 1, -1), g=g)

@@ -175,3 +175,45 @@ def test_matches_reference_stl_values():
     np.testing.assert_allclose(
         seasonal[-3:], [2.27749483, 2.16743398, -2.2460573], atol=1e-6
     )
+
+
+def test_robust_matches_reference_stl_values():
+    """Robust STL keeps trend and seasonal between outer iterations.
+
+    Reference values come from statsmodels STL (robust=True, inner_iter=2,
+    outer_iter=5, no jumps). Resetting the buffers on each outer iteration
+    gave differences of up to ~0.1.
+    """
+    y = np.array(
+        [1.0, 2.9858, 2.3468, 1.0865, 0.0742, -2.6715, -2.4086, 1.6999, 2.4342,
+         3.9444, 2.7525, -1.0307, 8.263, 6.9769, 2.2701, 3.1188, 5.114, 2.5199,
+         0.9143, -1.4205, 0.0754, 1.6119, 5.136, 4.5086, 4.5476, 0.2461, 0.6751,
+         -0.596, 3.5726, 4.7898, 5.9513, 4.8423, 1.0711, 1.3742, 0.1979, 3.898,
+         6.1854, 5.8258, 6.0992, 1.9121]
+    )  # fmt: skip
+    res = STLSeriesTransformer(
+        period=7,
+        seasonal=9,
+        trend=15,
+        low_pass=9,
+        seasonal_deg=1,
+        trend_deg=1,
+        low_pass_deg=1,
+        seasonal_jump=1,
+        trend_jump=1,
+        low_pass_jump=1,
+        robust=True,
+        inner_iter=2,
+        outer_iter=5,
+        output="all",
+    ).fit_transform(y)
+    seasonal, trend = res[:, 0], res[:, 1]
+    np.testing.assert_allclose(
+        seasonal[:4], [0.54521634, 1.8277625, 2.17674903, 0.54660813], atol=1e-6
+    )
+    np.testing.assert_allclose(
+        trend[:4], [0.55679574, 0.631987, 0.7070049, 0.78052227], atol=1e-6
+    )
+    np.testing.assert_allclose(
+        trend[-3:], [3.75989327, 3.87336587, 3.98718043], atol=1e-6
+    )

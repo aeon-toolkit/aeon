@@ -13,6 +13,7 @@ from numpy.testing import assert_array_almost_equal
 from sklearn.ensemble._base import _set_random_states
 
 from aeon.base._base import _clone_estimator
+from aeon.regression.base import BaseRegressor
 from aeon.regression.deep_learning import BaseDeepRegressor
 from aeon.testing.expected_results._write_estimator_results import (
     X_c3m_test,
@@ -284,7 +285,7 @@ def check_regressor_train_estimate(estimator, datatype):
     estimator_class = type(estimator)
 
     # if we have a train_estimate parameter set use it, else use default
-    if "_fit_predict" not in estimator_class.__dict__:
+    if estimator_class._fit_predict is BaseRegressor._fit_predict:
         raise ValueError(
             f"Regressor {estimator_class} has capability:train_estimate=True "
             "and must override the _fit_predict method."

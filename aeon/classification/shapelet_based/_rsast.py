@@ -25,17 +25,24 @@ class RSASTClassifier(BaseClassifier):
 
     Parameters
     ----------
-    n_random_points: int default = 10 the number of initial random points to extract
-    len_method:  string default="both" the type of statistical tool used to get the
-    length of shapelets. "both"=ACF&PACF, "ACF"=ACF, "PACF"=PACF,
-    "None"=Extract randomly any length from the TS
-    nb_inst_per_class : int default = 10
+    n_random_points : int, default = 10
+        the number of initial random points to extract
+    len_method : str, default="both"
+        the type of statistical tool used to get the length of shapelets.
+
+        - "both": lengths taken from both the ACF and the PACF.
+        - "ACF": lengths taken from the ACF.
+        - "PACF": lengths taken from the PACF.
+        - "all": every length from 3 up to the series length.
+        - "None": Extract randomly any length from the TS
+
+    nb_inst_per_class : int, default = 10
         the number of reference time series to select per class
     random_state : int, default = None
         the seed of the random generator
     classifier : sklearn compatible classifier, default = None
         if None, a RidgeClassifierCV(alphas=np.logspace(-3, 3, 10)) is used.
-    n_jobs : int, default -1
+    n_jobs : int, default = 1
         Number of threads to use for the transform.
 
     Attributes

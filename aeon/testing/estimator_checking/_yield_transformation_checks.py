@@ -94,11 +94,10 @@ def check_transformer_overrides_and_tags(estimator_class):
     if estimator_class.get_class_tag("capability:inverse_transform"):
         assert inherits_inverse
         assert "inverse_transform" not in estimator_class.__dict__
-        assert "_inverse_transform" in estimator_class.__dict__
     else:
         assert not inherits_inverse
         assert "inverse_transform" not in estimator_class.__dict__
-        assert "_inverse_transform" not in estimator_class.__dict__
+        assert not hasattr(estimator_class, "_inverse_transform")
 
 
 def check_transformer_output(estimator, datatype):

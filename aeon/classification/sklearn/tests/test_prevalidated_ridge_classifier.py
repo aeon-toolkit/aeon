@@ -2,8 +2,15 @@
 
 import numpy as np
 import pytest
+from sklearn.utils.validation import check_is_fitted
 
+from aeon.classification.convolution_based import HydraClassifier
 from aeon.classification.sklearn import PrevalidatedRidgeClassifier
+from aeon.testing.data_generation import (
+    make_example_2d_numpy_collection,
+    make_example_3d_numpy,
+)
+from aeon.utils.validation._dependencies import _check_soft_dependencies
 
 
 def test_prevalidated_ridge_classifier_lifecycle_binary():
@@ -35,7 +42,7 @@ def test_prevalidated_ridge_classifier_lifecycle_binary():
     assert np.all((proba >= 0.0) & (proba <= 1.0))
     np.testing.assert_array_equal(preds, clf.classes_[np.argmax(proba, axis=1)])
     assert result is clf
-    assert clf.is_fitted
+    check_is_fitted(clf)
     assert clf.lambda_ in lambdas
     assert clf.scale_.shape == ()
     assert clf.mask_.shape == (X.shape[1],)
@@ -166,3 +173,68 @@ def test_prevalidated_ridge_classifier_invalid_lambdas(lambdas):
 
     with pytest.raises(ValueError, match="lambdas must contain"):
         PrevalidatedRidgeClassifier(lambdas=lambdas).fit(X, y)
+
+
+@pytest.mark.parametrize("n_classes", [2, 3])
+def test_prevalidated_ridge_classifier_best_loss_is_loocv_log_loss(n_classes):
+    """Test best_loss_ is the leave-one-out log loss at the chosen lambda."""
+    rng = np.random.default_rng(0)
+    y = np.repeat(np.arange(n_classes), [30, 15, 5][:n_classes])
+    X = rng.normal(size=(len(y), 4)) + y[:, None]
+
+    clf = PrevalidatedRidgeClassifier(lambdas=np.logspace(-2, 2, 5))
+    clf.fit(X, y)
+
+    # leave-one-out predictions from the closed form of the ridge hat matrix
+    X1 = np.hstack((np.ones((len(y), 1)), X))
+    Y = 2.0 * (y[:, None] == np.arange(n_classes)) - 1.0
+    Y_mean = Y.mean(0)
+    H = X1 @ np.linalg.solve(X1.T @ X1 + float(clf.lambda_) * np.eye(X1.shape[1]), X1.T)
+    Y_hat = H @ (Y - Y_mean)
+    E = (Y - Y_mean) - Y_hat
+    Y_loo = Y_hat - (E / (1 - np.diag(H))[:, None] - E)
+
+    Z = float(clf.scale_) * Y_loo + Y_mean
+    log_p = Z - np.log(np.exp(Z).sum(1, keepdims=True))
+    expected = -log_p[np.arange(len(y)), y].sum()
+
+    np.testing.assert_allclose(clf.best_loss_, expected, rtol=1e-3)
+
+
+@pytest.mark.parametrize(
+    "X, match",
+    [
+        (np.eye(4) * 1e19, "overflows float32"),
+        (np.eye(4) * 1e39, "infinity"),
+        (np.ones((4, 2, 4)), "not a time series classifier"),
+    ],
+)
+def test_prevalidated_ridge_classifier_invalid_X(X, match):
+    """Test values too large for float32 and multivariate 3D input are rejected."""
+    with pytest.raises(ValueError, match=match):
+        PrevalidatedRidgeClassifier().fit(X, [0, 1, 0, 1])
+
+
+def test_prevalidated_ridge_classifier_univariate_3d():
+    """Test univariate 3D collections are treated as 2D tabular data."""
+    X, y = make_example_2d_numpy_collection(n_cases=10, n_timepoints=8, random_state=0)
+
+    clf = PrevalidatedRidgeClassifier().fit(X[:, np.newaxis, :], y)
+    expected = PrevalidatedRidgeClassifier().fit(X, y).predict_proba(X)
+
+    np.testing.assert_array_equal(clf.predict_proba(X[:, np.newaxis, :]), expected)
+
+
+@pytest.mark.skipif(
+    not _check_soft_dependencies("torch", severity="none"),
+    reason="skip test if required soft dependency not available",
+)
+def test_prevalidated_ridge_classifier_hydra_estimator():
+    """Test use as the Hydra estimator, which passes 2D torch tensors."""
+    X, y = make_example_3d_numpy(n_cases=10, n_timepoints=20, random_state=0)
+
+    clf = HydraClassifier(
+        n_groups=4, random_state=0, estimator=PrevalidatedRidgeClassifier()
+    ).fit(X, y)
+
+    assert clf.predict_proba(X).shape == (10, 2)
