@@ -58,7 +58,7 @@ def _from_numpy3d_to_np_list(X):
     """
     if X.ndim != 3:
         raise TypeError(NUMPY3D_ERROR)
-    return [x for x in X]
+    return [*X]
 
 
 def _from_numpy3d_to_df_list(X):
@@ -198,7 +198,7 @@ def _from_df_list_to_numpy3d(X):
 def _from_df_list_to_numpy2d(X):
     if not is_equal_length(X):
         raise TypeError(
-            f"{type(X)} does not store equal length series."
+            f"{type(X)} does not store equal length series. "
             f"Cannot convert unequal length to numpy flat"
         )
     np_list = _from_df_list_to_np_list(X)
@@ -249,7 +249,7 @@ def _from_numpy2d_to_np_list(X):
     if not isinstance(X, np.ndarray) or X.ndim != 2:
         raise TypeError(NUMPY2D_INPUT_ERROR)
     X_3d = X.reshape(X.shape[0], 1, X.shape[1])
-    X_list = [x for x in X_3d]
+    X_list = [*X_3d]
     return X_list
 
 
@@ -307,13 +307,7 @@ def _from_pd_multiindex_to_np_list(X):
 
 
 def _from_pd_multiindex_to_df_list(X):
-    df_list = [
-        X.loc[i].melt(ignore_index=False).reset_index() for i in X.index.levels[0]
-    ]
-    return [
-        x.pivot(index=x.columns[1], columns=x.columns[0], values=x.columns[2])
-        for x in df_list
-    ]
+    return [X.loc[i].T for i in X.index.get_level_values(0).unique()]
 
 
 def _from_pd_multiindex_to_numpy2d(X):

@@ -98,8 +98,7 @@ class BaseSimilaritySearch(BaseCollectionEstimator):
             or issubclass(X.dtype.type, np.floating)
         ):
             raise ValueError(
-                "dtype for the query np.ndarray must be float or int, got "
-                f"{X.dtype}."
+                f"dtype for the query np.ndarray must be float or int, got {X.dtype}."
             )
 
         # Reject missing values unless the estimator declares support for them, so
@@ -120,7 +119,7 @@ class BaseSimilaritySearch(BaseCollectionEstimator):
 
         return X
 
-    @method_timer("fit_time_millis_")
+    @method_timer("fit_time_millis_", overwrite=False, remove_on_start=True)
     def fit(
         self,
         X: np.ndarray,

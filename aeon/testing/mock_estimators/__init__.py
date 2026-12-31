@@ -13,6 +13,8 @@ __all__ = [
     "MockClassifierComposite",
     # clustering
     "MockCluster",
+    "MockCyclicLabelCluster",
+    "MockTransductiveCluster",
     "MockDeepClusterer",
     # collection transformation
     "MockCollectionTransformer",
@@ -24,6 +26,7 @@ __all__ = [
     # segmentation
     "MockSegmenter",
     "MockSegmenterRequiresY",
+    "MockSegmenterWithScores",
     # series transformation
     "MockSeriesTransformer",
     "MockUnivariateSeriesTransformer",
@@ -47,7 +50,12 @@ from aeon.testing.mock_estimators._mock_classifiers import (
     MockClassifierParams,
     MockClassifierPredictProba,
 )
-from aeon.testing.mock_estimators._mock_clusterers import MockCluster, MockDeepClusterer
+from aeon.testing.mock_estimators._mock_clusterers import (
+    MockCluster,
+    MockCyclicLabelCluster,
+    MockDeepClusterer,
+    MockTransductiveCluster,
+)
 from aeon.testing.mock_estimators._mock_collection_transformers import (
     MockCollectionTransformer,
 )
@@ -59,6 +67,7 @@ from aeon.testing.mock_estimators._mock_regressors import (
 from aeon.testing.mock_estimators._mock_segmenters import (
     MockSegmenter,
     MockSegmenterRequiresY,
+    MockSegmenterWithScores,
 )
 from aeon.testing.mock_estimators._mock_series_transformers import (
     MockMultivariateSeriesTransformer,

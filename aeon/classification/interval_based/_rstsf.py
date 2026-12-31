@@ -6,6 +6,7 @@ __all__ = ["RSTSF"]
 import numpy as np
 from sklearn.ensemble import ExtraTreesClassifier
 from sklearn.preprocessing import FunctionTransformer
+from sklearn.utils.class_weight import compute_sample_weight
 
 from aeon.classification import BaseClassifier
 from aeon.transformations.collection import (
@@ -14,6 +15,7 @@ from aeon.transformations.collection import (
 )
 from aeon.transformations.collection.interval_based import SupervisedIntervals
 from aeon.utils.numba.general import first_order_differences_3d
+from aeon.utils.sklearn import _replace_float32_nonfinite
 from aeon.utils.validation import check_n_jobs
 
 
@@ -23,7 +25,7 @@ class RSTSF(BaseClassifier):
 
     An ensemble of decision trees built on intervals selected through a supervised
     process as described in _[1].
-    Overview: Input n series of length m with d dimensions
+    Overview: Input n series of length m with d channels
         - sample X using class-balanced bagging
         - sample intervals for all 4 series representations and 9 features using
             supervised method
@@ -36,7 +38,7 @@ class RSTSF(BaseClassifier):
     n_intervals : int, default=50
         The number of times the supervised interval selection process is run.
         Each supervised extraction will output a varying amount of features based on
-        series length, number of dimensions and the number of features.
+        series length, number of channels and the number of features.
     min_interval_length : int, default=3
         The minimum length of extracted intervals. Minimum value of 3.
     random_state : None, int or instance of RandomState, default=None
@@ -46,6 +48,15 @@ class RSTSF(BaseClassifier):
     n_jobs : int, default=1
         The number of jobs to run in parallel for both `fit` and `predict` functions.
         `-1` means using all processors.
+
+    Attributes
+    ----------
+    transformers_ : list of SupervisedIntervals
+        The fitted supervised interval transformers for each representation.
+    series_transformers_ : list of transformers
+        The fitted series transformers (differences, periodogram, AR coefficients).
+    clf_ : ExtraTreesClassifier
+        The fitted ensemble classifier.
 
     See Also
     --------
@@ -99,16 +110,16 @@ class RSTSF(BaseClassifier):
 
         lags = int(12 * (X.shape[2] / 100.0) ** 0.25)
 
-        self._series_transformers = [
+        self.series_transformers_ = [
             FunctionTransformer(func=first_order_differences_3d, validate=False),
             PeriodogramTransformer(),
             ARCoefficientTransformer(order=lags, replace_nan=True),
         ]
 
-        transforms = [X] + [t.fit_transform(X) for t in self._series_transformers]
+        transforms = [X] + [t.fit_transform(X) for t in self.series_transformers_]
 
         Xt = np.empty((X.shape[0], 0))
-        self._transformers = []
+        self.transformers_ = []
         transform_data_lengths = []
         for t in transforms:
             si = SupervisedIntervals(
@@ -120,18 +131,22 @@ class RSTSF(BaseClassifier):
             )
             features = si.fit_transform(t, y)
             Xt = np.hstack((Xt, features))
-            self._transformers.append(si)
+            self.transformers_.append(si)
             transform_data_lengths.append(features.shape[1])
+
+        _replace_float32_nonfinite(Xt, np.nan)
 
         self.clf_ = ExtraTreesClassifier(
             n_estimators=self.n_estimators,
             criterion="entropy",
-            class_weight="balanced",
             max_features="sqrt",
             n_jobs=self._n_jobs,
             random_state=self.random_state,
         )
-        self.clf_.fit(Xt, y)
+        # equivalent to passing class_weight="balanced" to the classifier, which
+        # scikit-learn 1.9 mishandles for string class labels that parse as
+        # integers, see _resolve_balanced_class_weight
+        self.clf_.fit(Xt, y, sample_weight=compute_sample_weight("balanced", y))
 
         relevant_features = []
         for tree in self.clf_.estimators_:
@@ -144,7 +159,7 @@ class RSTSF(BaseClassifier):
 
         count = 0
         for r in range(len(transforms)):
-            self._transformers[r].set_features_to_transform(
+            self.transformers_[r].set_features_to_transform(
                 features_to_transform[count : count + transform_data_lengths[r]],
                 raise_error=False,
             )
@@ -161,14 +176,14 @@ class RSTSF(BaseClassifier):
         return self.clf_.predict_proba(Xt)
 
     def _predict_transform(self, X):
-        transforms = [X] + [t.transform(X) for t in self._series_transformers]
+        transforms = [X] + [t.transform(X) for t in self.series_transformers_]
 
         Xt = np.empty((X.shape[0], 0))
         for i, t in enumerate(transforms):
-            si = self._transformers[i]
+            si = self.transformers_[i]
             Xt = np.hstack((Xt, si.transform(t)))
 
-        return Xt
+        return _replace_float32_nonfinite(Xt, np.nan)
 
     @classmethod
     def _get_test_params(cls, parameter_set="default"):

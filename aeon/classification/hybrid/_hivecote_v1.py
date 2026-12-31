@@ -43,7 +43,9 @@ class HIVECOTEV1(_BaseHIVECOTE):
         Parameters for the ContractableBOSS module. If None, uses the default
         parameters.
     verbose : int, default=0
-        Level of output printed to the console (for information only).
+        Level of output printed during fit. Level 1 reports HC1 progress, level 2 also
+        reports component parameters, level 3 enables summary progress within each
+        component, and level 4 and above enables detailed component progress.
     random_state : int, RandomState instance or None, default=None
         If `int`, random_state is the seed used by the random number generator;
         If `RandomState` instance, random_state is the random number generator;
@@ -72,11 +74,13 @@ class HIVECOTEV1(_BaseHIVECOTE):
         The weight for RISE probabilities.
     cboss_weight_ : float
         The weight for cBOSS probabilities.
+    fitted_estimators_ : list of BaseClassifier
+        The fitted estimators for the ensemble.
 
     See Also
     --------
     ShapeletTransformClassifier, TimeSeriesForestClassifier,
-    RandomIntervalSpectralForest, ContractableBOSS
+    RandomIntervalSpectralEnsembleClassifier, ContractableBOSS
         All components of HIVECOTE.
     HIVECOTEV2
         Successor to HIVECOTEV1.
@@ -84,8 +88,11 @@ class HIVECOTEV1(_BaseHIVECOTE):
     Notes
     -----
     For the Java version, see
-    `https://github.com/uea-machine-learning/tsml/blob/master/src/main/java/
-    tsml/classifiers/hybrids/HIVE_COTE.java`_.
+    `tsml-java <https://github.com/time-series-machine-learning/tsml-java/blob/master/
+    src/main/java/tsml/classifiers/hybrids/HIVE_COTE.java>`_.
+
+    If every component has a train accuracy of 0, for example with one training
+    case per class, all component weights are set to 1.
 
     References
     ----------
@@ -129,20 +136,7 @@ class HIVECOTEV1(_BaseHIVECOTE):
     _DEFAULT_MAX_ENSEMBLE_SIZE = 50
 
     def _fit(self, X, y):
-        """Fit HIVE-COTE 1.0 to training data.
-
-        Parameters
-        ----------
-        X : 3D np.ndarray of shape = [n_cases, n_channels, n_timepoints]
-            The training data.
-        y : array-like, shape = [n_cases]
-            The class labels.
-
-        Returns
-        -------
-        self :
-            Reference to self.
-        """
+        """Set up the HIVE-COTE 1.0 components, then fit the ensemble."""
         if self.stc_params is None:
             self._stc_params = {"n_shapelet_samples": self._DEFAULT_N_SHAPELETS}
         else:

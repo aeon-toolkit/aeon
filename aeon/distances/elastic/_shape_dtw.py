@@ -96,7 +96,7 @@ def _transform_subsequences(
     sliding_window = reach * 2 + 1
     sliding_window = int(sliding_window)
 
-    # get the output dimension of the subsequence transformation
+    # get the output feature dimension of the subsequence transformation
     dim_desc = descriptor_function(x[0, 0 : 0 + sliding_window]).shape[0]
     # dim_desc = 7
 
@@ -110,7 +110,7 @@ def _transform_subsequences(
 
     # loop through each data point
     for i in range(n_timepoints):
-        # loop through each dimension of the MTS
+        # loop through each channel of the MTS
         for j in range(n_channels):
             val = descriptor_function(x[j, i : i + sliding_window])
             out_mts[j * dim_desc : (j + 1) * dim_desc, i] = val
@@ -202,8 +202,8 @@ def shape_dtw_distance(
     564.0
     """
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
 
         x_pad = _pad_ts_edges(x=_x, reach=reach)
         y_pad = _pad_ts_edges(x=_y, reach=reach)
@@ -375,8 +375,8 @@ def shape_dtw_cost_matrix(
            [32., 13.,  3.,  0.]])
     """
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
 
         x_pad = _pad_ts_edges(x=_x, reach=reach)
         y_pad = _pad_ts_edges(x=_y, reach=reach)
@@ -531,8 +531,8 @@ def shape_dtw_alignment_path(
     )
 
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
 
         x_pad = _pad_ts_edges(x=_x, reach=reach)
         y_pad = _pad_ts_edges(x=_y, reach=reach)
@@ -666,9 +666,10 @@ def shape_dtw_pairwise_distance(
             transformed_x=transformed_x,
             unequal_length=unequal_length,
         )
-    _y, unequal_length = _convert_collection_to_numba_list(
+    _y, y_unequal_length = _convert_collection_to_numba_list(
         y, "y", multivariate_conversion
     )
+    unequal_length = unequal_length or y_unequal_length
 
     return _shape_dtw_from_multiple_to_multiple_distance(
         x=_X,

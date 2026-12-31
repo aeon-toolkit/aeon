@@ -15,6 +15,7 @@ __all__ = ["ADASYN"]
 from collections.abc import Callable
 
 import numpy as np
+from sklearn.utils import check_random_state
 
 from aeon.transformations.collection.imbalance._smote import SMOTE
 
@@ -83,9 +84,15 @@ class ADASYN(SMOTE):
         )
 
     def _transform(self, X, y=None):
+        if y is None:
+            raise ValueError(
+                f"{self.__class__.__name__} resamples X and y together, so transform "
+                "needs the labels: pass y, or call fit_transform."
+            )
         X = np.squeeze(X, axis=1)
         X_resampled = [X.copy()]
         y_resampled = [y.copy()]
+        rng = check_random_state(self.random_state)
 
         # got the minority class label and the number needs to be generated
         for class_sample, n_samples in self.sampling_strategy_.items():
@@ -126,9 +133,9 @@ class ADASYN(SMOTE):
 
             enumerated_class_indices = np.arange(len(target_class_indices))
             rows = np.repeat(enumerated_class_indices, n_samples_generate)
-            cols = self._random_state.choice(n_neighbors, size=n_samples)
+            cols = rng.choice(n_neighbors, size=n_samples)
             diffs = X_class[nns[rows, cols]] - X_class[rows]
-            steps = self._random_state.uniform(size=(n_samples, 1))
+            steps = rng.uniform(size=(n_samples, 1))
             X_new = X_class[rows] + steps * diffs
 
             X_new = X_new.astype(X.dtype)

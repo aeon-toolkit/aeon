@@ -67,7 +67,7 @@ def generate_segments(X: npt.ArrayLike, change_points: list[int]) -> npt.ArrayLi
         and value series in columns.
 
     change_points: list of int
-        Locations of change points as integer indexes. By convention change points
+        Locations of change points as integer indices. By convention change points
         include the identity segmentation, i.e. first and last index + 1 values.
 
     Yields
@@ -89,7 +89,7 @@ def generate_segments_pandas(X: npt.ArrayLike, change_points: list) -> npt.Array
         and value series in columns.
 
     change_points: list of int
-        Locations of change points as integer indexes. By convention change points
+        Locations of change points as integer indices. By convention change points
         include the identity segmentation, i.e. first and last index + 1 values.
 
     Yields
@@ -122,7 +122,7 @@ class _IGTS:
 
        GTS does not work very well for univariate series but it can still be
        used if the original univariate series are augmented by an extra feature
-       dimensions. A technique proposed in the paper [1]_ us to subtract the
+       channel. A technique proposed in the paper [1]_ is to subtract the
        series from it's largest element and append to the series.
 
     Parameters
@@ -157,7 +157,7 @@ class _IGTS:
     intermediate_results_: list = field(init=False, default_factory=list)
 
     def identity(self, X: npt.ArrayLike) -> list[int]:
-        """Return identity segmentation, i.e. terminal indexes of the data."""
+        """Return identity segmentation, i.e. terminal indices of the data."""
         return sorted([0, X.shape[0]])
 
     def get_candidates(self, n_samples: int, change_points: list[int]) -> list[int]:
@@ -193,7 +193,7 @@ class _IGTS:
             and value series in columns.
 
         change_points: list of ints
-            Locations of change points as integer indexes. By convention change points
+            Locations of change points as integer indices. By convention change points
             include the identity segmentation, i.e. first and last index + 1 values.
 
         Returns
@@ -223,7 +223,7 @@ class _IGTS:
         Returns
         -------
         change_points: list of ints
-            Locations of change points as integer indexes. By convention change points
+            Locations of change points as integer indices. By convention change points
             include the identity segmentation, i.e. first and last index + 1 values.
         """
         n_samples, n_series = X.shape
@@ -280,7 +280,7 @@ class InformationGainSegmenter(BaseSegmenter):
 
        GTS does not work very well for univariate series but it can still be
        used if the original univariate series are augmented by an extra feature
-       dimensions. A technique proposed in the paper [1]_ us to subtract the
+       channel. A technique proposed in the paper [1]_ is to subtract the
        series from it's largest element and append to the series.
 
     Parameters
@@ -292,15 +292,6 @@ class InformationGainSegmenter(BaseSegmenter):
         Step size, or stride for selecting candidate locations of change points.
         Fox example a ``step=5`` would produce candidates [0, 5, 10, ...]. Has the same
         meaning as ``step`` in ``range`` function.
-
-    Attributes
-    ----------
-    change_points_: list of int
-        Locations of change points as integer indexes. By convention change points
-        include the identity segmentation, i.e. first and last index + 1 values.
-
-    intermediate_results_: list of ``ChangePointResult``
-        Intermediate segmentation results for each k value, where k=1, 2, ..., k_max
 
     Notes
     -----
@@ -340,11 +331,18 @@ class InformationGainSegmenter(BaseSegmenter):
     ):
         self.k_max = k_max
         self.step = step
-        self._igts = _IGTS(
-            k_max=k_max,
-            step=step,
-        )
         super().__init__(axis=0, n_segments=k_max + 1)
+
+    def _get_igts(self) -> _IGTS:
+        """Build the _IGTS work object from the current parameters.
+
+        The work object is built fresh for each call so that ``predict`` never
+        mutates estimator state and ``set_params`` always takes effect.
+        """
+        return _IGTS(
+            k_max=self.k_max,
+            step=self.step,
+        )
 
     def _predict(self, X, y=None) -> np.ndarray:
         """Perform segmentation.
@@ -361,13 +359,12 @@ class InformationGainSegmenter(BaseSegmenter):
             The numerical values represent distinct segment labels for each of the
             data points.
         """
-        change_points_ = self._igts.find_change_points(X)
-        # self.intermediate_results_ = self._igts.intermediate_results_
+        change_points_ = self._get_igts().find_change_points(X)
         return self.to_clusters(change_points_[1:-1], X.shape[0])
 
     def __repr__(self) -> str:
         """Return a string representation of the estimator."""
-        return self._igts.__repr__()
+        return self._get_igts().__repr__()
 
     @classmethod
     def _get_test_params(cls, parameter_set="default"):

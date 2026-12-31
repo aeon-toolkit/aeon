@@ -10,6 +10,7 @@ import numpy as np
 from sklearn.linear_model import RidgeClassifierCV
 from sklearn.pipeline import make_pipeline
 
+from aeon.base._base import _clone_estimator
 from aeon.classification import BaseClassifier
 from aeon.transformations.collection.convolution_based._hydra import HydraTransformer
 from aeon.utils.validation import check_n_jobs
@@ -34,17 +35,19 @@ class HydraClassifier(BaseClassifier):
         Number of kernels per group.
     n_groups : int, default=64
         Number of groups per dilation.
-    class_weight{“balanced”, “balanced_subsample”}, dict or list of dicts, default=None
+    class_weight : {None, "balanced"}, dict or list of dicts, default=None
         From sklearn documentation:
-        If not given, all classes are supposed to have weight one.
+        If None, all classes are assigned equal weights.
         The “balanced” mode uses the values of y to automatically adjust weights
         inversely proportional to class frequencies in the input data as
         n_samples / (n_classes * np.bincount(y))
-        The “balanced_subsample” mode is the same as “balanced” except that weights
-        are computed based on the bootstrap sample for every tree grown.
         For multi-output, the weights of each column of y will be multiplied.
+        A dictionary can also be provided to specify weights for each class manually.
         Note that these weights will be multiplied with sample_weight (passed through
         the fit method) if sample_weight is specified.
+        Only applies when ``estimator`` is None.
+        Note: "balanced_subsample" is not supported as RidgeClassifierCV
+        is not an ensemble model.
     n_jobs : int, default=1
         The number of jobs to run in parallel for both `fit` and `predict`.
         ``-1`` means using all processors.
@@ -54,12 +57,21 @@ class HydraClassifier(BaseClassifier):
         If `None`, the random number generator is the `RandomState` instance used
         by `np.random`.
 
+    estimator : sklearn compatible classifier or None, default=None
+        Classifier fitted on the transformed and scaled features. If None, uses
+        RidgeClassifierCV with alphas=np.logspace(-3, 3, 10). The supplied
+        estimator is cloned before fitting.
+
     Attributes
     ----------
+    estimator_ : sklearn classifier
+        The fitted classifier.
     n_classes_ : int
         Number of classes. Extracted from the data.
     classes_ : ndarray of shape (n_classes_)
         Holds the label for each class.
+    clf_ : sklearn classifier
+        The fitted classifier.
 
     See Also
     --------
@@ -103,12 +115,14 @@ class HydraClassifier(BaseClassifier):
         class_weight=None,
         n_jobs: int = 1,
         random_state=None,
+        estimator=None,
     ):
         self.n_kernels = n_kernels
         self.n_groups = n_groups
         self.class_weight = class_weight
         self.n_jobs = n_jobs
         self.random_state = random_state
+        self.estimator = estimator
 
         super().__init__()
 
@@ -121,19 +135,32 @@ class HydraClassifier(BaseClassifier):
             random_state=self.random_state,
         )
 
-        self._clf = make_pipeline(
-            transform,
-            _SparseScaler(),
+        self.estimator_ = _clone_estimator(
             RidgeClassifierCV(
                 alphas=np.logspace(-3, 3, 10), class_weight=self.class_weight
-            ),
+            )
+            if self.estimator is None
+            else self.estimator,
+            self.random_state,
         )
-        self._clf.fit(X, y)
+        self.clf_ = make_pipeline(
+            transform,
+            _SparseScaler(),
+            self.estimator_,
+        )
+        self.clf_.fit(X, y)
 
         return self
 
     def _predict(self, X) -> np.ndarray:
-        return self._clf.predict(X)
+        return self.clf_.predict(X)
+
+    def _predict_proba(self, X) -> np.ndarray:
+        if callable(getattr(self.clf_[-1], "predict_proba", None)):
+            probabilities = self.clf_.predict_proba(X)
+            class_order = {label: i for i, label in enumerate(self.clf_[-1].classes_)}
+            return probabilities[:, [class_order[label] for label in self.classes_]]
+        return super()._predict_proba(X)
 
 
 class _SparseScaler:
