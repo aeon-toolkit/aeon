@@ -1,6 +1,6 @@
 """Time series kernel kmeans."""
 
-__maintainer__ = []
+__maintainer__ = ["PiyushKumar74110"]
 __all__ = ["TimeSeriesKernelKMeans"]
 
 from collections.abc import Callable
