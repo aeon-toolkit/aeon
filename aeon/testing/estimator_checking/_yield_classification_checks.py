@@ -13,6 +13,7 @@ from numpy.testing import assert_array_almost_equal
 from sklearn.ensemble._base import _set_random_states
 
 from aeon.base._base import _clone_estimator
+from aeon.classification.base import BaseClassifier
 from aeon.classification.deep_learning import BaseDeepClassifier
 from aeon.testing.expected_results._write_estimator_results import (
     X_bm_test,
@@ -304,8 +305,8 @@ def check_classifier_train_estimate(estimator, datatype):
     estimator_class = type(estimator)
 
     if (
-        "_fit_predict" not in estimator_class.__dict__
-        or "_fit_predict_proba" not in estimator_class.__dict__
+        estimator_class._fit_predict is BaseClassifier._fit_predict
+        or estimator_class._fit_predict_proba is BaseClassifier._fit_predict_proba
     ):
         raise ValueError(
             f"Classifier {estimator_class} has capability:train_estimate=True "
