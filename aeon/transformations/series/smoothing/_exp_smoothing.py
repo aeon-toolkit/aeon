@@ -16,15 +16,15 @@ class ExponentialSmoothing(BaseSeriesTransformer):
     assigns a decaying weight to each element rather than averaging over a window.
     - Assume time series T = [t_0, ..., t_j], and smoothed values S = [s_0, ..., s_j]
     - Then, s_0 = t_0 and s_j = alpha * t_j + (1 - alpha) * s_j-1
-    where 0 ≤ alpha ≤ 1. If window_size is given, alpha is overwritten, and set as
-    alpha = 2. / (window_size + 1)
+    where 0 ≤ alpha ≤ 1. If window_size is given, the alpha parameter is ignored and
+    alpha = 2. / (window_size + 1) is used instead
 
     Parameters
     ----------
     alpha: float, default=0.2
-        decaying weight. Range [0, 1]. Overwritten by window_size if window_size exists
+        decaying weight. Range [0, 1]. Ignored if window_size is specified
     window_size: int or float or None, default=None
-        If window_size is specified, alpha is set to 2. / (window_size + 1)
+        If window_size is specified, 2. / (window_size + 1) is used instead of alpha
 
     Examples
     --------
@@ -49,7 +49,7 @@ class ExponentialSmoothing(BaseSeriesTransformer):
     def __init__(
         self, alpha: float = 0.2, window_size: int | float | None = None
     ) -> None:
-        self.alpha = alpha if window_size is None else 2.0 / (window_size + 1)
+        self.alpha = alpha
         self.window_size = window_size
 
         super().__init__(axis=1)
@@ -71,13 +71,14 @@ class ExponentialSmoothing(BaseSeriesTransformer):
         Xt: 2D np.ndarray
             transformed version of X
         """
-        if not 0 <= self.alpha <= 1:
-            raise ValueError(f"alpha must be in range [0, 1], got {self.alpha}")
         if self.window_size is not None and self.window_size <= 0:
             raise ValueError(f"window_size must be > 0, got {self.window_size}")
+        alpha = self.alpha if self.window_size is None else 2.0 / (self.window_size + 1)
+        if not 0 <= alpha <= 1:
+            raise ValueError(f"alpha must be in range [0, 1], got {alpha}")
 
         Xt = np.zeros_like(X, dtype="float")
         Xt[:, 0] = X[:, 0]
         for i in range(1, Xt.shape[1]):
-            Xt[:, i] = self.alpha * X[:, i] + (1 - self.alpha) * Xt[:, i - 1]
+            Xt[:, i] = alpha * X[:, i] + (1 - alpha) * Xt[:, i - 1]
         return Xt
