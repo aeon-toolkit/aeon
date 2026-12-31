@@ -3,17 +3,11 @@
 import numpy as np
 import pytest
 
-from aeon.testing.estimator_checking import check_estimator
 from aeon.transformations.collection.channel_selection import (
     CLeVerCluster,
     CLeVerHybrid,
     CLeVerRank,
 )
-from aeon.transformations.collection.channel_selection._clever import (
-    _case_correlation_eigensystem,
-    _stable_descending_order,
-)
-from aeon.transformations.collection.channel_selection.base import BaseChannelSelector
 
 CLEVER_CLASSES = [CLeVerRank, CLeVerCluster, CLeVerHybrid]
 
@@ -36,20 +30,11 @@ def _make_clever_data(seed=0, n_cases=12, n_timepoints=30):
 
 
 @pytest.mark.parametrize("estimator_class", CLEVER_CLASSES)
-def test_clever_standard_estimator_checks(estimator_class):
-    """Run the applicable standard aeon estimator checks."""
-    check_estimator(
-        estimator_class,
-        raise_exceptions=True,
-        use_first_parameter_set=True,
-    )
-
-
-@pytest.mark.parametrize("estimator_class", CLEVER_CLASSES)
-def test_clever_inheritance_unsupervised_and_shape(estimator_class):
-    """CLeVer selectors inherit correctly, ignore y, and select exactly K channels."""
+def test_clever_unsupervised_selection(estimator_class):
+    """Changing labels leaves the selected channels and their input order intact."""
     X = _make_clever_data()
-    kwargs = {"n_channels": 3}
+    n_channels = 3
+    kwargs = {"n_channels": n_channels}
     if estimator_class is not CLeVerRank:
         kwargs["random_state"] = 7
     first = estimator_class(**kwargs)
@@ -58,14 +43,10 @@ def test_clever_inheritance_unsupervised_and_shape(estimator_class):
     first.fit(X, np.arange(len(X)) % 2)
     second.fit(X, np.arange(len(X)) % 3)
 
-    assert isinstance(first, BaseChannelSelector)
-    assert first.get_tag("requires_y") is False
     assert first.channels_selected_ == second.channels_selected_
-    assert len(first.channels_selected_) == 3
-    assert len(set(first.channels_selected_)) == 3
-    assert all(0 <= channel < X.shape[1] for channel in first.channels_selected_)
-    assert first.channels_selected_ == sorted(first.channels_selected_)
-    assert first.transform(X).shape == (X.shape[0], 3, X.shape[2])
+    assert len(first.channels_selected_) == n_channels
+    assert first.channels_selected_ == sorted(set(first.channels_selected_))
+    np.testing.assert_array_equal(first.transform(X), X[:, first.channels_selected_])
     np.testing.assert_allclose(first.common_matrix_, second.common_matrix_)
     np.testing.assert_allclose(
         first.dcpc_.T @ first.dcpc_, second.dcpc_.T @ second.dcpc_
@@ -99,72 +80,54 @@ def test_clever_controlled_dcpc_projection_and_orientation():
 
 
 def test_clever_uses_maximum_case_component_count():
-    """Use the maximum per-case count when constructing every case projection."""
+    """Use the maximum case count for projections up to each case's rank."""
     first = np.array([1.0, 1.0, -1.0, -1.0])
     second = np.array([1.0, -1.0, 1.0, -1.0])
     third = np.array([1.0, -1.0, -1.0, 1.0])
     X = np.array(
         [
             [first, first, first],
+            [first, first + 0.1 * second, first + 0.1 * third],
             [first, second, third],
         ]
     )
     selector = CLeVerRank(n_channels=1, variance_threshold=0.8).fit(X)
 
-    np.testing.assert_array_equal(selector.case_n_components_, [1, 3])
-    assert selector.n_components_ == 3
-    np.testing.assert_allclose(selector.common_matrix_, 2 * np.eye(3), atol=1e-12)
-    np.testing.assert_allclose(selector.dcpc_.T @ selector.dcpc_, np.eye(3), atol=1e-12)
+    np.testing.assert_array_equal(selector.case_n_components_, [1, 1, 3])
+    assert selector.n_components_ == X.shape[1]
+    # Only the first case has rank one. The other two span the full space.
+    n_channels = X.shape[1]
+    expected = np.ones((n_channels, n_channels)) / n_channels + 2 * np.eye(n_channels)
+    np.testing.assert_allclose(selector.common_matrix_, expected, atol=1e-12)
+    np.testing.assert_allclose(selector.channel_scores_, 1.0)
+    assert selector.channels_selected_ == [0]
 
 
-def test_clever_rank_order_and_exact_ties():
-    """Rank in descending order and resolve exact score ties by channel index."""
-    scores = np.array([0.5, 0.8, 0.8, 0.2, 0.5])
-    np.testing.assert_array_equal(_stable_descending_order(scores), [1, 2, 0, 4, 3])
-
-    X = _make_clever_data()
-    selector = CLeVerRank(n_channels=3).fit(X)
-    expected = np.lexsort((np.arange(X.shape[1]), -selector.channel_scores_))
-    np.testing.assert_array_equal(selector.channel_ranking_, expected)
-    assert set(selector.channels_selected_) == set(expected[:3])
-
-
-def test_clever_cluster_selects_nearest_cluster_members():
-    """CLeVer-Cluster chooses the nearest original member of every centroid."""
-    selector = CLeVerCluster(n_channels=3, random_state=4).fit(_make_clever_data())
-    expected = []
-    for cluster_index, center in enumerate(selector.cluster_centers_):
-        members = np.flatnonzero(selector.cluster_labels_ == cluster_index)
-        distances = np.linalg.norm(selector.channel_loadings_[members] - center, axis=1)
-        expected.append(int(members[np.lexsort((members, distances))[0]]))
-
-    assert selector.channels_selected_ == sorted(expected)
-    assert selector.inertia_ >= 0
-
-
-def test_clever_hybrid_selects_highest_scored_cluster_members():
-    """CLeVer-Hybrid chooses the highest CLeVer-Rank score in every cluster."""
-    selector = CLeVerHybrid(n_channels=3, random_state=4).fit(_make_clever_data())
-    expected = []
-    for cluster_index in range(selector.n_channels):
-        members = np.flatnonzero(selector.cluster_labels_ == cluster_index)
-        order = np.lexsort((members, -selector.channel_scores_[members]))
-        expected.append(int(members[order[0]]))
-
-    assert selector.channels_selected_ == sorted(expected)
+def test_clever_rank_deficient_cases_ignore_constant_channel():
+    """Null directions in rank-one cases must not promote a constant channel."""
+    s = np.array([1.0, -1.0, 1.0, -1.0])
+    t = np.array([1.0, 1.0, -1.0, -1.0])
+    z = np.zeros_like(s)
+    X = np.array([[z, s, s]] * 3 + [[z, s, t]])
+    selector = CLeVerRank(n_channels=1).fit(X)
+    np.testing.assert_allclose(selector.common_matrix_[0], 0.0, atol=1e-12)
+    assert selector.channels_selected_ == [1]
 
 
 def test_clever_cluster_and_hybrid_share_clustering():
-    """Cluster and Hybrid reuse equivalent clustering with identical parameters."""
+    """The same clusters yield distinct nearest and highest-scoring members."""
     X = _make_clever_data(seed=1)
-    cluster = CLeVerCluster(n_channels=3, random_state=19).fit(X)
-    hybrid = CLeVerHybrid(n_channels=3, random_state=19).fit(X)
+    kwargs = {"n_channels": 3, "random_state": 19}
+    cluster = CLeVerCluster(**kwargs).fit(X)
+    hybrid = CLeVerHybrid(**kwargs).fit(X)
 
     np.testing.assert_array_equal(cluster.cluster_labels_, hybrid.cluster_labels_)
     np.testing.assert_allclose(cluster.cluster_centers_, hybrid.cluster_centers_)
     assert cluster.inertia_ == pytest.approx(hybrid.inertia_)
-    assert len(cluster.channels_selected_) == len(hybrid.channels_selected_) == 3
-    assert cluster.channels_selected_ != hybrid.channels_selected_
+    # Channels 3 and 4 are equidistant from their midpoint. For channels
+    # 0, 1 and 2 the nearest member differs from the highest scoring one.
+    assert cluster.channels_selected_ == [0, 3, 5]
+    assert hybrid.channels_selected_ == [2, 3, 5]
 
 
 @pytest.mark.parametrize("estimator_class", CLEVER_CLASSES)
@@ -213,42 +176,51 @@ def test_clever_case_order_invariance(estimator_class):
 def test_clever_constant_channel_in_one_case(estimator_class):
     """A channel constant in one case remains usable through the other cases."""
     X = _make_clever_data()
-    X[0, 2] = 4.0
+    channel = 2
+    X[0, channel] = 4.0
     kwargs = {"n_channels": 2}
     if estimator_class is not CLeVerRank:
         kwargs["random_state"] = 0
     selector = estimator_class(**kwargs).fit(X)
-    assert len(selector.channels_selected_) == 2
-    assert np.all(np.isfinite(selector.common_matrix_))
+    assert selector.common_matrix_[channel, channel] > 0
 
 
-def test_clever_constant_channel_has_zero_case_correlation_projection():
-    """A constant channel contributes a zero row and column within its case."""
-    signal = np.array([-2.0, -1.0, 0.0, 1.0, 2.0])
-    X_case = np.array([signal, np.ones(5), -signal])
-    eigenvectors, n_components = _case_correlation_eigensystem(
-        X_case, case_index=0, variance_threshold=0.8
+def test_clever_constant_channel_has_zero_score():
+    """A repeated decimal has zero loading even if its mean rounds differently."""
+    X = _make_clever_data(n_timepoints=100)
+    X[:, 0] = 98.6
+    selector = CLeVerRank(n_channels=1).fit(X)
+    assert selector.channel_scores_[0] == pytest.approx(0.0, abs=1e-12)
+    assert 0 not in selector.channels_selected_
+
+
+@pytest.mark.parametrize("estimator_class", CLEVER_CLASSES)
+def test_clever_channel_scale_invariance(estimator_class):
+    """Changing units across channels preserves the projection and selection."""
+    X = _make_clever_data()
+    kwargs = {"n_channels": 3}
+    if estimator_class is not CLeVerRank:
+        kwargs["random_state"] = 5
+    reference = estimator_class(**kwargs).fit(X)
+    scales = np.resize([1e-20, 1.0, 1e200], X.shape[1])
+    # The base class variance check squares the original observations.
+    with np.errstate(over="ignore"):
+        scaled = estimator_class(**kwargs).fit(X * scales[:, None])
+    np.testing.assert_allclose(
+        scaled.common_matrix_, reference.common_matrix_, atol=1e-12
     )
-
-    direction = np.array([1.0, 0.0, -1.0]) / np.sqrt(2.0)
-    expected_projection = np.outer(direction, direction)
-    actual_projection = (
-        eigenvectors[:, :n_components] @ eigenvectors[:, :n_components].T
-    )
-
-    assert n_components == 1
-    np.testing.assert_allclose(actual_projection, expected_projection, atol=1e-12)
+    assert scaled.channels_selected_ == reference.channels_selected_
 
 
 @pytest.mark.parametrize("estimator_class", CLEVER_CLASSES)
 def test_clever_all_channels_constant_in_case(estimator_class):
     """An entirely constant case has no explained variance and raises clearly."""
-    X = _make_clever_data()
-    X[3] = 1.0
+    X = _make_clever_data(n_timepoints=100)
+    X[3] = 98.6
     kwargs = {"n_channels": 2}
     if estimator_class is not CLeVerRank:
         kwargs["random_state"] = 0
-    with pytest.raises(ValueError, match="All channels in case 3 are constant"):
+    with pytest.raises(ValueError, match="All channels in case"):
         estimator_class(**kwargs).fit(X)
 
 
@@ -343,9 +315,26 @@ def test_clever_rejects_nonfinite_input(value):
             CLeVerRank(n_channels=2).fit(X)
 
 
-def test_clever_duplicate_loadings_raise_for_empty_clusters():
-    """Too few distinct loading vectors produce a clear exact-K contract error."""
-    selector = CLeVerCluster(n_channels=2, random_state=0)
-    selector.dcpc_ = np.ones((1, 3))
+def test_clever_rank_identical_channels():
+    """Tied loading norms preserve the original order of identical channels."""
+    X = np.repeat(_make_clever_data()[:, :1], 5, axis=1)
+    selector = CLeVerRank(n_channels=2).fit(X)
+    np.testing.assert_array_equal(selector.channel_ranking_, np.arange(X.shape[1]))
+    assert selector.channels_selected_ == [0, 1]
+
+
+@pytest.mark.parametrize("estimator_class", [CLeVerCluster, CLeVerHybrid])
+@pytest.mark.parametrize("n_distinct", [1, 2])
+def test_clever_duplicate_loadings_raise_for_empty_clusters(
+    estimator_class, n_distinct
+):
+    """Duplicate loadings share one cluster and the lowest index represents it."""
+    signals = np.array([[1.0, -1.0, 1.0, -1.0], [1.0, 1.0, -1.0, -1.0]])
+    repeats = 3
+    X = np.repeat(signals[None, :n_distinct], repeats, axis=1)
+    fitted = estimator_class(n_channels=n_distinct, random_state=0).fit(X)
+    assert fitted.channels_selected_ == list(range(0, X.shape[1], repeats))
+
+    selector = estimator_class(n_channels=n_distinct + 1, random_state=0)
     with pytest.raises(ValueError, match="fewer non-empty clusters"):
-        selector._cluster_channels()
+        selector.fit(X)

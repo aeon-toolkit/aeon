@@ -14,21 +14,34 @@ from aeon.transformations.collection.channel_selection.base import BaseChannelSe
 
 
 def _stable_descending_order(values):
-    """Return descending value order, breaking exact ties by lower index."""
-    indices = np.arange(len(values))
-    return np.lexsort((indices, -values))
+    """Rank values in descending order, breaking numerical ties by lower index."""
+    order = np.argsort(-values)
+    # Compare with the best value in each group to avoid chaining near ties.
+    start = 0
+    for i in range(1, len(order)):
+        if not np.isclose(
+            values[order[i]], values[order[start]], rtol=1e-9, atol=1e-12
+        ):
+            order[start:i].sort()
+            start = i
+    order[start:].sort()
+    return order
 
 
 def _case_correlation_eigensystem(X_case, case_index, variance_threshold):
     """Compute one case's ordered correlation eigensystem and component count."""
-    centered = X_case - np.mean(X_case, axis=1, keepdims=True)
-    channel_norms = np.linalg.norm(centered, axis=1)
-
-    # A scale-aware tolerance avoids dividing by roundoff-level variation while
-    # retaining genuinely varying channels even when their overall scale is small.
-    channel_scale = np.maximum(1.0, np.max(np.abs(X_case), axis=1))
-    zero_tolerance = np.finfo(float).eps * np.sqrt(X_case.shape[1]) * channel_scale
-    valid = channel_norms > zero_tolerance
+    # Shift before averaging so constant channels centre exactly.
+    # Halve extreme values first if subtracting opposite signs could overflow.
+    channel_scale = np.max(np.abs(X_case), axis=1)
+    extreme = channel_scale > np.finfo(float).max / 2
+    if np.any(extreme):
+        X_case = X_case.copy()
+        X_case[extreme] *= 0.5
+        channel_scale[extreme] *= 0.5
+    shifted = X_case - X_case[:, :1]
+    scale = np.max(np.abs(shifted), axis=1)
+    tolerance = 10 * np.finfo(float).eps
+    valid = scale > tolerance * channel_scale
     if not np.any(valid):
         raise ValueError(
             f"All channels in case {case_index} are constant or numerically "
@@ -36,8 +49,12 @@ def _case_correlation_eigensystem(X_case, case_index, variance_threshold):
         )
 
     correlation = np.zeros((X_case.shape[0], X_case.shape[0]), dtype=float)
-    standardized = centered[valid] / channel_norms[valid, None]
-    valid_correlation = standardized @ standardized.T
+    # Scale each varying channel before taking its norm to avoid overflow and
+    # underflow without introducing a minimum absolute channel amplitude.
+    scaled = shifted[valid] / scale[valid, None]
+    scaled -= np.mean(scaled, axis=1, keepdims=True)
+    standardised = scaled / np.linalg.norm(scaled, axis=1, keepdims=True)
+    valid_correlation = standardised @ standardised.T
     valid_indices = np.flatnonzero(valid)
     correlation[np.ix_(valid_indices, valid_indices)] = valid_correlation
     correlation = (correlation + correlation.T) / 2.0
@@ -48,19 +65,17 @@ def _case_correlation_eigensystem(X_case, case_index, variance_threshold):
     eigenvalues = eigenvalues[order]
     eigenvectors = eigenvectors[:, order]
 
-    negative_tolerance = (
-        10
-        * np.finfo(float).eps
-        * correlation.shape[0]
-        * max(1.0, float(np.max(np.abs(eigenvalues))))
-    )
-    if np.any(eigenvalues < -negative_tolerance):
+    eigenvalue_tolerance = tolerance * correlation.shape[0] * eigenvalues[0]
+    if np.any(eigenvalues < -eigenvalue_tolerance):
         raise ValueError(
             f"The correlation matrix for case {case_index} is not positive "
             "semidefinite within numerical tolerance."
         )
-    # Only negative eigenvalues within the roundoff tolerance reach this clipping.
-    eigenvalues = np.where(eigenvalues < 0.0, 0.0, eigenvalues)
+    # A higher component count in another case must not introduce arbitrary
+    # null-space directions into this case's projection.
+    positive = eigenvalues > eigenvalue_tolerance
+    eigenvalues = eigenvalues[positive]
+    eigenvectors = eigenvectors[:, positive]
 
     total_variance = float(np.sum(eigenvalues))
     if not np.isfinite(total_variance) or total_variance <= 0.0:
@@ -186,8 +201,26 @@ class _BaseCLeVerClustering(_BaseCLeVer):
 
     def _cluster_channels(self):
         self.channel_loadings_ = self.dcpc_.T
+        # Round-off in the eigendecompositions can make identical loadings
+        # look distinct to k-means. Stop once there are enough distinct rows.
+        distinct = []
+        for i, loading in enumerate(self.channel_loadings_):
+            distances = np.linalg.norm(
+                self.channel_loadings_[distinct] - loading, axis=1
+            )
+            if np.all(distances > 1e-12):
+                distinct.append(i)
+                if len(distinct) == self.n_channels:
+                    break
+        if len(distinct) < self.n_channels:
+            raise ValueError(
+                f"Found {len(distinct)} distinct channel loading vectors for "
+                f"n_channels={self.n_channels}, giving fewer non-empty clusters "
+                "than requested."
+            )
+
         # The paper states an unsquared sum of distances. sklearn's conventional
-        # k-means instead minimizes squared Euclidean distance (inertia), which is
+        # k-means instead minimises squared Euclidean distance (inertia), which is
         # the objective used and exposed by this implementation.
         kmeans = KMeans(
             n_clusters=self.n_channels,
@@ -205,9 +238,7 @@ class _BaseCLeVerClustering(_BaseCLeVer):
         self.inertia_ = float(kmeans.inertia_)
         if len(np.unique(self.cluster_labels_)) != self.n_channels:
             raise ValueError(
-                "CLeVer k-means produced fewer non-empty clusters than "
-                "n_channels, likely because there are too few distinct channel "
-                "loading vectors."
+                "CLeVer k-means produced fewer non-empty clusters than n_channels."
             )
 
 
@@ -235,7 +266,7 @@ class CLeVerRank(_BaseCLeVer):
         Euclidean norm of each channel's DCPC loading vector.
     channel_ranking_ : np.ndarray of shape (n_input_channels,)
         All channel indices in descending score order, with lower indices first for
-        exact ties.
+        numerical ties.
     dcpc_ : np.ndarray of shape (n_components_, n_input_channels)
         Descriptive common principal components stored as rows.
     n_components_ : int
@@ -254,11 +285,13 @@ class CLeVerRank(_BaseCLeVer):
 
     Notes
     -----
-    CLeVer-Rank is unsupervised; any ``y`` passed to ``fit`` is ignored. Correlations
-    are computed after centering each channel within each case. A channel that is
+    CLeVer-Rank is unsupervised and ignores any ``y`` passed to ``fit``. Correlations
+    are computed after centring each channel within each case. A channel that is
     constant to numerical precision contributes a zero row, column, and diagonal to
     that case's correlation matrix. If every channel in a case is constant, fitting
-    raises ``ValueError``.
+    raises ``ValueError``. Each case contributes only components with positive
+    variance up to the common component count. When all channel dimensions are
+    retained, every channel scores one and the input order breaks the tie.
 
     References
     ----------
@@ -302,9 +335,9 @@ class CLeVerCluster(_BaseCLeVerClustering):
         Minimum cumulative explained-variance ratio used to determine the number of
         leading principal components for each case. Must be in ``(0, 1]``.
     n_init : int, default=20
-        Number of k-means initializations. The result with lowest inertia is retained.
+        Number of k-means initialisations. The result with lowest inertia is retained.
     max_iter : int, default=300
-        Maximum number of k-means iterations for each initialization.
+        Maximum number of k-means iterations for each initialisation.
     tol : float, default=1e-4
         Nonnegative convergence tolerance used by k-means.
     random_state : int, RandomState instance or None, default=None
@@ -327,9 +360,9 @@ class CLeVerCluster(_BaseCLeVerClustering):
     cluster_labels_ : np.ndarray of shape (n_input_channels,)
         Fitted cluster label for every original channel.
     cluster_centers_ : np.ndarray of shape (n_channels, n_components_)
-        Fitted k-means cluster centers.
+        Fitted k-means cluster centres.
     inertia_ : float
-        Sum of squared Euclidean distances to the closest fitted cluster center.
+        Sum of squared Euclidean distances to the closest fitted cluster centre.
 
     See Also
     --------
@@ -340,14 +373,16 @@ class CLeVerCluster(_BaseCLeVerClustering):
 
     Notes
     -----
-    CLeVer-Cluster is unsupervised; any ``y`` passed to ``fit`` is ignored. It uses
+    CLeVer-Cluster is unsupervised and ignores any ``y`` passed to ``fit``. It uses
     standard scikit-learn k-means inertia (squared Euclidean distances), whereas the
-    paper describes a sum of unsquared Euclidean distances. Exact representative ties
+    paper describes a sum of unsquared Euclidean distances. Numerical ties
     are resolved by lower original channel index.
 
-    Correlations are computed after centering each channel within each case. A channel
+    Correlations are computed after centring each channel within each case. A channel
     constant to numerical precision contributes a zero row, column, and diagonal in
-    that case. Fitting raises ``ValueError`` if every channel in a case is constant.
+    that case. A channel constant in every case can form a cluster at the origin.
+    Fitting raises ``ValueError`` if every channel in a case is constant or if there
+    are fewer numerically distinct loading vectors than ``n_channels``.
 
     References
     ----------
@@ -392,7 +427,7 @@ class CLeVerCluster(_BaseCLeVerClustering):
                 self.channel_loadings_[members] - self.cluster_centers_[cluster_index],
                 axis=1,
             )
-            representative = members[np.lexsort((members, distances))[0]]
+            representative = members[_stable_descending_order(-distances)[0]]
             selected.append(int(representative))
         self.channels_selected_ = sorted(selected)
 
@@ -412,9 +447,9 @@ class CLeVerHybrid(_BaseCLeVerClustering):
         Minimum cumulative explained-variance ratio used to determine the number of
         leading principal components for each case. Must be in ``(0, 1]``.
     n_init : int, default=20
-        Number of k-means initializations. The result with lowest inertia is retained.
+        Number of k-means initialisations. The result with lowest inertia is retained.
     max_iter : int, default=300
-        Maximum number of k-means iterations for each initialization.
+        Maximum number of k-means iterations for each initialisation.
     tol : float, default=1e-4
         Nonnegative convergence tolerance used by k-means.
     random_state : int, RandomState instance or None, default=None
@@ -439,9 +474,9 @@ class CLeVerHybrid(_BaseCLeVerClustering):
     cluster_labels_ : np.ndarray of shape (n_input_channels,)
         Fitted cluster label for every original channel.
     cluster_centers_ : np.ndarray of shape (n_channels, n_components_)
-        Fitted k-means cluster centers.
+        Fitted k-means cluster centres.
     inertia_ : float
-        Sum of squared Euclidean distances to the closest fitted cluster center.
+        Sum of squared Euclidean distances to the closest fitted cluster centre.
 
     See Also
     --------
@@ -452,14 +487,16 @@ class CLeVerHybrid(_BaseCLeVerClustering):
 
     Notes
     -----
-    CLeVer-Hybrid is unsupervised; any ``y`` passed to ``fit`` is ignored. It uses
+    CLeVer-Hybrid is unsupervised and ignores any ``y`` passed to ``fit``. It uses
     standard scikit-learn k-means inertia (squared Euclidean distances), whereas the
-    paper describes a sum of unsquared Euclidean distances. Exact score ties within a
+    paper describes a sum of unsquared Euclidean distances. Numerical ties within a
     cluster are resolved by lower original channel index.
 
-    Correlations are computed after centering each channel within each case. A channel
+    Correlations are computed after centring each channel within each case. A channel
     constant to numerical precision contributes a zero row, column, and diagonal in
-    that case. Fitting raises ``ValueError`` if every channel in a case is constant.
+    that case. A channel constant in every case can form a cluster at the origin.
+    Fitting raises ``ValueError`` if every channel in a case is constant or if there
+    are fewer numerically distinct loading vectors than ``n_channels``.
 
     References
     ----------
@@ -502,7 +539,7 @@ class CLeVerHybrid(_BaseCLeVerClustering):
         for cluster_index in range(self.n_channels):
             members = np.flatnonzero(self.cluster_labels_ == cluster_index)
             representative = members[
-                np.lexsort((members, -self.channel_scores_[members]))[0]
+                _stable_descending_order(self.channel_scores_[members])[0]
             ]
             selected.append(int(representative))
         self.channels_selected_ = sorted(selected)
