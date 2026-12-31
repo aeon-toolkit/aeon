@@ -13,6 +13,7 @@ from numpy.testing import assert_array_almost_equal
 from sklearn.ensemble._base import _set_random_states
 
 from aeon.base._base import _clone_estimator
+from aeon.regression.base import BaseRegressor
 from aeon.regression.deep_learning import BaseDeepRegressor
 from aeon.testing.expected_results._write_estimator_results import (
     X_c3m_test,
@@ -62,13 +63,6 @@ def _yield_regression_checks(estimator_class, estimator_instances, datatypes):
             datatype=datatypes[0][0],
         )
 
-    if issubclass(estimator_class, BaseDeepRegressor):
-        yield partial(
-            check_regressor_saving_loading_deep_learning,
-            estimator_class=estimator_class,
-            datatype=datatypes[0][0],
-        )
-
     # test class instances
     for i, estimator in enumerate(estimator_instances):
         # data type irrelevant
@@ -82,6 +76,11 @@ def _yield_regression_checks(estimator_class, estimator_instances, datatypes):
         if isinstance(estimator, BaseDeepRegressor):
             yield partial(
                 check_regressor_random_state_deep_learning,
+                estimator=estimator,
+                datatype=datatypes[i][0],
+            )
+            yield partial(
+                check_regressor_saving_loading_deep_learning,
                 estimator=estimator,
                 datatype=datatypes[i][0],
             )
@@ -129,8 +128,7 @@ def check_regressor_against_expected_results(
         expected_preds,
         decimal=2,
         err_msg=(
-            f"Failed to reproduce results for {estimator_class.__name__} "
-            f"on {data_name}"
+            f"Failed to reproduce results for {estimator_class.__name__} on {data_name}"
         ),
     )
 
@@ -229,7 +227,7 @@ def check_contracted_regressor(estimator_class, datatype):
     _assert_predict_labels(y_pred, datatype)
 
 
-def check_regressor_saving_loading_deep_learning(estimator_class, datatype):
+def check_regressor_saving_loading_deep_learning(estimator, datatype):
     """Test deep regressor saving."""
     with tempfile.TemporaryDirectory() as tmp:
         if tmp[-1] != "/":
@@ -240,8 +238,8 @@ def check_regressor_saving_loading_deep_learning(estimator_class, datatype):
         best_file_name = curr_time + "best"
         init_file_name = curr_time + "init"
 
-        deep_rgs_train = estimator_class(
-            n_epochs=2,
+        deep_rgs_train = _clone_estimator(estimator)
+        deep_rgs_train.set_params(
             save_best_model=True,
             save_last_model=True,
             save_init_model=True,
@@ -255,21 +253,21 @@ def check_regressor_saving_loading_deep_learning(estimator_class, datatype):
             FULL_TEST_DATA_DICT[datatype]["train"][1],
         )
 
-        deep_rgs_best = estimator_class()
+        deep_rgs_best = _clone_estimator(estimator)
         deep_rgs_best.load_model(
             model_path=os.path.join(tmp, best_file_name + ".keras"),
         )
         ypred_best = deep_rgs_best.predict(FULL_TEST_DATA_DICT[datatype]["test"][0])
         _assert_predict_labels(ypred_best, datatype)
 
-        deep_rgs_last = estimator_class()
+        deep_rgs_last = _clone_estimator(estimator)
         deep_rgs_last.load_model(
             model_path=os.path.join(tmp, last_file_name + ".keras"),
         )
         ypred_last = deep_rgs_last.predict(FULL_TEST_DATA_DICT[datatype]["test"][0])
         _assert_predict_labels(ypred_last, datatype)
 
-        deep_rgs_init = estimator_class()
+        deep_rgs_init = _clone_estimator(estimator)
         deep_rgs_init.load_model(
             model_path=os.path.join(tmp, init_file_name + ".keras"),
         )
@@ -287,7 +285,7 @@ def check_regressor_train_estimate(estimator, datatype):
     estimator_class = type(estimator)
 
     # if we have a train_estimate parameter set use it, else use default
-    if "_fit_predict" not in estimator_class.__dict__:
+    if estimator_class._fit_predict is BaseRegressor._fit_predict:
         raise ValueError(
             f"Regressor {estimator_class} has capability:train_estimate=True "
             "and must override the _fit_predict method."

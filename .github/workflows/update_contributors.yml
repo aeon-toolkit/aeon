@@ -12,11 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
-      - uses: actions/checkout@v6
-
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 18
+      - uses: actions/checkout@v7
 
       - name: Setup all-contributors-cli
         run: npm install -g all-contributors-cli

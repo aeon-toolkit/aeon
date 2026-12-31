@@ -42,9 +42,11 @@ Distance-based
     :template: class.rst
 
     CBLOF
+    DAMP
     KMeansAD
     LeftSTAMPi
     LOF
+    MADRID
     MERLIN
     STOMP
     ROCKAD
@@ -70,6 +72,7 @@ Outlier-Detection
     :toctree: auto_generated/
     :template: class.rst
 
+    ExtendedIsolationForest
     IsolationForest
     OneClassSVM
     STRAY

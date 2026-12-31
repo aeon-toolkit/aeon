@@ -11,6 +11,8 @@ __all__ = [
 ]
 
 
+import warnings
+
 import numpy as np
 
 
@@ -66,11 +68,12 @@ def top_k_points_threshold(
 
     The anomalies are single-point anomalies.
 
-    Computes a threshold based on the number of expected anomalies (number of
-    anomalies). This method iterates over all possible thresholds from high to low to
-    find the first threshold that yields ``k`` or more anomalous points. If ``k``
-    is ``None``,the ground truth data is used to calculate the real number of
-    anomalies.
+    The threshold is the ``(1 - k / n_scored) * 100``-th percentile of the anomaly
+    scores, using linear interpolation, where ``n_scored`` is the number of scores
+    that are not NaN. NaN scores are ignored: they do not count towards ``n_scored``
+    and are never flagged as anomalous. If ``k`` is larger than ``n_scored``, the
+    lowest score is returned, so that all scored points are flagged. If ``k`` is
+    ``None``, the ground truth data is used to calculate the real number of anomalies.
 
     Parameters
     ----------
@@ -79,18 +82,31 @@ def top_k_points_threshold(
     y_score : np.ndarray
         Anomaly scores for each point of the time series of shape (n_instances,).
     k : optional int
-        Number of expected anomalies. If ``k`` is ``None``, the ground truth data
-        is used to calculate the real number of anomalies.
+        Number of expected anomalies, between 0 and ``len(y_score)``. If ``k`` is
+        ``None``, the ground truth data is used to calculate the real number of
+        anomalies.
 
     Returns
     -------
     float
-        Threshold such that there are at least ``k`` anomalous points.
+        Threshold such that there are at least ``k`` anomalous points, or all scored
+        points if fewer than ``k`` scores are not NaN. NaN if all scores are NaN.
+
+    Raises
+    ------
+    ValueError
+        If ``k`` is negative or larger than ``len(y_score)``.
     """
     if k is None:
-        return np.nanpercentile(y_score, (1 - y_true.sum() / y_true.shape[0]) * 100)
-    else:
-        return np.nanpercentile(y_score, (1 - k / y_true.shape[0]) * 100)
+        k = y_true.sum()
+    if k < 0 or k > len(y_score):
+        raise ValueError(f"k must be between 0 and {len(y_score)}, but got {k}.")
+    # np.nanpercentile ignores NaN scores, so take the percentile over the scored
+    # points only. Dividing by the full length flagged fewer than k points.
+    n_scored = np.count_nonzero(~np.isnan(y_score))
+    percentile = (1 - k / n_scored) * 100 if n_scored > 0 else 100
+    # k can exceed the number of scored points, which are then all flagged
+    return np.nanpercentile(y_score, max(percentile, 0))
 
 
 def top_k_ranges_threshold(
@@ -119,18 +135,28 @@ def top_k_ranges_threshold(
     Returns
     -------
     float
-        Threshold such that there are at least ``k`` anomalous ranges.
+        Threshold such that there are at least ``k`` anomalous ranges. If no
+        threshold gives ``k`` ranges, a warning is raised and the lowest threshold
+        that was tried (the second lowest score, or the only score if all scores are
+        equal) is returned.
     """
     if k is None:
         k = _count_anomaly_ranges(y_true)
     thresholds = np.unique(y_score)[::-1]
 
     # exclude minimum from thresholds, because all points are >= minimum!
-    for t in thresholds[:-1]:
+    candidates = thresholds[:-1] if len(thresholds) > 1 else thresholds
+    for t in candidates:
         y_pred = np.array(y_score >= t, dtype=np.int_)
         detected_n = _count_anomaly_ranges(y_pred)
         if detected_n >= k:
             return t
+    warnings.warn(
+        f"No threshold gives at least {k} anomalous ranges, returning the lowest "
+        "threshold that was tried.",
+        stacklevel=2,
+    )
+    return candidates[-1]
 
 
 def _count_anomaly_ranges(y: np.ndarray) -> int:

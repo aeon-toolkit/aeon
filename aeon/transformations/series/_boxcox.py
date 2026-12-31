@@ -58,7 +58,7 @@ class BoxCoxTransformer(SeriesInverseTransformerMixin, BaseSeriesTransformer):
     bounds : tuple
         Lower and upper bounds used to restrict the feasible range
         when solving for the value of lambda.
-    method : {"pearsonr", "mle", "all", "guerrero"}, default="mle"
+    method : {"pearsonr", "mle", "guerrero"}, default="mle"
         The optimization approach used to determine the lambda value used
         in the Box-Cox transformation.
     sp : int
@@ -71,8 +71,8 @@ class BoxCoxTransformer(SeriesInverseTransformerMixin, BaseSeriesTransformer):
         Lower and upper bounds used to restrict the feasible range when
         solving for lambda.
     method : str
-        Optimization approach used to solve for lambda. One of "personr",
-        "mle", "all", "guerrero".
+        Optimization approach used to solve for lambda. One of "pearsonr",
+        "mle", "guerrero".
     sp : int
         Seasonal periodicity of the data in integer form.
     lambda_ : float
@@ -88,6 +88,10 @@ class BoxCoxTransformer(SeriesInverseTransformerMixin, BaseSeriesTransformer):
     Therefore, the input data must be positive. In some implementations, a positive
     constant is added to the series prior to applying the transformation. But
     that is not the case here.
+
+    The data passed to `fit` must also be non-constant, since lambda cannot be
+    estimated from a constant series. Fitting on a constant series raises a
+    ``ValueError``.
 
     References
     ----------
@@ -136,6 +140,12 @@ class BoxCoxTransformer(SeriesInverseTransformerMixin, BaseSeriesTransformer):
         self: a fitted instance of the estimator
         """
         X = X.squeeze()
+        # Lambda cannot be estimated from constant data.
+        if np.all(X == X[0]):
+            raise ValueError(
+                "BoxCoxTransformer cannot be fitted on a constant series, as the "
+                "Box-Cox lambda is not defined for constant data."
+            )
         if self.method == "guerrero":
             self.lambda_ = _guerrero(X, self.sp, self.bounds)
         else:
@@ -233,15 +243,9 @@ def _boxcox_normmax(
 
         return optimizer(_eval_mle, args=(x,))
 
-    def _all(x):
-        maxlog = np.zeros(2, dtype=float)
-        maxlog[0] = _pearsonr(x)
-        maxlog[1] = _mle(x)
-        return maxlog
-
-    methods = {"pearsonr": _pearsonr, "mle": _mle, "all": _all}
+    methods = {"pearsonr": _pearsonr, "mle": _mle}
     if method not in methods.keys():
-        raise ValueError("Method %s not recognized." % method)
+        raise ValueError(f"Method {method} not recognized.")
 
     optimfunc = methods[method]
     return optimfunc(x)

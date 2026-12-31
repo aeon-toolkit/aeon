@@ -732,7 +732,7 @@ class SFAFast(BaseCollectionTransformer):
     def _igb_mae(self, dft, y):
         breakpoints = np.zeros((self.word_length, self.alphabet_size))
         clf = DecisionTreeRegressor(
-            criterion="friedman_mse",
+            criterion="squared_error",
             max_depth=int(np.floor(np.log2(self.alphabet_size))),
             max_leaf_nodes=self.alphabet_size,
             random_state=self.random_state,
@@ -969,7 +969,7 @@ def _fast_fourier_transform(X, norm, dft_length, inverse_sqrt_win_size, norm_std
         for i in range(len(stds)):
             stds[i] = np.std(X[i])
         # stds = np.std(X, axis=1)  # not available in numba
-        stds = np.where(stds < AEON_NUMBA_STD_THRESHOLD, 1, stds)
+        stds = np.where(stds <= AEON_NUMBA_STD_THRESHOLD, 1, stds)
         dft /= stds.reshape(-1, 1)
 
     return dft[:, start:]

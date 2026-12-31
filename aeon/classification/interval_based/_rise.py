@@ -79,7 +79,7 @@ class RandomIntervalSpectralEnsembleClassifier(BaseIntervalForest, BaseClassifie
     n_cases_ : int
         The number of train cases in the training set.
     n_channels_ : int
-        The number of dimensions per case in the training set.
+        The number of channels per case in the training set.
     n_timepoints_ : int
         The length of each series in the training set.
     n_classes_ : int
@@ -178,21 +178,6 @@ class RandomIntervalSpectralEnsembleClassifier(BaseIntervalForest, BaseClassifie
             n_jobs=n_jobs,
             parallel_backend=parallel_backend,
         )
-
-    def _fit(self, X, y):
-        return super()._fit(X, y)
-
-    def _predict(self, X) -> np.ndarray:
-        return super()._predict(X)
-
-    def _predict_proba(self, X) -> np.ndarray:
-        return super()._predict_proba(X)
-
-    def _fit_predict(self, X, y) -> np.ndarray:
-        return super()._fit_predict(X, y)
-
-    def _fit_predict_proba(self, X, y) -> np.ndarray:
-        return super()._fit_predict_proba(X, y)
 
     def temporal_importance_curves(
         self, return_dict=False, normalise_time_points=False
