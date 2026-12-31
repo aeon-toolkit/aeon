@@ -121,8 +121,8 @@ def wdtw_distance(
             _warn_bounding_deprecated()
 
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
         if window is None and itakura_max_slope is None:
             return _wdtw_distance_unbounded(_x, _y, g)
         bounding_matrix = create_bounding_matrix(
@@ -227,8 +227,8 @@ def wdtw_cost_matrix(
             _warn_bounding_deprecated()
 
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
         bounding_matrix = create_bounding_matrix(
             _x.shape[1], _y.shape[1], window, itakura_max_slope
         )
@@ -461,9 +461,10 @@ def wdtw_pairwise_distance(
 
     if y is None:
         return _wdtw_pairwise_distance(_X, window, g, itakura_max_slope, unequal_length)
-    _y, unequal_length = _convert_collection_to_numba_list(
+    _y, y_unequal_length = _convert_collection_to_numba_list(
         y, "y", multivariate_conversion
     )
+    unequal_length = unequal_length or y_unequal_length
     return _wdtw_from_multiple_to_multiple_distance(
         _X, _y, window, g, itakura_max_slope, unequal_length
     )

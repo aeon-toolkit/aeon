@@ -14,12 +14,17 @@ from aeon.testing.utils._mixed_dtypes import (
     MIXED_LENGTHS,
     N_CASES_X,
     N_CASES_Y,
+    RTOL_DOUBLE,
     SHORT_LENGTH,
     WINDOW,
     _call_bounded,
     _make_mixed,
     _mixed_rtol,
 )
+
+N_RANDOM_PAIRS = 50
+MAX_LENGTH = 25
+SPLIT_MERGE_COSTS = [0.0, 0.5, 1.0, 100.0]
 
 
 def _reference_cost_dependent(x, y, z, c):
@@ -116,3 +121,63 @@ def test_msm_pairwise_distance_mixed_dtypes(dtype_y, independent, bounding):
                     msm_cost_matrix, a[i], b[j], bounding, independent=independent
                 )[-1, -1]
         assert_allclose(pw, expected, rtol=_mixed_rtol(dtype_y))
+
+
+def _reference_dependent_msm(x, y, c):
+    """Full cost matrix dependent MSM in plain Python, with no Numba or fastmath."""
+    x_size, y_size = x.shape[1], y.shape[1]
+    cost_matrix = np.empty((x_size, y_size))
+    for i in range(x_size):
+        for j in range(y_size):
+            match = np.sum((x[:, i] - y[:, j]) ** 2)
+            if i == 0 and j == 0:
+                cost_matrix[i, j] = match
+                continue
+            options = []
+            if i > 0 and j > 0:
+                options.append(cost_matrix[i - 1, j - 1] + match)
+            if i > 0:
+                split = _reference_cost_dependent(x[:, i], x[:, i - 1], y[:, j], c)
+                options.append(cost_matrix[i - 1, j] + split)
+            if j > 0:
+                merge = _reference_cost_dependent(y[:, j], x[:, i], y[:, j - 1], c)
+                options.append(cost_matrix[i, j - 1] + merge)
+            cost_matrix[i, j] = min(options)
+    return cost_matrix[-1, -1]
+
+
+@pytest.mark.parametrize("n_channels", [1, 3])
+@pytest.mark.parametrize("integer_valued", [False, True])
+def test_dependent_msm_distance_matches_reference(n_channels, integer_valued):
+    """Unbounded dependent MSM equals a plain Python full cost matrix.
+
+    Small integer values make ties common at the boundary where the split/merge
+    cost jumps, so a change in how ties are handled changes the distance.
+    """
+    rng = np.random.default_rng(0)
+    for _ in range(N_RANDOM_PAIRS):
+        x, y = (
+            rng.normal(size=(n_channels, rng.integers(1, MAX_LENGTH + 1)))
+            for _ in range(2)
+        )
+        if integer_valued:
+            x, y = np.round(x), np.round(y)
+        for c in SPLIT_MERGE_COSTS:
+            assert_allclose(
+                msm_distance(x, y, independent=False, c=c),
+                _reference_dependent_msm(x, y, c),
+                rtol=RTOL_DOUBLE,
+            )
+
+
+@pytest.mark.parametrize("c", [-2.0, -0.5, float("nan")])
+def test_msm_negative_c_raises(c):
+    """A negative split/merge cost must raise instead of giving a negative distance."""
+    x = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
+    y = np.array([1.0, 2.0, 4.0, 4.0, 6.0])
+    with pytest.raises(ValueError, match="c must be a non-negative number"):
+        msm_distance(x, y, c=c)
+    with pytest.raises(ValueError, match="c must be a non-negative number"):
+        msm_cost_matrix(x, y, c=c)
+    with pytest.raises(ValueError, match="c must be a non-negative number"):
+        msm_pairwise_distance(x.reshape(1, 1, -1), c=c)
