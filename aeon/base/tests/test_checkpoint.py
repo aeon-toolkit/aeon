@@ -4,17 +4,33 @@ import json
 import pickle
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 from aeon import __version__
 from aeon.base import CheckpointableMixin
 from aeon.base._checkpoint import _CHECKPOINT_FORMAT_VERSION
 from aeon.classification.convolution_based import Arsenal
-from aeon.testing.mock_estimators import MockClassifier
+from aeon.testing.mock_estimators import MockClassifierFullTags
 
 
-class _Checkpointable(CheckpointableMixin, MockClassifier):
+class _Checkpointable(CheckpointableMixin, MockClassifierFullTags):
     """Small estimator with explicit safe continuation state."""
+
+    _tags = {"capability:checkpointing": True}
+
+    def __init__(self, checkpoint_path=None, checkpoint_interval=None):
+        self.checkpoint_path = checkpoint_path
+        self.checkpoint_interval = checkpoint_interval
+        super().__init__()
+
+    def _fit(self, X, y):
+        super()._fit(X, y)
+        self._checkpoint_ready = True
+        return self
+
+    def _resume_fit(self, X, y):
+        return self._fit(X, y)
 
 
 def _ready_estimator():
@@ -45,6 +61,51 @@ def test_checkpoint_round_trip(tmp_path):
     assert restored.completed_ == estimator.completed_
     restored.completed_.append(4)
     assert estimator.completed_ == [1, 2, 3]
+
+
+@pytest.mark.parametrize("method", ["fit_predict", "fit_predict_proba"])
+def test_only_full_fit_writes_checkpoint(tmp_path, method):
+    """Default cross-validation folds must leave the full model's file alone."""
+    y = np.tile([0, 1], 4)
+    X = np.arange(len(y) * 3).reshape(len(y), 1, -1)
+    path = tmp_path / "full.pkl"
+    classifier = _Checkpointable(checkpoint_path=path, checkpoint_interval=1)
+    with patch.object(
+        _Checkpointable,
+        "save_checkpoint",
+        autospec=True,
+        side_effect=_Checkpointable.save_checkpoint,
+    ) as save:
+        getattr(classifier, method)(X, y, cv_size=2)
+    save.assert_called_once_with(classifier, path)
+    assert _Checkpointable.load_checkpoint(path).metadata_["n_cases"] == len(y)
+
+
+def test_unsupported_resume_keeps_classifier_fitted():
+    """A classifier without resumable train estimates remains usable."""
+    y = np.array([0, 1, 0, 1])
+    X = np.arange(len(y) * 3).reshape(len(y), 1, -1)
+    classifier = _Checkpointable().fit(X, y)
+    expected = classifier.predict(X)
+    with pytest.raises(NotImplementedError, match="train estimates"):
+        classifier.resume_fit_predict_proba(X, y)
+    np.testing.assert_array_equal(classifier.predict(X), expected)
+
+
+@pytest.mark.parametrize("layout", ["strided", "fortran", "np-list"])
+def test_resume_accepts_equivalent_memory_layouts(layout):
+    """Memory layout may change when reloading the same training data."""
+    y = np.tile([0, 0, 1, 1], 2)[::2]
+    X = np.arange(len(y) * 2 * 6).reshape(len(y), 2, -1)[:, :, ::2]
+    if layout == "fortran":
+        X = np.asfortranarray(X)
+    elif layout == "np-list":
+        X = [case[:, : 2 + i % 2] for i, case in enumerate(X)]
+    classifier = _Checkpointable().fit(X, y)
+    reloaded = [case.copy() for case in X] if isinstance(X, list) else X.copy()
+    classifier.resume_fit(reloaded, y.copy())
+    with pytest.raises(ValueError, match="X and y"):
+        classifier.resume_fit(reloaded, y.astype(float))
 
 
 @pytest.mark.parametrize("failure", ["serialisation", "replace"])
@@ -109,6 +170,23 @@ def test_read_checkpoint_metadata_inspects_unloadable(tmp_path):
     with pytest.raises(ValueError, match="format version"):
         _Checkpointable.load_checkpoint(path)
     assert CheckpointableMixin.read_checkpoint_metadata(path)["aeon_version"] == "0.0.0"
+
+
+def test_checkpoint_rejects_incomplete_header(tmp_path):
+    """A JSON object without checkpoint metadata is not a valid header."""
+    path = tmp_path / "checkpoint.pkl"
+    path.write_bytes(b"{}\n")
+    with pytest.raises(ValueError, match="missing required fields"):
+        CheckpointableMixin.read_checkpoint_metadata(path)
+
+
+def test_checkpoint_rejects_boolean_version(tmp_path):
+    """A JSON boolean must not be treated as checkpoint format version one."""
+    path = tmp_path / "checkpoint.pkl"
+    _ready_estimator().save_checkpoint(path)
+    _update_checkpoint_metadata(path, format_version=True)
+    with pytest.raises(ValueError, match="format version"):
+        _Checkpointable.load_checkpoint(path)
 
 
 def test_checkpoint_rejects_non_json_header(tmp_path):

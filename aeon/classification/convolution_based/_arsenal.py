@@ -8,6 +8,7 @@ __all__ = ["Arsenal"]
 
 import time
 from copy import deepcopy
+from numbers import Real
 
 import numpy as np
 from joblib import delayed
@@ -130,7 +131,7 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
         MiniRocket and MultiRocket only. The maximum number of dilations per kernel.
     n_features_per_kernel : int, default=4
         MultiRocket only. The number of features per kernel.
-    time_limit_in_minutes : int, default=0
+    time_limit_in_minutes : float, default=0
         Time contract to limit build time in minutes, overriding n_estimators.
         Default of 0 means n_estimators is used. The contract bounds total
         training time: ``fit`` starts the budget afresh, while ``resume_fit``
@@ -150,10 +151,9 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
         The number of jobs to run in parallel for both `fit` and `predict`.
         ``-1`` means using all processors.
     random_state : int, RandomState instance or None, default=None
-        If `int`, random_state is the seed used by the random number generator;
-        If `RandomState` instance, random_state is the random number generator;
-        If `None`, the random number generator is the `RandomState` instance used
-        by `np.random`.
+        An integer seeds each random number generator.
+        If a `RandomState` instance, each generator starts from a copy of its state.
+        If `None`, fresh seeds are drawn from NumPy's global random state.
     verbose : int, default=0
         Level of output printed during fit. Level 1 reports the fit configuration,
         periodic progress and a final summary. Level 2 and above additionally report
@@ -321,6 +321,19 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
 
         return self
 
+    def _new_rng(self):
+        """Create a private generator without freezing the global random state."""
+        if self.random_state is None or self.random_state is np.random:
+            return check_random_state(np.random.randint(np.iinfo(np.int32).max))
+        return deepcopy(check_random_state(self.random_state))
+
+    def __getstate__(self):
+        """Store the global random module as its pickleable equivalent."""
+        state = super().__getstate__()
+        if self.random_state is np.random:
+            return {**state, "random_state": None}
+        return state
+
     def _predict(self, X) -> np.ndarray:
         """Predicts labels for sequences in X.
 
@@ -334,7 +347,7 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
         y : array-like, shape = [n_cases]
             Predicted class labels.
         """
-        rng = deepcopy(check_random_state(self.random_state))
+        rng = self._new_rng()
         return np.array(
             [
                 self.classes_[int(rng.choice(np.flatnonzero(prob == prob.max())))]
@@ -385,7 +398,7 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
         return probabilities
 
     def _fit_predict(self, X, y) -> np.ndarray:
-        rng = deepcopy(check_random_state(self.random_state))
+        rng = self._new_rng()
         return np.array(
             [
                 self.classes_[int(rng.choice(np.flatnonzero(prob == prob.max())))]
@@ -397,12 +410,14 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
         self._fit_arsenal(X, y, return_train_estimates=True)
         return self._train_estimate_proba()
 
-    def _resume_fit_predict_proba(self, X, y) -> np.ndarray:
+    def _validate_resume_fit_predict_proba(self, X, y):
         if getattr(self, "_train_rng", None) is None:
             raise ValueError(
                 "This fit began with fit, not fit_predict_proba, so it has no "
                 "train estimates to continue; use resume_fit."
             )
+
+    def _resume_fit_predict_proba(self, X, y) -> np.ndarray:
         self._continue_arsenal(X, y)
         return self._train_estimate_proba()
 
@@ -445,13 +460,8 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
         else:
             raise ValueError(f"Invalid Rocket transformer: {self.rocket_transform}")
 
-        # copy, so unrelated code cannot advance the stored generators between calls
-        self._rng = deepcopy(check_random_state(self.random_state))
-        self._train_rng = (
-            deepcopy(check_random_state(self.random_state))
-            if return_train_estimates
-            else None
-        )
+        self._rng = self._new_rng()
+        self._train_rng = self._new_rng() if return_train_estimates else None
         self.estimators_ = []
         self.weights_ = []
         self._train_estimates = []
@@ -469,11 +479,19 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
         self._get_ensemble_target()
 
     def _get_ensemble_target(self):
-        time_limit = self.time_limit_in_minutes * 60
-        if np.isnan(time_limit):
-            raise ValueError("time_limit_in_minutes must not be NaN.")
+        time_limit = self.time_limit_in_minutes
+        if (
+            isinstance(time_limit, bool)
+            or not isinstance(time_limit, Real)
+            or not np.isfinite(time_limit)
+        ):
+            raise ValueError("time_limit_in_minutes must be a finite number.")
         target = self.contract_max_n_estimators if time_limit > 0 else self.n_estimators
-        if not isinstance(target, (int, np.integer)) or target < 1:
+        if (
+            isinstance(target, bool)
+            or not isinstance(target, (int, np.integer))
+            or target < 1
+        ):
             raise ValueError(
                 "The target number of estimators must be a positive integer."
             )
@@ -490,8 +508,8 @@ class Arsenal(CheckpointableMixin, BaseClassifier):
 
     def _continue_arsenal(self, X, y):
         self._n_jobs = check_n_jobs(self.n_jobs)
-        time_limit = self.time_limit_in_minutes * 60
         target = self._get_ensemble_target()
+        time_limit = self.time_limit_in_minutes * 60
         if self.n_estimators_ > target:
             del self.estimators_[target:]
             del self._train_estimates[target:]

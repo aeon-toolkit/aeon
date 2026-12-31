@@ -20,6 +20,19 @@ from aeon import __version__
 _CHECKPOINT_FORMAT_VERSION = 1
 
 
+def _checkpoint_data_hash(X, y):
+    """Hash training values, shapes and dtypes independently of array strides."""
+
+    # Joblib includes strides, even for singleton axes of contiguous arrays.
+    def canonical(array):
+        if isinstance(array, np.ndarray):
+            return array.ravel().reshape(array.shape)
+        return array
+
+    X = [canonical(case) for case in X] if isinstance(X, list) else canonical(X)
+    return joblib_hash((X, canonical(y)), coerce_mmap=True)
+
+
 def _parse_checkpoint_header(file):
     """Parse the JSON header, leaving the handle at the start of the body.
 
@@ -35,6 +48,16 @@ def _parse_checkpoint_header(file):
         ) from e
     if not isinstance(metadata, dict):
         raise ValueError("Checkpoint header is not a JSON object.")
+    required = {
+        "format_version",
+        "aeon_version",
+        "estimator_class",
+        "parameter_signature",
+    }
+    if not required.issubset(metadata):
+        raise ValueError("Checkpoint header is missing required fields.")
+    if type(metadata["format_version"]) is not int:
+        raise ValueError("Checkpoint format version must be an integer.")
     return metadata
 
 
@@ -89,6 +112,7 @@ class CheckpointableMixin:
         A temporary file in the destination directory is flushed and synced,
         then replaces the destination. Failed serialisation leaves the previous
         checkpoint intact. Concurrent writers to the same path are unsupported.
+        If the destination is a symbolic link, the save replaces the link itself.
         """
         if self.get_tag("cant_pickle"):
             raise ValueError("Default checkpointing requires cant_pickle=False.")
@@ -146,12 +170,12 @@ class CheckpointableMixin:
         """
         with Path(filepath).open("rb") as file:
             metadata = _parse_checkpoint_header(file)
-            if metadata.get("format_version") != _CHECKPOINT_FORMAT_VERSION:
+            if metadata["format_version"] != _CHECKPOINT_FORMAT_VERSION:
                 raise ValueError("Unsupported checkpoint format version.")
-            if metadata.get("aeon_version") != __version__:
+            if metadata["aeon_version"] != __version__:
                 warnings.warn(
-                    f"Trying to load a {metadata.get('estimator_class')} checkpoint "
-                    f"written by aeon {metadata.get('aeon_version')} while running "
+                    f"Trying to load a {metadata['estimator_class']} checkpoint "
+                    f"written by aeon {metadata['aeon_version']} while running "
                     f"aeon {__version__}. Continuation state is restored by pickle, "
                     "so an estimator whose attributes have changed between these "
                     "versions may resume incorrectly or fail. Resume in the "
@@ -210,14 +234,14 @@ class CheckpointableMixin:
 
     def _init_checkpoint(self, X, y):
         self._start_checkpoint_timer()
-        self._checkpoint_data_signature = joblib_hash((X, y), coerce_mmap=True)
+        self._checkpoint_data_signature = _checkpoint_data_hash(X, y)
         self._checkpoint_parameter_signature = self._checkpoint_parameter_hash()
         self._checkpoint_ready = False
 
     def _checkpoint_parameter_hash(self):
         return joblib_hash(
             {
-                name: value
+                name: None if name == "random_state" and value is np.random else value
                 for name, value in self.get_params(deep=False).items()
                 if name not in self._checkpoint_mutable_params
             }
@@ -226,7 +250,7 @@ class CheckpointableMixin:
     def _validate_checkpoint(self, X, y):
         if not getattr(self, "_checkpoint_ready", False):
             raise ValueError("No safe continuation state is available; call fit first.")
-        if joblib_hash((X, y), coerce_mmap=True) != self._checkpoint_data_signature:
+        if _checkpoint_data_hash(X, y) != self._checkpoint_data_signature:
             raise ValueError(
                 "Unable to resume fitting: X and y must match the training data "
                 "used in the original fit."

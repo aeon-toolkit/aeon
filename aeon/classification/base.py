@@ -156,15 +156,21 @@ class BaseClassifier(ClassifierMixin, BaseCollectionEstimator):
         self._fit_complete()
         return self
 
-    def _resume_setup(self, X, y):
+    def _resume_setup(self, X, y, *, return_train_estimates=False):
         """Validate a resume call and return the converted data."""
         if not self.get_tag("capability:checkpointing"):
             raise NotImplementedError("This classifier does not support checkpointing.")
+        if return_train_estimates and self._resume_fit_predict_proba is None:
+            raise NotImplementedError(
+                f"{type(self).__name__} does not keep train estimates across a resume."
+            )
         X = self._preprocess_collection(X, store_metadata=False)
         y = self._check_y(y, get_n_cases(X), update_classes=False)
         self._validate_checkpoint(X, y)
-        self._start_checkpoint_timer()
         self._validate_resume_fit(X, y)
+        if return_train_estimates:
+            self._validate_resume_fit_predict_proba(X, y)
+        self._start_checkpoint_timer()
         self.is_fitted = False
         return X, y
 
@@ -207,16 +213,15 @@ class BaseClassifier(ClassifierMixin, BaseCollectionEstimator):
         ``NotImplementedError`` for classifiers that do not keep train estimates
         across a resume, and ``ValueError`` if the fit began with ``fit``.
         """
-        X, y = self._resume_setup(X, y)
+        X, y = self._resume_setup(X, y, return_train_estimates=True)
         probabilities = self._resume_fit_predict_proba(X, y)
         self._fit_complete()
         return probabilities
 
-    def _resume_fit_predict_proba(self, X, y) -> np.ndarray:
-        """Continue training and return train estimates from stored state."""
-        raise NotImplementedError(
-            f"{type(self).__name__} does not keep train estimates across a resume."
-        )
+    def _validate_resume_fit_predict_proba(self, X, y):
+        """Check that the original fit retained the required train estimates."""
+
+    _resume_fit_predict_proba = None
 
     @final
     def predict(self, X) -> np.ndarray:
@@ -767,6 +772,9 @@ class BaseClassifier(ClassifierMixin, BaseCollectionEstimator):
 
         random_state = getattr(self, "random_state", None)
         estimator = _clone_estimator(self, random_state)
+        if self.get_tag("capability:checkpointing"):
+            # Only the model fitted on the full training set owns the checkpoint.
+            estimator.set_params(checkpoint_path=None, checkpoint_interval=None)
 
         n_jobs = getattr(self, "_n_jobs", None)
         if n_jobs is None:

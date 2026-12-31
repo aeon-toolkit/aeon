@@ -61,6 +61,9 @@ provide `checkpoint_path` and `checkpoint_interval` constructor parameters,
 and implement `_resume_fit`. All continuation state must live on the estimator.
 Override `_validate_resume_fit(X, y)` to reject invalid continuation parameters
 before the fitted flag is cleared. This hook must not change fitted state.
+Classifiers that retain train estimates can implement
+`_resume_fit_predict_proba(X, y)`. Use `_validate_resume_fit_predict_proba(X, y)`
+to check that the original fit produced the required estimates before resuming.
 Set `_checkpoint_ready=False` before a batch and set it to `True` only after
 committing results, counters and RNG state; then call `_checkpoint_if_due()`.
 The classifier base handles data signatures and final writes. Provide a small

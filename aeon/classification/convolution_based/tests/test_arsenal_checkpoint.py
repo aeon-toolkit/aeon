@@ -173,6 +173,24 @@ def test_arsenal_resume_validation(training_data):
         Arsenal().resume_fit(X, y)
 
 
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"n_estimators": True},
+        {"time_limit_in_minutes": True},
+        {"time_limit_in_minutes": np.inf},
+    ],
+)
+def test_arsenal_rejects_invalid_limits_on_resume(training_data, params):
+    """Invalid resource limits must leave a completed fit usable."""
+    X, y = training_data
+    classifier = Arsenal(n_kernels=N_KERNELS, n_estimators=1, random_state=0).fit(X, y)
+    classifier.set_params(**params)
+    with pytest.raises(ValueError):
+        classifier.resume_fit(X, y)
+    assert classifier.is_fitted
+
+
 def test_arsenal_contract_budget_persists(training_data):
     """The contract covers total training time across calls, not time per call."""
     X, y = training_data
@@ -203,6 +221,33 @@ def test_arsenal_contract_budget_persists(training_data):
     partial.fit_elapsed_time_ = budget_minutes * 60
     partial.fit(X, y)
     assert partial.n_estimators_ == target_size
+
+
+@pytest.mark.parametrize("random_state", [None, np.random], ids=["none", "module"])
+def test_arsenal_unseeded_fits_draw_fresh_seeds(training_data, tmp_path, random_state):
+    """Fresh fits draw new seeds while a checkpoint keeps its own RNG stream."""
+    X, y = training_data
+    path = tmp_path / "unseeded.pkl"
+    initial_size, target_size = 2, 3
+    classifier = Arsenal(
+        n_kernels=N_KERNELS, n_estimators=initial_size, random_state=random_state
+    )
+    state = np.random.get_state()
+    try:
+        np.random.seed(42)
+        classifier.fit(X, y).save_checkpoint(path)
+        restored = Arsenal.load_checkpoint(path)
+        classifier.fit(X, y)
+        assert [m[0].random_state for m in classifier.estimators_] != [
+            m[0].random_state for m in restored.estimators_
+        ]
+
+        restored.set_params(n_estimators=target_size).resume_fit(X, y)
+        np.random.seed(42)
+        classifier.set_params(n_estimators=target_size).fit(X, y)
+        _assert_same_ensemble(classifier, restored, X)
+    finally:
+        np.random.set_state(state)
 
 
 def test_arsenal_random_state_object(training_data, tmp_path):
@@ -252,8 +297,11 @@ def test_arsenal_resume_fit_predict_proba(training_data, tmp_path):
 
 
 def test_arsenal_resume_fit_predict_proba_needs_train_estimate_fit(training_data):
-    """A fit begun with fit has no train estimates to continue."""
+    """Reject a resume without train estimates and preserve the fitted model."""
     X, y = training_data
     classifier = Arsenal(n_kernels=N_KERNELS, n_estimators=1, random_state=0).fit(X, y)
+    expected = classifier.predict(X)
     with pytest.raises(ValueError, match="train estimates"):
         classifier.resume_fit_predict_proba(X, y)
+    assert classifier.is_fitted
+    np.testing.assert_array_equal(classifier.predict(X), expected)
