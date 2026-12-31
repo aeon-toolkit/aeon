@@ -4,7 +4,6 @@ Interval-based DrCIF regressor extracting catch22 features from random intervals
 periodogram and differences representations as well as the base series.
 """
 
-import numpy as np
 from sklearn.preprocessing import FunctionTransformer
 
 from aeon.base._estimators.interval_based import BaseIntervalForest
@@ -212,15 +211,6 @@ class DrCIFRegressor(BaseIntervalForest, BaseRegressor):
             n_jobs=n_jobs,
             parallel_backend=parallel_backend,
         )
-
-    def _fit(self, X, y):
-        return super()._fit(X, y)
-
-    def _predict(self, X) -> np.ndarray:
-        return super()._predict(X)
-
-    def _fit_predict(self, X, y) -> np.ndarray:
-        return super()._fit_predict(X, y)
 
     @classmethod
     def _get_test_params(cls, parameter_set="default"):

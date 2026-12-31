@@ -7,7 +7,6 @@ periodogram and differences representations as well as the base series.
 __maintainer__ = []
 __all__ = ["DrCIFClassifier"]
 
-import numpy as np
 from sklearn.preprocessing import FunctionTransformer
 
 from aeon.base._estimators.interval_based import BaseIntervalForest
@@ -236,21 +235,6 @@ class DrCIFClassifier(BaseIntervalForest, BaseClassifier):
             parallel_backend=parallel_backend,
             verbose=verbose,
         )
-
-    def _fit(self, X, y):
-        return super()._fit(X, y)
-
-    def _predict(self, X) -> np.ndarray:
-        return super()._predict(X)
-
-    def _predict_proba(self, X) -> np.ndarray:
-        return super()._predict_proba(X)
-
-    def _fit_predict(self, X, y) -> np.ndarray:
-        return super()._fit_predict(X, y)
-
-    def _fit_predict_proba(self, X, y) -> np.ndarray:
-        return super()._fit_predict_proba(X, y)
 
     @classmethod
     def _get_test_params(cls, parameter_set="default"):
