@@ -212,6 +212,7 @@
     :toctree: auto_generated/
     :template: function.rst
 
+    is_constant
     unique_count
     first_order_differences
     first_order_differences_2d
