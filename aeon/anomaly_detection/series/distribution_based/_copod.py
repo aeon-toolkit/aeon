@@ -4,8 +4,6 @@ __maintainer__ = []
 __all__ = ["COPOD"]
 
 
-import numpy as np
-
 from aeon.anomaly_detection.series._pyodadapter import PyODAdapter
 from aeon.utils.validation import check_n_jobs
 from aeon.utils.validation._dependencies import _check_soft_dependencies
@@ -51,15 +49,6 @@ class COPOD(PyODAdapter):
         model = COPOD(n_jobs=self._n_jobs)
         self.n_jobs = n_jobs
         super().__init__(model, window_size=window_size, stride=stride)
-
-    def _fit(self, X: np.ndarray, y: np.ndarray | None = None) -> None:
-        super()._fit(X, y)
-
-    def _predict(self, X: np.ndarray) -> np.ndarray:
-        return super()._predict(X)
-
-    def _fit_predict(self, X: np.ndarray, y: np.ndarray | None = None) -> np.ndarray:
-        return super()._fit_predict(X, y)
 
     @classmethod
     def _get_test_params(cls, parameter_set="default") -> dict:

@@ -179,21 +179,6 @@ class RandomIntervalSpectralEnsembleClassifier(BaseIntervalForest, BaseClassifie
             parallel_backend=parallel_backend,
         )
 
-    def _fit(self, X, y):
-        return super()._fit(X, y)
-
-    def _predict(self, X) -> np.ndarray:
-        return super()._predict(X)
-
-    def _predict_proba(self, X) -> np.ndarray:
-        return super()._predict_proba(X)
-
-    def _fit_predict(self, X, y) -> np.ndarray:
-        return super()._fit_predict(X, y)
-
-    def _fit_predict_proba(self, X, y) -> np.ndarray:
-        return super()._fit_predict_proba(X, y)
-
     def temporal_importance_curves(
         self, return_dict=False, normalise_time_points=False
     ):
