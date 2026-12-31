@@ -123,6 +123,67 @@ class DisjointCNNNetwork(BaseDeepLearningNetwork):
 
         super().__init__()
 
+    def _check_params(self):
+        n = self.n_layers
+        self._n_filters = BaseDeepLearningNetwork._check_layer_param(
+            n, self.n_filters, "filters", default=64
+        )
+        self._kernel_size = BaseDeepLearningNetwork._check_layer_param(
+            n, self.kernel_size, "kernels", default=[8, 5, 5, 3]
+        )
+        self._dilation_rate = BaseDeepLearningNetwork._check_layer_param(
+            n, self.dilation_rate, "dilations", default=1
+        )
+        self._strides = BaseDeepLearningNetwork._check_layer_param(
+            n, self.strides, "strides", default=1
+        )
+        self._padding = BaseDeepLearningNetwork._check_layer_param(
+            n, self.padding, "paddings", default="same"
+        )
+        self._activation = BaseDeepLearningNetwork._check_layer_param(
+            n, self.activation, "activations", allow_none=True
+        )
+        self._use_bias = BaseDeepLearningNetwork._check_layer_param(
+            n, self.use_bias, "biases", default=True
+        )
+        self._kernel_initializer = BaseDeepLearningNetwork._check_layer_param(
+            n, self.kernel_initializer, "kernel initializers", default="he_uniform"
+        )
+
+    def build_base_graph(self, x):
+        import tensorflow as tf
+
+        self._check_params()
+
+        reshape_layer = tf.keras.layers.Reshape(
+            target_shape=(x.shape[1], x.shape[2], 1)
+        )(x)
+
+        x = reshape_layer
+
+        for i in range(self.n_layers):
+            x = self._one_plus_one_d_convolution_layer(
+                input_tensor=x,
+                n_filters=self._n_filters[i],
+                kernel_size=self._kernel_size[i],
+                dilation_rate=self._dilation_rate[i],
+                strides=self._strides[i],
+                padding=self._padding[i],
+                use_bias=self._use_bias[i],
+                activation=self._activation[i],
+                kernel_initializer=self._kernel_initializer[i],
+            )
+            if i < self.n_layers - 1:
+                x = tf.keras.layers.Permute((1, 3, 2))(x)
+
+        max_pool_layer = tf.keras.layers.MaxPooling2D(
+            pool_size=(self.pool_size, 1),
+            strides=self.pool_strides,
+            padding=self.pool_padding,
+        )(x)
+
+        return max_pool_layer
+
     def build_network(self, input_shape, **kwargs):
         """Construct a network and return its input and output layers.
 
@@ -139,127 +200,9 @@ class DisjointCNNNetwork(BaseDeepLearningNetwork):
         """
         import tensorflow as tf
 
-        self._kernel_size_ = (
-            [8, 5, 5, 3] if self.kernel_size is None else self.kernel_size
-        )
-
-        if isinstance(self._kernel_size_, list):
-            if len(self._kernel_size_) != self.n_layers:
-                raise ValueError(
-                    f"Kernel sizes {len(self._kernel_size_)} should be"
-                    f" the same as number of layers but is"
-                    f" not: {self.n_layers}"
-                )
-            self._kernel_size = self._kernel_size_
-        else:
-            self._kernel_size = [self._kernel_size_] * self.n_layers
-
-        if isinstance(self.n_filters, list):
-            if len(self.n_filters) != self.n_layers:
-                raise ValueError(
-                    f"Number of filters {len(self.n_filters)} should be"
-                    f" the same as number of layers but is"
-                    f" not: {self.n_layers}"
-                )
-            self._n_filters = self.n_filters
-        else:
-            self._n_filters = [self.n_filters] * self.n_layers
-
-        if isinstance(self.dilation_rate, list):
-            if len(self.dilation_rate) != self.n_layers:
-                raise ValueError(
-                    f"Number of dilations {len(self.dilation_rate)} should be"
-                    f" the same as number of layers but is"
-                    f" not: {self.n_layers}"
-                )
-            self._dilation_rate = self.dilation_rate
-        else:
-            self._dilation_rate = [self.dilation_rate] * self.n_layers
-
-        if isinstance(self.strides, list):
-            if len(self.strides) != self.n_layers:
-                raise ValueError(
-                    f"Number of strides {len(self.strides)} should be"
-                    f" the same as number of layers but is"
-                    f" not: {self.n_layers}"
-                )
-            self._strides = self.strides
-        else:
-            self._strides = [self.strides] * self.n_layers
-
-        if isinstance(self.padding, list):
-            if len(self.padding) != self.n_layers:
-                raise ValueError(
-                    f"Number of paddings {len(self.padding)} should be"
-                    f" the same as number of layers but is"
-                    f" not: {self.n_layers}"
-                )
-            self._padding = self.padding
-        else:
-            self._padding = [self.padding] * self.n_layers
-
-        if isinstance(self.activation, list):
-            if len(self.activation) != self.n_layers:
-                raise ValueError(
-                    f"Number of activations {len(self.activation)} should be"
-                    f" the same as number of layers but is"
-                    f" not: {self.n_layers}"
-                )
-            self._activation = self.activation
-        else:
-            self._activation = [self.activation] * self.n_layers
-
-        if isinstance(self.use_bias, list):
-            if len(self.use_bias) != self.n_layers:
-                raise ValueError(
-                    f"Number of biases {len(self.use_bias)} should be"
-                    f" the same as number of layers but is"
-                    f" not: {self.n_layers}"
-                )
-            self._use_bias = self.use_bias
-        else:
-            self._use_bias = [self.use_bias] * self.n_layers
-
-        if isinstance(self.kernel_initializer, list):
-            if len(self.kernel_initializer) != self.n_layers:
-                raise ValueError(
-                    f"Number of Kernel initializers {len(self.kernel_initializer)}"
-                    f" should be"
-                    f" the same as number of layers but is"
-                    f" not: {self.n_layers}"
-                )
-            self._kernel_initializer = self.kernel_initializer
-        else:
-            self._kernel_initializer = [self.kernel_initializer] * self.n_layers
-
         input_layer = tf.keras.layers.Input(input_shape)
-        reshape_layer = tf.keras.layers.Reshape(
-            target_shape=(input_shape[0], input_shape[1], 1)
-        )(input_layer)
-
-        x = reshape_layer
-
-        for i in range(self.n_layers):
-            x = self._one_plus_one_d_convolution_layer(
-                input_tensor=x,
-                n_filters=self._n_filters[i],
-                kernel_size=self._kernel_size[i],
-                dilation_rate=self._dilation_rate[i],
-                strides=self._strides[i],
-                padding=self._padding[i],
-                use_bias=self._use_bias[i],
-                activation=self._activation[i],
-                kernel_initializer=self._kernel_initializer[i],
-            )
-
-        max_pool_layer = tf.keras.layers.MaxPooling2D(
-            pool_size=(self.pool_size, 1),
-            strides=self.pool_strides,
-            padding=self.pool_padding,
-        )(x)
-
+        max_pool_layer = self.build_base_graph(input_layer)
         gap = tf.keras.layers.GlobalAveragePooling2D()(max_pool_layer)
-
         projection_head = tf.keras.layers.Dense(
             self.hidden_fc_units, activation=self.activation_fc
         )(gap)
@@ -304,7 +247,5 @@ class DisjointCNNNetwork(BaseDeepLearningNetwork):
 
         spatial_conv = tf.keras.layers.BatchNormalization()(spatial_conv)
         spatial_conv = tf.keras.layers.Activation(activation=activation)(spatial_conv)
-
-        spatial_conv = tf.keras.layers.Permute((1, 3, 2))(spatial_conv)
 
         return spatial_conv

@@ -48,7 +48,6 @@ class RandomOverSampler(BaseCollectionTransformer):
         super().__init__()
 
     def _fit(self, X, y=None):
-        self._random_state = check_random_state(self.random_state)
         unique, counts = np.unique(y, return_counts=True)
         target_stats = dict(zip(unique, counts))
         n_sample_majority = max(target_stats.values())
@@ -69,14 +68,13 @@ class RandomOverSampler(BaseCollectionTransformer):
             )
         X_resampled = [X.copy()]
         y_resampled = [y.copy()]
+        rng = check_random_state(self.random_state)
 
         for class_sample, n_samples in self.sampling_strategy_.items():
             if n_samples == 0:
                 continue
             target_class_indices = np.flatnonzero(y == class_sample)
-            choose = self._random_state.choice(
-                target_class_indices, size=n_samples, replace=True
-            )
+            choose = rng.choice(target_class_indices, size=n_samples, replace=True)
             X_resampled.append(X[choose])
             y_resampled.append(y[choose])
 

@@ -47,9 +47,8 @@ class KASBA(BaseClusterer):
         Maximum number of iterations of the k-means algorithm before it is forcibly
         stopped.
     tol : float, default=1e-6
-        Relative tolerance in regard to Frobenius norm of the difference
-        in the cluster centers of two consecutive iterations to declare
-        convergence.
+        Absolute tolerance on the change in cost between iterations of barycenter
+        averaging. The outer clustering loop checks for unchanged cluster labels.
     distance_params : dict, default=None
         Dictionary containing kwargs for the distance being used. For example if you
         wanted to specify a cost for MSM you would pass
@@ -136,30 +135,34 @@ class KASBA(BaseClusterer):
         self.inertia_ = None
         self.n_iter_ = 0
 
-        self._random_state = None
         self._distance_params = {}
 
         super().__init__()
 
     def _fit(self, X: np.ndarray, y=None):
         self._check_params(X)
+        rng = check_random_state(self.random_state)
         cluster_centers, labels, distances_to_centers = (
             _kmeans_plus_plus_center_initialiser(
                 X=X,
                 n_clusters=self.n_clusters,
-                random_state=self._random_state,
+                random_state=rng,
                 distance=self.distance,
                 distance_params=self._distance_params,
                 n_jobs=1,
                 return_distance_and_labels=True,
             )
         )
-        self.labels_, self.cluster_centers_, self.inertia_, self.n_iter_ = self._kasba(
-            X,
-            cluster_centers,
-            distances_to_centers,
-            labels,
-        )
+        try:
+            self.labels_, self.cluster_centers_, self.inertia_, self.n_iter_ = (
+                self._kasba(X, cluster_centers, distances_to_centers, labels, rng=rng)
+            )
+        except EmptyClusterError as err:
+            raise ValueError(
+                "Unable to find a valid cluster configuration with parameters "
+                "specified (empty clusters kept forming). Try lowering your "
+                "n_clusters."
+            ) from err
 
         return self
 
@@ -183,6 +186,7 @@ class KASBA(BaseClusterer):
         cluster_centers,
         distances_to_centers,
         labels,
+        rng,
     ):
         inertia = np.inf
         prev_inertia = np.inf
@@ -194,6 +198,7 @@ class KASBA(BaseClusterer):
                 cluster_centers,
                 labels,
                 distances_to_centers,
+                rng=rng,
             )
 
             labels, distances_to_centers, inertia = self._fast_assign(
@@ -277,9 +282,14 @@ class KASBA(BaseClusterer):
         cluster_centers,
         labels,
         distances_to_centers,
+        rng,
     ):
         for j in range(self.n_clusters):
             current_cluster_indices = labels == j
+
+            # An empty cluster has nothing to average, keep its previous centre
+            if not np.any(current_cluster_indices):
+                continue
 
             previous_distance_to_center = distances_to_centers[current_cluster_indices]
             previous_cost = np.sum(previous_distance_to_center)
@@ -292,7 +302,7 @@ class KASBA(BaseClusterer):
                 max_iters=50,
                 tol=self.tol,
                 verbose=self.verbose,
-                random_state=self._random_state,
+                random_state=rng,
                 ba_subset_size=self.ba_subset_size,
                 initial_step_size=self.initial_step_size,
                 decay_rate=self.decay_rate,
@@ -331,8 +341,6 @@ class KASBA(BaseClusterer):
         return labels, cluster_centers, distances_to_centers
 
     def _check_params(self, X: np.ndarray) -> None:
-        self._random_state = check_random_state(self.random_state)
-
         if self.n_clusters > X.shape[0]:
             raise ValueError(
                 f"n_clusters ({self.n_clusters}) cannot be larger than "

@@ -22,6 +22,9 @@ from aeon.transformations.collection.channel_selection.base import BaseChannelSe
 def _detect_knee_point(values: list[float], indices: list[int]) -> list[int]:
     """Find elbow point."""
     n_points = len(values)
+    if n_points == 1:
+        return indices
+
     all_coords = np.vstack((range(n_points), values)).T
     first_point = all_coords[0]
     line_vec = all_coords[-1] - all_coords[0]
@@ -64,8 +67,10 @@ def _create_distance_matrix(
 
     """
     if prototype.shape[0] != len(class_vals):
-        raise ValueError(f"Prototype {prototype.shape[0]} and \
-            class values {len(class_vals)} must be of same length.")
+        raise ValueError(
+            f"Prototype {prototype.shape[0]} and \
+            class values {len(class_vals)} must be of same length."
+        )
 
     distance_pair = list(itertools.combinations(range(0, class_vals.shape[0]), 2))
     # create a dictionary of class values and their indices

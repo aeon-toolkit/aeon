@@ -6,6 +6,7 @@ from inspect import isclass, signature
 
 import joblib
 import numpy as np
+from sklearn.neighbors import BallTree, KDTree
 
 from aeon.similarity_search import BaseSimilaritySearch
 from aeon.similarity_search.subsequence._base import BaseSubsequenceSearch
@@ -110,9 +111,40 @@ def _assert_predict_probabilities(y_proba, datatype, split="test", n_classes=Non
     assert np.allclose(np.sum(y_proba, axis=1), 1)
 
 
-def _holds_deep_learning_state(value, depth=0):
-    """Whether a value is, or holds within a container or object, a keras object."""
-    if type(value).__module__.split(".")[0] == "keras":
+def _assert_predict_is_max_probability(y_pred, y_proba, labels=None):
+    """Assert each prediction has the highest predict_proba probability.
+
+    Any label tied for the highest probability is accepted, as predict may break
+    ties at random. ``labels`` gives the label of each ``y_proba`` column, such as
+    ``classes_``. If None, predictions are column indices.
+    """
+    if labels is None:
+        pred_idx = np.asarray(y_pred).astype(int)
+    else:
+        label_idx = {c: i for i, c in enumerate(labels)}
+        pred_idx = np.array([label_idx[c] for c in y_pred])
+    assert np.all((pred_idx >= 0) & (pred_idx < y_proba.shape[1])), (
+        f"predict returned {y_pred}, which has no column in predict_proba of shape "
+        f"{y_proba.shape}"
+    )
+
+    is_max = np.isclose(y_proba, y_proba.max(axis=1, keepdims=True))
+    bad = np.flatnonzero(~is_max[np.arange(len(pred_idx)), pred_idx])
+    assert len(bad) == 0, (
+        f"Inconsistent predict() and predict_proba() outputs for cases {bad}: "
+        f"predict returned {np.asarray(y_pred)[bad]}, predict_proba returned "
+        f"{y_proba[bad]}" + ("" if labels is None else f" for labels {labels}")
+    )
+
+
+def _holds_state(value, is_state, depth=0):
+    """Whether a value is, or holds within a container or object, framework state.
+
+    ``is_state`` identifies the objects to look for. The search stops at a depth
+    of two, which is enough to reach state held in an object, or in a container
+    of objects, on a fitted estimator.
+    """
+    if is_state(value):
         return True
     if depth >= 2:
         return False
@@ -126,7 +158,27 @@ def _holds_deep_learning_state(value, depth=0):
     else:
         return False
 
-    return any(_holds_deep_learning_state(item, depth + 1) for item in items)
+    return any(_holds_state(item, is_state, depth + 1) for item in items)
+
+
+def _is_deep_learning_state(value):
+    """Whether a value is a keras object."""
+    return type(value).__module__.split(".")[0] == "keras"
+
+
+def _is_sklearn_neighbors_state(value):
+    """Whether a value is a fitted sklearn neighbour tree."""
+    return isinstance(value, (BallTree, KDTree))
+
+
+def _holds_deep_learning_state(value, depth=0):
+    """Whether a value is, or holds within a container or object, a keras object."""
+    return _holds_state(value, _is_deep_learning_state, depth)
+
+
+def _holds_sklearn_neighbors_state(value, depth=0):
+    """Whether a value is, or holds within a container or object, a neighbour tree."""
+    return _holds_state(value, _is_sklearn_neighbors_state, depth)
 
 
 def _snapshot_state(estimator):
@@ -146,7 +198,10 @@ def _snapshot_state(estimator):
         cannot be detected.
 
         ``keras`` changes its own state during predict, so its objects are
-        compared by reference.
+        compared by reference. sklearn's ``BallTree`` and ``KDTree`` record
+        query counters on the fitted tree, so they are compared by reference
+        too: querying a tree changes it without affecting the fit or the
+        prediction.
     """
     state = {}
     deep_learning = (
@@ -154,7 +209,11 @@ def _snapshot_state(estimator):
     )
 
     for name, value in vars(estimator).items():
-        if not (deep_learning and _holds_deep_learning_state(value)):
+        exempt = (
+            deep_learning and _holds_deep_learning_state(value)
+        ) or _holds_sklearn_neighbors_state(value)
+
+        if not exempt:
             try:
                 state[name] = ("hash", joblib.hash(value))
                 continue

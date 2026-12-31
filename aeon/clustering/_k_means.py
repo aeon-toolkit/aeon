@@ -60,10 +60,21 @@ class TimeSeriesKMeans(BaseClusterer):
         n_timepoints)
         and contains the time series to use as centroids.
     distance : str or Callable, default='msm'
-        Distance method to compute similarity between time series. A list of valid
-        strings for measures can be found in the documentation for
-        :func:`aeon.distances.get_distance_function`. If a callable is passed it must be
-        a function that takes two 2d numpy arrays as input and returns a float.
+        Distance method used to assign time series to clusters. For barycentre
+        averaging methods ('ba', 'petitjean', 'subgradient', 'kasba'),
+        the averaging distance must be one of the distances listed in
+        ``aeon.clustering.averaging.VALID_BA_DISTANCE_METHODS``.
+        By default, these methods use the clustering distance for averaging
+        if it's a string. With a callable clustering distance, barycentre averaging
+        requires an explicitly specified supported averaging distance through
+        ``average_params``; otherwise, a ``ValueError`` is raised.
+        You can override the averaging distance using
+        ``average_params={"distance": "dtw"}``.
+        The 'mean' and 'shift_scale' averaging methods don't have this
+        restriction. See :func:`aeon.distances.get_distance_function`
+        for available clustering distances.
+        If a callable is passed, it must take two 2d numpy arrays as input
+        and return a float.
     n_init : int, default=10
         Number of times the k-means algorithm will be run with different
         centroid seeds. The final result will be the best output of n_init
@@ -72,9 +83,8 @@ class TimeSeriesKMeans(BaseClusterer):
         Maximum number of iterations of the k-means algorithm for a single
         run.
     tol : float, default=1e-6
-        Relative tolerance with regards to Frobenius norm of the difference
-        in the cluster centers of two consecutive iterations to declare
-        convergence.
+        Absolute tolerance on the change in inertia between consecutive iterations.
+        The run stops when the absolute change is less than ``tol``.
     verbose : bool, default=False
         Verbosity mode.
     random_state : int, np.random.RandomState instance or None, default=None
@@ -85,13 +95,14 @@ class TimeSeriesKMeans(BaseClusterer):
         If `None`, the random number generator is the `RandomState` instance used
         by `np.random`.
     averaging_method : str or Callable, default='ba'
-        Averaging method to compute the average of a cluster. Any of the following
-        strings are valid: ['mean', 'ba']. If a Callable is provided must take the form
+        Averaging method to compute the average of a cluster. Supported strings are
+        ['mean', 'shift_scale', 'ba', 'subgradient', 'kasba', 'petitjean'].
+        If a Callable is provided it must take the form
         Callable[[np.ndarray], np.ndarray].
         If you specify 'ba' then by default the distance method used will be the same
         as the distance method used for clustering. If you wish to use a different
         distance method you can specify it by passing {"distance": "dtw"} as
-        averaging_params. BA yields 'better' clustering results but is very
+        average_params. BA yields 'better' clustering results but is very
         computationally expensive so you may want to consider setting a bounding window
         or using a different averaging method if time complexity is a concern.
     distance_params : dict, default=None
@@ -200,7 +211,6 @@ class TimeSeriesKMeans(BaseClusterer):
         self.inertia_ = None
         self.n_iter_ = 0
 
-        self._random_state = None
         self._init = None
         self._averaging_method = None
         self._average_params = None
@@ -209,6 +219,7 @@ class TimeSeriesKMeans(BaseClusterer):
 
     def _fit(self, X: np.ndarray, y=None):
         self._check_params(X)
+        rng = check_random_state(self.random_state)
 
         best_centers = None
         best_inertia = np.inf
@@ -217,7 +228,7 @@ class TimeSeriesKMeans(BaseClusterer):
 
         for _ in range(self.n_init):
             try:
-                labels, centers, inertia, n_iters = self._fit_one_init(X)
+                labels, centers, inertia, n_iters = self._fit_one_init(X, rng)
                 if inertia < best_inertia:
                     best_centers = centers
                     best_labels = labels
@@ -240,9 +251,9 @@ class TimeSeriesKMeans(BaseClusterer):
         self.cluster_centers_ = best_centers
         self.n_iter_ = best_iters
 
-    def _fit_one_init(self, X: np.ndarray) -> tuple:
+    def _fit_one_init(self, X: np.ndarray, rng: np.random.RandomState) -> tuple:
         if isinstance(self._init, Callable):
-            cluster_centres = self._init(X=X)
+            cluster_centres = self._init(X=X, random_state=rng)
         else:
             cluster_centres = self._init.copy()
         prev_inertia = np.inf
@@ -268,7 +279,7 @@ class TimeSeriesKMeans(BaseClusterer):
                 )
 
             if self.verbose:
-                print("%.3f" % curr_inertia, end=" --> ")  # noqa: T001, T201
+                print(f"{curr_inertia:.3f}", end=" --> ")  # noqa: T001, T201
 
             change_in_centres = np.abs(prev_inertia - curr_inertia)
             prev_inertia = curr_inertia
@@ -278,9 +289,16 @@ class TimeSeriesKMeans(BaseClusterer):
                 break
 
             # Compute new cluster centres
+            avg_params = self._average_params
+            if (
+                isinstance(self.averaging_method, str)
+                and "random_state" not in avg_params
+                and self.averaging_method not in ["shift_scale", "mean"]
+            ):
+                avg_params = {**avg_params, "random_state": rng}
             for j in range(self.n_clusters):
                 cluster_centres[j] = self._averaging_method(
-                    X[curr_labels == j], **self._average_params
+                    X[curr_labels == j], **avg_params
                 )
 
             if self.verbose:
@@ -299,7 +317,6 @@ class TimeSeriesKMeans(BaseClusterer):
         return pairwise_matrix.argmin(axis=1)
 
     def _check_params(self, X: np.ndarray) -> None:
-        self._random_state = check_random_state(self.random_state)
         self._n_jobs = check_n_jobs(self.n_jobs)
 
         # Set up distance_params before init logic (needed for kmeans++ initializer)
@@ -312,7 +329,7 @@ class TimeSeriesKMeans(BaseClusterer):
             init=self.init,
             X=X,
             n_clusters=self.n_clusters,
-            random_state=self._random_state,
+            random_state=None,
             distance=self.distance,
             distance_params=self._distance_params,
             n_jobs=self._n_jobs,
@@ -323,46 +340,44 @@ class TimeSeriesKMeans(BaseClusterer):
         else:
             self._average_params = self.average_params.copy()
 
-        # Add the distance to average params
-        if "distance" not in self._average_params and self.averaging_method not in [
-            "mean",
-            "shift_scale",
-        ]:
-            # Must be a str and a valid distance for ba averaging
-            if isinstance(self.distance, str):
-                if (
-                    self.averaging_method == "ba"
-                    and self.distance not in VALID_BA_DISTANCE_METHODS
-                ):
-                    raise ValueError(
-                        f"Invalid distance passed for ba. "
-                        f"Valid distances are: {VALID_BA_DISTANCE_METHODS}"
-                    )
-                self._average_params["distance"] = self.distance
-            else:
-                # Invalid distance passed for ba so default to dba
-                self._average_params["distance"] = "dtw"
-
-        if (
-            "random_state" not in self._average_params
-            and self.averaging_method not in ["shift_scale", "mean"]
-        ):
-            self._average_params["random_state"] = self._random_state
-
+        # Resolve the averaging method before distance-specific validation so an
+        # invalid method is not masked by a callable-distance restriction.
         if self.averaging_method == "ba":
             self._averaging_method = elastic_barycenter_average
         else:
             self._averaging_method = _resolve_average_callable(self.averaging_method)
+
+        # Add distance, random_state, and n_jobs to average params for string methods
+        if isinstance(self.averaging_method, str):
+            needs_distance = self.averaging_method not in ["mean", "shift_scale"]
+            if "distance" not in self._average_params and needs_distance:
+                # Must be a str and a valid distance for ba averaging
+                if isinstance(self.distance, str):
+                    if (
+                        self.averaging_method == "ba"
+                        and self.distance not in VALID_BA_DISTANCE_METHODS
+                    ):
+                        raise ValueError(
+                            f"Invalid distance passed for ba. "
+                            f"Valid distances are: {VALID_BA_DISTANCE_METHODS}"
+                        )
+                    self._average_params["distance"] = self.distance
+                else:
+                    raise ValueError(
+                        "A callable distance cannot be used with barycentre averaging. "
+                        "Use averaging_method='mean' or provide a string distance "
+                        "that supports barycentre averaging."
+                    )
+
+            # Mean is the only one that n_jobs doesn't support
+            if self.averaging_method != "mean":
+                self._average_params["n_jobs"] = self._n_jobs
 
         if self.n_clusters > X.shape[0]:
             raise ValueError(
                 f"n_clusters ({self.n_clusters}) cannot be larger than "
                 f"n_cases ({X.shape[0]})"
             )
-
-        # Mean is the only one that n_jobs doesn't support
-        if isinstance(self.averaging_method, str) and self.averaging_method != "mean":
-            self._average_params["n_jobs"] = self._n_jobs
 
     def _handle_empty_cluster(
         self,

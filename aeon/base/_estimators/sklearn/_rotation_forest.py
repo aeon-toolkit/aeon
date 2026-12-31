@@ -8,12 +8,9 @@ __maintainer__ = ["MatthewMiddlehurst"]
 __all__ = ["BaseRotationForest"]
 
 import time
-import warnings
 
 import numpy as np
-import pandas as pd
 from joblib import delayed
-from scipy.sparse import issparse
 from sklearn.base import BaseEstimator, is_classifier
 from sklearn.exceptions import NotFittedError
 from sklearn.tree import (
@@ -27,6 +24,7 @@ from sklearn.utils.validation import validate_data
 
 from aeon.base._base import _clone_estimator
 from aeon.utils._parallel import _run_jobs
+from aeon.utils.sklearn import _check_sklearn_X, _reset_sklearn_estimator
 from aeon.utils.validation import check_n_jobs
 
 
@@ -106,13 +104,6 @@ class BaseRotationForest(BaseEstimator):
         classifiers and the sklearn ``DecisionTreeRegressor`` using MSE as a
         splitting measure for regressors. Pass a configured estimator to
         change tree parameters such as the criterion or depth.
-    pca_solver : str, default="deprecated"
-        Has no effect. The group PCA is always computed with an exact
-        eigendecomposition of the covariance matrix, equivalent to the
-        scikit-learn PCA "full" solver.
-
-        .. deprecated:: 1.6.0
-            ``pca_solver`` has no effect and will be removed in v1.7.0.
     time_limit_in_minutes : int, default=0
         Time contract to limit build time in minutes, overriding ``n_estimators``.
         Default of `0` means ``n_estimators`` is used.
@@ -145,7 +136,6 @@ class BaseRotationForest(BaseEstimator):
         max_group: int = 3,
         remove_proportion: float = 0.5,
         base_estimator: BaseEstimator | None = None,
-        pca_solver: str = "deprecated",
         time_limit_in_minutes: float = 0.0,
         contract_max_n_estimators: int = 500,
         n_jobs: int = 1,
@@ -157,7 +147,6 @@ class BaseRotationForest(BaseEstimator):
         self.max_group = max_group
         self.remove_proportion = remove_proportion
         self.base_estimator = base_estimator
-        self.pca_solver = pca_solver
         self.time_limit_in_minutes = time_limit_in_minutes
         self.contract_max_n_estimators = contract_max_n_estimators
         self.n_jobs = n_jobs
@@ -167,22 +156,14 @@ class BaseRotationForest(BaseEstimator):
         super().__init__()
 
     def _fit_rotf(self, X, y, save_transformed_data: bool = False):
-        if self.pca_solver != "deprecated":
-            warnings.warn(
-                "The pca_solver parameter is deprecated and has no effect, it "
-                "will be removed in v1.7.0. The group PCA is always computed "
-                "with an exact eigendecomposition equivalent to the "
-                "scikit-learn PCA 'full' solver.",
-                DeprecationWarning,
-                stacklevel=2,
-            )
+        _reset_sklearn_estimator(self)
 
         # cache the task type once rather than calling is_classifier repeatedly
         # in the per-group/per-estimator inner loops
         self._is_classifier = is_classifier(self)
 
         # data processing
-        X = self._check_X(X)
+        X = _check_sklearn_X(self, X)
         X, y = validate_data(self, X=X, y=y, ensure_min_samples=2, accept_sparse=False)
 
         if self._is_classifier:
@@ -663,6 +644,10 @@ class BaseRotationForest(BaseEstimator):
 
         return results
 
+    def __sklearn_is_fitted__(self):
+        """Check fitted status and return a Boolean value."""
+        return getattr(self, "_is_fitted", False)
+
     def _check_is_fitted(self):
         if not hasattr(self, "_is_fitted") or not self._is_fitted:
             raise NotFittedError(
@@ -672,7 +657,7 @@ class BaseRotationForest(BaseEstimator):
 
     def _prepare_predict_X(self, X):
         """Validate, subset and normalise X for prediction."""
-        X = self._check_X(X)
+        X = _check_sklearn_X(self, X)
         X = validate_data(self, X=X, reset=False, accept_sparse=False)
 
         # replace missing values with 0 and remove useless attributes
@@ -712,28 +697,3 @@ class BaseRotationForest(BaseEstimator):
                 current_attribute += 1
 
         return groups
-
-    def _check_X(self, X):
-        if issparse(X):
-            return X
-
-        task = "classifier" if is_classifier(self) else "regressor"
-        msg = (
-            f"{self.__class__.__name__} is not a time series {task}. "
-            "A valid sklearn input such as a 2d numpy array is required."
-            "Sparse input formats are currently not supported."
-        )
-        if isinstance(X, pd.DataFrame):
-            X = X.to_numpy()
-        else:
-            try:
-                X = np.array(X)
-            except Exception:
-                raise ValueError(msg)
-
-        if isinstance(X, np.ndarray) and len(X.shape) == 3 and X.shape[1] == 1:
-            X = np.reshape(X, (X.shape[0], -1))
-        elif not isinstance(X, np.ndarray) or len(X.shape) > 2:
-            raise ValueError(msg)
-
-        return X

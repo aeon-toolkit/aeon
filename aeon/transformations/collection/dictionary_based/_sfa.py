@@ -20,6 +20,7 @@ from sklearn.preprocessing import KBinsDiscretizer
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
 from aeon.transformations.collection import BaseCollectionTransformer
+from aeon.utils.numba.general import AEON_NUMBA_STD_THRESHOLD
 from aeon.utils.validation import check_n_jobs
 
 # The binning methods to use: equi-depth, equi-width, information gain or kmeans
@@ -244,7 +245,7 @@ class SFA(BaseCollectionTransformer):
             raise ValueError(
                 "Typed Dictionaries can only handle 64 bit words. "
                 "ceil(log2(alphabet_size)) * word_length must be less than or equal "
-                "to 64."
+                "to 64. "
                 "With bi-grams or skip-grams enabled, this bit limit is 32."
             )
 
@@ -657,7 +658,7 @@ class SFA(BaseCollectionTransformer):
         start = 2 if self.norm else 0
 
         s = np.std(series)
-        std = s if s > 1e-8 else 1
+        std = s if s > AEON_NUMBA_STD_THRESHOLD else 1
 
         X_fft = np.fft.rfft(series)
         reals = np.real(X_fft)
@@ -709,20 +710,24 @@ class SFA(BaseCollectionTransformer):
 
         dft = np.zeros(output_length - start)
         for i in range(c, int(output_length / 2)):
+            # at multiples of the Nyquist frequency sin(pi * n * k) is exactly 0,
+            # but math.sin returns rounding noise, so leave the imaginary part at 0
+            exact_zero_imag = (2 * i) % len(series) == 0
             for n in range(len(series)):
                 dft[(i - c) * 2] += series[n] * math.cos(
                     2 * math.pi * n * i / len(series)
                 )
-                dft[(i - c) * 2 + 1] += -series[n] * math.sin(
-                    2 * math.pi * n * i / len(series)
-                )
+                if not exact_zero_imag:
+                    dft[(i - c) * 2 + 1] += -series[n] * math.sin(
+                        2 * math.pi * n * i / len(series)
+                    )
 
         if apply_normalising_factor:
             if lower_bounding:
                 dft[1::2] = dft[1::2] * -1  # lower bounding
 
             std = np.std(series)
-            if std == 0:
+            if std <= AEON_NUMBA_STD_THRESHOLD:
                 std = 1
             dft *= inverse_sqrt_win_size / std
 
@@ -785,7 +790,9 @@ class SFA(BaseCollectionTransformer):
         phis = np.zeros(length)
         for i in range(int(length / 2)):
             phis[i * 2] += math.cos(2 * math.pi * (-i) / window_size)
-            phis[i * 2 + 1] += -math.sin(2 * math.pi * (-i) / window_size)
+            if (2 * i) % window_size != 0:
+                # sin is exactly 0 at multiples of pi, math.sin returns ~1e-16
+                phis[i * 2 + 1] += -math.sin(2 * math.pi * (-i) / window_size)
         return phis
 
     @staticmethod
@@ -1034,7 +1041,7 @@ class SFA(BaseCollectionTransformer):
         r_window_length = 1 / window_size
         mean = series_sum * r_window_length
         buf = math.sqrt(square_sum * r_window_length - mean * mean)
-        stds[0] = buf if buf > 1e-8 else 1
+        stds[0] = buf if buf > AEON_NUMBA_STD_THRESHOLD else 1
 
         for w in range(1, end):
             series_sum += series[w + window_size - 1] - series[w - 1]
@@ -1044,7 +1051,7 @@ class SFA(BaseCollectionTransformer):
                 - series[w - 1] * series[w - 1]
             )
             buf = math.sqrt(square_sum * r_window_length - mean * mean)
-            stds[w] = buf if buf > 1e-8 else 1
+            stds[w] = buf if buf > AEON_NUMBA_STD_THRESHOLD else 1
 
         return stds
 
