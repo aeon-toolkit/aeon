@@ -59,3 +59,12 @@ def test_window_size_than_one():
     with pytest.raises(ValueError):
         e = ExponentialSmoothing(window_size=0)
         e.fit_transform(TEST_DATA[0])
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int64])
+def test_exp_smoothing_dtype(dtype):
+    """Test ExponentialSmoothing preserves float32 and returns float64 otherwise."""
+    X = np.arange(1, 21, dtype=dtype).reshape(2, 10)
+    Xt = ExponentialSmoothing(0.5).fit_transform(X)
+    expected_dtype = np.float32 if dtype == np.float32 else np.float64
+    assert Xt.dtype == expected_dtype
