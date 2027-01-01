@@ -128,8 +128,8 @@ def lcss_distance(
             _warn_bounding_deprecated()
 
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
         if window is None and itakura_max_slope is None:
             return _lcss_distance_unbounded(_x, _y, epsilon)
         bounding_matrix = create_bounding_matrix(
@@ -216,8 +216,8 @@ def lcss_cost_matrix(
             _warn_bounding_deprecated()
 
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
         bounding_matrix = create_bounding_matrix(
             _x.shape[1], _y.shape[1], window, itakura_max_slope
         )
@@ -558,8 +558,8 @@ def lcss_alignment_path(
 
     bounding_matrix = create_bounding_matrix(x_size, y_size, window, itakura_max_slope)
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
         cost_matrix = _lcss_cost_matrix(_x, _y, bounding_matrix, epsilon)
         distance = 1 - (float(cost_matrix[x_size, y_size] / min(x_size, y_size)))
         return (

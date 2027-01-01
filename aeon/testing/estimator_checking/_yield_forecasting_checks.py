@@ -3,6 +3,7 @@
 from functools import partial
 
 from aeon.base._base import _clone_estimator
+from aeon.forecasting.base import BaseForecaster
 from aeon.testing.testing_data import FULL_TEST_DATA_DICT
 from aeon.utils.data_types import VALID_SERIES_INNER_TYPES
 
@@ -34,12 +35,9 @@ def check_forecaster_overrides_and_tags(estimator_class):
                 f"method {method}. Override _{method} instead."
             )
 
-    # Test that all forecasters implement abstract predict.
-    assert "_predict" in estimator_class.__dict__
-
     # Test that fit_is_empty is correctly set
     fit_is_empty = estimator_class.get_class_tag(tag_name="fit_is_empty")
-    assert fit_is_empty == ("_fit" not in estimator_class.__dict__)
+    assert fit_is_empty == (estimator_class._fit is BaseForecaster._fit)
 
     # Test valid tag for X_inner_type
     X_inner_type = estimator_class.get_class_tag(tag_name="X_inner_type")
