@@ -31,7 +31,14 @@ def test_same_size_content_change_invalidates_cache(tmp_path, monkeypatch):
     src.write_text("x = a + b\n", encoding="utf-8")
     size_v1 = src.stat().st_size
     index_path = tmp_path / "mod.nbi"
-    ...
+
+    stamp_v1 = (
+        caching._hash_file_contents(src),
+        caching._normalize_relpath(src, root=tmp_path),
+    )
+    cache_v1 = _DummyIndexCache(index_path, stamp_v1)
+    cache_v1.save({"sig": "compiled_v1"})
+
     # Same byte length ("+" -> "-"), different content
     src.write_text("x = a - b\n", encoding="utf-8")
     assert src.stat().st_size == size_v1
