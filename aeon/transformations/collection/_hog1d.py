@@ -68,7 +68,8 @@ class HOG1DTransformer(BaseCollectionTransformer):
             inst = self._calculate_hog1ds(X[i][0])
             transX.append(inst)
             # Convert to numpy array
-        transX = np.asarray(transX)
+        out_dtype = np.float32 if X.dtype == np.float32 else np.float64
+        transX = np.asarray(transX, dtype=out_dtype)
         transX = np.reshape(transX, [transX.shape[0], 1, transX.shape[1]])
         return transX
 
