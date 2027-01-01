@@ -1696,6 +1696,9 @@ def _entropy(class_counts, n):
             h -= p * math.log(p)
     return h
 
+# Matches sklearn.tree._splitter.FEATURE_THRESHOLD
+_FEATURE_THRESHOLD = 1e-7
+
 
 @njit(cache=True)
 def _best_split(xs, ys, start, end, n_classes, n_total):
@@ -1707,7 +1710,7 @@ def _best_split(xs, ys, start, end, n_classes, n_total):
     (H - weighted child H), so it is comparable across nodes.
     """
     n_node = end - start
-    if n_node < 2:
+    if n_node < 2 or xs[end - 1] <= xs[start] + _FEATURE_THRESHOLD:
         return -1.0, -1, 0.0
 
     counts = np.zeros(n_classes)
@@ -1728,7 +1731,7 @@ def _best_split(xs, ys, start, end, n_classes, n_total):
         left[ys[i]] += 1
         right[ys[i]] -= 1
         n_left += 1
-        if xs[i + 1] > xs[i]:
+        if xs[i + 1] > xs[i] + _FEATURE_THRESHOLD:
             n_right = n_node - n_left
             weighted = (
                 n_left * _entropy(left, n_left) + n_right * _entropy(right, n_right)
