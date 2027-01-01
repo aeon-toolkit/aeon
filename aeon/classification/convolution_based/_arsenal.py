@@ -46,6 +46,10 @@ def _fit_ridge_classifier(X, y, class_weight):
     https://github.com/scikit-learn/scikit-learn/issues/34942. Binary problems
     therefore take the predicted class from the sign of the stored leave-one-out
     decision values and refit at the best alpha. Multiclass is unchanged.
+
+    If the leave-one-out SVD does not converge, alpha selection falls back to
+    explicit cross-validation and ``best_score_`` is that explicit-CV accuracy
+    instead.
     """
     try:
         ridge = RidgeClassifierCV(
