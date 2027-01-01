@@ -3,8 +3,6 @@
 __maintainer__ = ["SebastianSchmidl"]
 __all__ = ["range_precision", "range_recall", "range_f_score"]
 
-import warnings
-
 import numpy as np
 
 from aeon.benchmarking.metrics.anomaly_detection._util import check_y
@@ -54,13 +52,6 @@ def range_precision(
        http://papers.nips.cc/paper/7462-precision-and-recall-for-time-series.pdf.
     """
     y_true, y_pred = check_y(y_true, y_pred, force_y_pred_continuous=False)
-    if np.unique(y_pred).shape[0] == 1:
-        warnings.warn(
-            "Cannot compute metric for a constant value in y_score, returning 0.0!",
-            stacklevel=2,
-        )
-        return 0.0
-
     y_pred_ranges = _binary_to_ranges(y_pred)
     y_true_ranges = _binary_to_ranges(y_true)
     return _ts_precision(
@@ -114,13 +105,6 @@ def range_recall(
        http://papers.nips.cc/paper/7462-precision-and-recall-for-time-series.pdf.
     """
     y_true, y_pred = check_y(y_true, y_pred, force_y_pred_continuous=False)
-    if np.unique(y_pred).shape[0] == 1:
-        warnings.warn(
-            "Cannot compute metric for a constant value in y_score, returning 0.0!",
-            stacklevel=2,
-        )
-        return 0.0
-
     y_pred_ranges = _binary_to_ranges(y_pred)
     y_true_ranges = _binary_to_ranges(y_true)
     return _ts_recall(
@@ -181,13 +165,6 @@ def range_f_score(
        http://papers.nips.cc/paper/7462-precision-and-recall-for-time-series.pdf.
     """
     y_true, y_pred = check_y(y_true, y_pred, force_y_pred_continuous=False)
-    if np.unique(y_pred).shape[0] == 1:
-        warnings.warn(
-            "Cannot compute metric for a constant value in y_score, returning 0.0!",
-            stacklevel=2,
-        )
-        return 0.0
-
     y_pred_ranges = _binary_to_ranges(y_pred)
     y_true_ranges = _binary_to_ranges(y_true)
 
