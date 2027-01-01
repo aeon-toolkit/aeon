@@ -1696,6 +1696,7 @@ def _entropy(class_counts, n):
             h -= p * math.log(p)
     return h
 
+
 # Matches sklearn.tree._splitter.FEATURE_THRESHOLD
 _FEATURE_THRESHOLD = 1e-7
 
