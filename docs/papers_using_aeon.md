@@ -130,6 +130,56 @@ aeon: a Python toolkit for learning from time series. Journal of Machine Learnin
   series classification. PeerJ Computer Science, 11, e3328.
   [Paper](https://doi.org/10.7717/peerj-cs.3328)
   [Code](https://github.com/alagoz/cfire/tree/v1.0.0)
+- Azzari, A., Bicego, M., Combi, C., Cracco, A. and Sala, P., 2025. TSRF-Dist: a
+  novel time series distance based on extremely randomized canonical interval
+  forests. Data Mining and Knowledge Discovery, 39(3), p.27.
+  [Paper](https://doi.org/10.1007/s10618-025-01098-3)
+  [Code](https://github.com/albertoazzari/forust)
+- Ismail-Fawaz, A., Devanne, M., Berretti, S., Weber, J. and Forestier, G., 2025.
+  Look into the LITE in deep learning for time series classification. International
+  Journal of Data Science and Analytics, 20(4), pp.4029-4049.
+  [Paper](https://doi.org/10.1007/s41060-024-00708-5)
+  [Code](https://github.com/MSD-IRIMAS/LITE)
+- Renault, A., Bondu, A., Cornuéjols, A. and Lemaire, V., 2025. Early
+  Classification of Time Series: A Survey and Benchmark. Transactions on Machine
+  Learning Research.
+  [Paper](https://openreview.net/forum?id=bcNDYmBicK)
+  [Code](https://github.com/ML-EDM/ECTS_survey)
+- Sadowska, M. and Gajowniczek, K., 2025. Simulation Study on How Input Data Affects
+  Time-Series Classification Model Results. Entropy, 27(6), p.624.
+  [Paper](https://doi.org/10.3390/e27060624)
+  [Code](https://github.com/MariaSadowska/TSC_classification_article)
+- Walkling, J., Sander, L., Masch, A. and Deserno, T.M., 2025. Wearable Spine
+  Tracker vs. Video-Based Pose Estimation for Human Activity Recognition. Sensors,
+  25(12), p.3806.
+  [Paper](https://doi.org/10.3390/s25123806)
+  [Code](https://github.com/onecalfman/paper-flextail-vs-camera)
+- Petralia, A., Charpentier, P., Kadhi, Y. and Palpanas, T., 2025. NILMFormer:
+  Non-Intrusive Load Monitoring that Accounts for Non-Stationarity. In Proceedings
+  of the 31st ACM SIGKDD Conference on Knowledge Discovery and Data Mining V.2,
+  pp.4761-4772.
+  [Paper](https://doi.org/10.1145/3711896.3737251)
+  [Code](https://github.com/adrienpetralia/NILMFormer)
+- Zozoulenko, N., Cass, T. and Gonon, L., 2025. Random Feature Representation
+  Boosting. In International Conference on Machine Learning, PMLR 267,
+  pp.80900-80932.
+  [Paper](https://proceedings.mlr.press/v267/zozoulenko25a.html)
+  [Code](https://github.com/nikitazozoulenko/random-feature-representation-boosting)
+- Rotman, S.J., Guglielmo, G., Cule, B. and Klincewicz, M., 2025. Expertise
+  Prediction of Tetris Players Using Eye Tracking Information. In Advances in
+  Intelligent Data Analysis XXIII, pp.305-317.
+  [Paper](https://doi.org/10.1007/978-3-031-91398-3_23)
+- Aderinola, T.B., Palmerini, L., D'Ascanio, I., Chiari, L., Klenk, J., Becker, C.,
+  Caulfield, B. and Ifrim, G., 2025. Accurate and Efficient Real-World Fall
+  Detection Using Time Series Techniques. In Advanced Analytics and Learning on
+  Temporal Data, pp.52-79.
+  [Paper](https://doi.org/10.1007/978-3-031-77066-1_4)
+  [Code](https://github.com/mlgig/ts_fall_detection)
+- Ismail-Fawaz, A., Devanne, M., Berretti, S., Weber, J. and Forestier, G., 2025.
+  Weighted Average of Human Motion Sequences for Improving Rehabilitation
+  Assessment. In Advanced Analytics and Learning on Temporal Data, pp.131-146.
+  [Paper](https://doi.org/10.1007/978-3-031-77066-1_8)
+  [Code](https://github.com/MSD-IRIMAS/Weighted-ShapeDBA-4-Rehab)
 - Ferfoglia, I., Silvetti, S., Saveri, G., Nenzi, L. and Bortolussi, L., 2025.
   Guided by Stars: Interpretable Concept Learning Over Time Series via Temporal
   Logic Semantics. arXiv:2511.04244.
@@ -146,6 +196,14 @@ aeon: a Python toolkit for learning from time series. Journal of Machine Learnin
   Series Data. arXiv:2501.07172.
   [Paper](https://arxiv.org/abs/2501.07172)
   [Code](https://gitlab.com/dlr-dw/saai)
+- Nawaz, B., Nasim, M.N., Das, S.K. and Mack, J.H., 2025. Detection of flame
+  wrinkling in spherically expanding flames using time series classification with
+  pressure traces. Engineering Archive.
+  [Paper](https://doi.org/10.31224/4335)
+- Alagöz, C., 2025. DRTSF: A New Feature-Based Framework Using Diverse
+  Representations to Classify Time Series Efficiently and Effectively. Authorea
+  Preprints.
+  [Paper](https://doi.org/10.22541/au.173645430.01960590/v1)
 
 ## 2024
 
@@ -192,9 +250,20 @@ aeon: a Python toolkit for learning from time series. Journal of Machine Learnin
   Manufacturing of Sustainable Biopolymer Composites. In Proceedings of the 11th ACM
   International Conference on Systems for Energy-Efficient Buildings (BuildSys '24)
   [Paper](https://doi.org/10.1145/3671127.3698165)
+- Badi, O., Devanne, M., Ismail-Fawaz, A., Abdullayev, J., Lemaire, V., Berretti, S.,
+  Weber, J. and Forestier, G., 2024. COCALITE: A Hybrid Model COmbining CAtch22 and
+  LITE for Time Series Classification. In 2024 IEEE International Conference on Big
+  Data (BigData), pp.1229-1236.
+  [Paper](https://doi.org/10.1109/BigData62323.2024.10825872)
+  [Code](https://github.com/MSD-IRIMAS/COCALITE)
 - Holder, C., Bagnall, A. and Lines, J., 2024. On time series clustering with
   k-means. arXiv:2410.14269.
   [Paper](https://arxiv.org/abs/2410.14269)
+- Renault, A., Achenchabe, Y., Bertrand, É., Bondu, A., Cornuéjols, A., Lemaire, V.
+  and Dachraoui, A., 2024. ml_edm package: a Python toolkit for Machine Learning
+  based Early Decision Making. arXiv:2408.12925.
+  [Paper](https://arxiv.org/abs/2408.12925)
+  [Code](https://github.com/ML-EDM/ml_edm)
 ## 2023
 
 - Ayllón-Gavilán, R., Guijo-Rubio, D., Gutiérrez, P.A. and Hervás-Martínez, C., 2023,
