@@ -162,11 +162,16 @@ class RClusterer(BaseClusterer):
             n_jobs=self._n_jobs,
         )
         self._scaler = StandardScaler()
-        self._pca = PCA()
 
-        X_t = self._transformer.fit_transform(X).astype(np.float64)
+        X_t = self._transformer.fit_transform(X)
         X_t = self._scaler.fit_transform(X_t)
-        X_t = self._pca.fit_transform(X_t)
+        # eigendecomposition of the covariance is faster when there are more cases than
+        # features, and its lower accuracy only affects components that are discarded
+        n_cases, n_features = X_t.shape
+        self._pca = PCA(
+            svd_solver="covariance_eigh" if n_cases > n_features else "full"
+        )
+        self._pca.fit(X_t)
         # the ratios are in descending order
         self.n_components_ = max(
             1,
@@ -180,7 +185,7 @@ class RClusterer(BaseClusterer):
             n_init=self.n_init,
             random_state=rng.randint(max_seed),
         )
-        self._kmeans.fit(X_t[:, : self.n_components_])
+        self._kmeans.fit(self._project(X_t))
 
         self.labels_ = self._kmeans.labels_
         self.cluster_centers_ = self._kmeans.cluster_centers_
@@ -200,9 +205,13 @@ class RClusterer(BaseClusterer):
         np.ndarray of shape (n_cases,)
             Predicted cluster labels.
         """
-        X_t = self._transformer.transform(X).astype(np.float64)
-        X_t = self._pca.transform(self._scaler.transform(X_t))
-        return self._kmeans.predict(X_t[:, : self.n_components_])
+        X_t = self._scaler.transform(self._transformer.transform(X))
+        return self._kmeans.predict(self._project(X_t))
+
+    def _project(self, X_t):
+        """Project scaled features on to the retained principal components."""
+        components = self._pca.components_[: self.n_components_]
+        return (X_t - self._pca.mean_) @ components.T
 
     @classmethod
     def _get_test_params(cls, parameter_set="default"):
