@@ -57,6 +57,7 @@ Feature-based
     :template: class.rst
 
     Catch22Clusterer
+    RClusterer
     SummaryClusterer
     TSFreshClusterer
 
