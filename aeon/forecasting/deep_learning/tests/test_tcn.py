@@ -2,7 +2,7 @@
 
 __maintainer__ = []
 __all__ = []
-
+import numpy as np
 import pytest
 
 from aeon.datasets import load_airline
@@ -66,8 +66,6 @@ def test_tcn_save_options_and_predict_paths():
     import os
     import tempfile
 
-    import numpy as np
-
     y = np.sin(np.arange(40.0) / 4.0)
 
     with pytest.raises(ValueError, match="insufficient for window"):
@@ -99,3 +97,29 @@ def test_tcn_save_options_and_predict_paths():
 
     with pytest.raises(ValueError, match="No fitted data available"):
         TCNForecaster(window=4)._predict(None)
+
+
+@pytest.mark.skipif(
+    not _check_soft_dependencies(["tensorflow"], severity="none"),
+    reason="Tensorflow soft dependency unavailable.",
+)
+def test_tcn_predicts_horizon_steps_ahead(tmp_path):
+    """Check predict returns the value at the horizon, not the mean up to it."""
+    import tensorflow as tf
+
+    y = np.tile([0.0, 1.0, 2.0, 9.0], 30)
+    forecaster = TCNForecaster(
+        window=8,
+        horizon=2,
+        n_epochs=15,
+        batch_size=8,
+        dropout=0.0,
+        optimizer=tf.keras.optimizers.Adam(0.01),
+        random_state=0,
+        file_path=f"{tmp_path}/",
+    )
+    forecaster.fit(y)
+
+    predictions = [forecaster.predict(y[:end]) for end in range(100, 104)]
+
+    np.testing.assert_allclose(predictions, [1.0, 2.0, 9.0, 0.0], atol=0.4)

@@ -108,3 +108,30 @@ def test_deepar_save_options_and_predict_paths():
 
     with pytest.raises(ValueError, match="No fitted data available"):
         DeepARForecaster(window=4)._predict(None)
+
+
+@pytest.mark.skipif(
+    not _check_soft_dependencies(["tensorflow"], severity="none"),
+    reason="Tensorflow soft dependency unavailable.",
+)
+def test_deepar_trains_on_value_at_horizon(tmp_path, monkeypatch):
+    """Check each window is paired with the single value ``horizon`` steps after it."""
+    import tensorflow as tf
+
+    training_data = {}
+    original_fit = tf.keras.Model.fit
+
+    def record_fit(self, X, y, **kwargs):
+        training_data.update(X=X, y=y)
+        return original_fit(self, X, y, **kwargs)
+
+    monkeypatch.setattr(tf.keras.Model, "fit", record_fit)
+
+    forecaster = DeepARForecaster(
+        window=5, horizon=3, n_epochs=1, file_path=f"{tmp_path}/"
+    )
+    forecaster.fit(np.arange(20.0))
+
+    # The series grows by 1, so the target is the last value of the window plus 3
+    expected = training_data["X"][:, -1] + 3
+    np.testing.assert_array_equal(training_data["y"][:, 0], expected)

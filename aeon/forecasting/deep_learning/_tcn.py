@@ -223,12 +223,8 @@ class TCNForecaster(BaseDeepForecaster, IterativeForecastingMixin):
         windows_full = np.squeeze(windows_full, axis=1)
         X_train = windows_full[:num_sequences]
 
-        tail = y_inner[self.window :]
-        y_windows = np.lib.stride_tricks.sliding_window_view(
-            tail, window_shape=(self.horizon, num_channels)
-        )
-        y_windows = np.squeeze(y_windows, axis=1)
-        y_train = y_windows[:num_sequences]
+        # The target of each window is the single value ``horizon`` steps after it
+        y_train = y_inner[self.window + self.horizon - 1 :]
 
         input_shape = X_train.shape[1:]
         self.training_model_ = self.build_model(input_shape)
