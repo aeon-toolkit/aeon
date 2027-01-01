@@ -8,6 +8,9 @@ We assume basic familiarity with the [`scikit-learn`](https://scikit-learn.org/s
 package. If you want help with `scikit-learn` you may want to view
 [their getting started guides](https://scikit-learn.org/stable/getting_started.html).
 
+See [Choosing an estimator](estimator_selection.md) for a short example by task
+or [Migrating from sktime](migration_from_sktime.md) to adapt an existing pipeline.
+
 `aeon` is an open-source toolkit for learning from time series. It provides access to
 the very latest algorithms for time series machine learning, in addition to a range of
 classical techniques for the following learning tasks:

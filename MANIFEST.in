@@ -27,4 +27,5 @@ exclude CODE_OF_CONDUCT.md
 exclude CODEOWNERS
 exclude CONTRIBUTING.md
 exclude CONTRIBUTORS.md
+exclude context7.json
 exclude GOVERNANCE.md

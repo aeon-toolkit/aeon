@@ -285,6 +285,8 @@ experimental modules are:
 
 installation.md
 getting_started.md
+estimator_selection.md
+migration_from_sktime.md
 api_reference.md
 examples.md
 ```
