@@ -69,6 +69,13 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 30
+          max_attempts: 3
+          command: python -m pip install .[binder,dev]
+
       - name: Use numba cache to set env variables but not restore cache
         uses: ./.github/actions/numba_cache
         with:
@@ -76,13 +83,6 @@ jobs:
           runner_os: ${{ runner.os }}
           python_version: "3.12"
           restore_cache: "false"
-
-      - name: Install dependencies
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 30
-          max_attempts: 3
-          command: python -m pip install .[binder,dev]
 
       - name: Show dependencies
         run: python -m pip list
@@ -96,7 +96,7 @@ jobs:
         with:
           path: ${{ github.workspace }}/.numba_cache
           # Save cache with the current date (ENV set in numba_cache action)
-          key: numba-run-notebook-examples-${{ runner.os }}-3.12-${{ env.CURRENT_DATE }}
+          key: numba-run-notebook-examples-${{ runner.os }}-3.12-${{ env.NUMBA_VERSION }}-${{ hashFiles('aeon/**/*.py') }}-${{ env.CURRENT_DATE }}
 
   test-core-imports:
     runs-on: ubuntu-24.04
@@ -135,6 +135,13 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install aeon and dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 30
+          max_attempts: 3
+          command: python -m pip install .[dev]
+
       - name: Use numba cache to set env variables but not restore cache
         uses: ./.github/actions/numba_cache
         with:
@@ -142,13 +149,6 @@ jobs:
           runner_os: ${{ runner.os }}
           python_version: "3.12"
           restore_cache: "false"
-
-      - name: Install aeon and dependencies
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 30
-          max_attempts: 3
-          command: python -m pip install .[dev]
 
       - name: Show dependencies
         run: python -m pip list
@@ -169,7 +169,7 @@ jobs:
         with:
           path: ${{ github.workspace }}/.numba_cache
           # Save cache with the current date (ENV set in numba_cache action)
-          key: numba-test-no-soft-deps-${{ runner.os }}-3.12-${{ env.CURRENT_DATE }}
+          key: numba-test-no-soft-deps-${{ runner.os }}-3.12-${{ env.NUMBA_VERSION }}-${{ hashFiles('aeon/**/*.py') }}-${{ env.CURRENT_DATE }}
 
   test-soft-dep-skips:
     runs-on: ubuntu-24.04
@@ -231,6 +231,13 @@ jobs:
           free -h
           swapon --show
 
+      - name: Install aeon and dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 30
+          max_attempts: 3
+          command: python -m pip install .[all_extras,dev]
+
       - name: Use numba cache to set env variables but not restore cache
         uses: ./.github/actions/numba_cache
         with:
@@ -238,13 +245,6 @@ jobs:
           runner_os: ${{ runner.os }}
           python_version: ${{ matrix.python-version }}
           restore_cache: "false"
-
-      - name: Install aeon and dependencies
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 30
-          max_attempts: 3
-          command: python -m pip install .[all_extras,dev]
 
       - name: Show dependencies
         run: python -m pip list
@@ -265,7 +265,7 @@ jobs:
         with:
           path: ${{ github.workspace }}/.numba_cache
           # Save cache with the current date (ENV set in numba_cache action)
-          key: numba-pytest-${{ runner.os }}-${{ matrix.python-version}}-${{ env.CURRENT_DATE }}
+          key: numba-pytest-${{ runner.os }}-${{ matrix.python-version}}-${{ env.NUMBA_VERSION }}-${{ hashFiles('aeon/**/*.py') }}-${{ env.CURRENT_DATE }}
 
   doctests:
     runs-on: ubuntu-24.04
@@ -279,6 +279,13 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install aeon and dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 30
+          max_attempts: 3
+          command: python -m pip install .[all_extras,dev]
+
       - name: Use numba cache to set env variables but not restore cache
         uses: ./.github/actions/numba_cache
         with:
@@ -286,13 +293,6 @@ jobs:
           runner_os: ${{ runner.os }}
           python_version: "3.12"
           restore_cache: "false"
-
-      - name: Install aeon and dependencies
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 30
-          max_attempts: 3
-          command: python -m pip install .[all_extras,dev]
 
       - name: Show dependencies
         run: python -m pip list
@@ -313,7 +313,7 @@ jobs:
         with:
           path: ${{ github.workspace }}/.numba_cache
           # Save cache with the current date (ENV set in numba_cache action)
-          key: numba-doctests-${{ runner.os }}-3.12-${{ env.CURRENT_DATE }}
+          key: numba-doctests-${{ runner.os }}-3.12-${{ env.NUMBA_VERSION }}-${{ hashFiles('aeon/**/*.py') }}-${{ env.CURRENT_DATE }}
 
   multithreaded-estimators:
     runs-on: ubuntu-24.04
@@ -327,6 +327,13 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install aeon and dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 30
+          max_attempts: 3
+          command: python -m pip install .[all_extras,dev]
+
       - name: Use numba cache to set env variables but not restore cache
         uses: ./.github/actions/numba_cache
         with:
@@ -334,13 +341,6 @@ jobs:
           runner_os: ${{ runner.os }}
           python_version: "3.12"
           restore_cache: "false"
-
-      - name: Install aeon and dependencies
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 30
-          max_attempts: 3
-          command: python -m pip install .[all_extras,dev]
 
       - name: Show dependencies
         run: python -m pip list
@@ -361,7 +361,7 @@ jobs:
         with:
           path: ${{ github.workspace }}/.numba_cache
           # Save cache with the current date (ENV set in numba_cache action)
-          key: numba-multithreaded-estimators-${{ runner.os }}-3.12-${{ env.CURRENT_DATE }}
+          key: numba-multithreaded-estimators-${{ runner.os }}-3.12-${{ env.NUMBA_VERSION }}-${{ hashFiles('aeon/**/*.py') }}-${{ env.CURRENT_DATE }}
 
   codecov:
     runs-on: ubuntu-24.04

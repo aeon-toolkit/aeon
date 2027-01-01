@@ -40,6 +40,13 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install aeon and dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 30
+          max_attempts: 3
+          command: python -m pip install .[binder,dev]
+
       - if: ${{ github.event_name != 'pull_request' || !contains(github.event.pull_request.labels.*.name, 'no numba cache') }}
         name: Restore numba cache
         uses: ./.github/actions/numba_cache
@@ -47,13 +54,6 @@ jobs:
           cache_name: "run-notebook-examples"
           runner_os: ${{ runner.os }}
           python_version: "3.12"
-
-      - name: Install aeon and dependencies
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 30
-          max_attempts: 3
-          command: python -m pip install .[binder,dev]
 
       - name: Show dependencies
         run: python -m pip list

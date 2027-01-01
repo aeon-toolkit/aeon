@@ -27,6 +27,13 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install aeon and dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 30
+          max_attempts: 3
+          command: python -m pip install .[dev]
+
       - if: ${{ github.event_name != 'pull_request' || !contains(github.event.pull_request.labels.*.name, 'no numba cache') }}
         name: Restore numba cache
         uses: ./.github/actions/numba_cache
@@ -34,13 +41,6 @@ jobs:
           cache_name: "test-no-soft-deps"
           runner_os: ${{ runner.os }}
           python_version: "3.12"
-
-      - name: Install aeon and dependencies
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 30
-          max_attempts: 3
-          command: python -m pip install .[dev]
 
       - name: Show dependencies
         run: python -m pip list
@@ -116,6 +116,12 @@ jobs:
           free -h
           swapon --show
 
+      - name: Install aeon and dependencies
+        uses: ./.github/actions/cpu_all_extras
+        with:
+          python_version: ${{ matrix.python-version }}
+          additional_extras: "dev"
+
       - if: ${{ github.event_name != 'pull_request' || !contains(github.event.pull_request.labels.*.name, 'no numba cache') }}
         name: Restore numba cache
         uses: ./.github/actions/numba_cache
@@ -123,12 +129,6 @@ jobs:
           cache_name: "pytest"
           runner_os: ${{ runner.os }}
           python_version: ${{ matrix.python-version }}
-
-      - name: Install aeon and dependencies
-        uses: ./.github/actions/cpu_all_extras
-        with:
-          python_version: ${{ matrix.python-version }}
-          additional_extras: "dev"
 
       - name: Show dependencies
         run: python -m pip list
@@ -149,6 +149,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install aeon and dependencies
+        uses: ./.github/actions/cpu_all_extras
+        with:
+          additional_extras: "dev"
+
       - if: ${{ github.event_name != 'pull_request' || !contains(github.event.pull_request.labels.*.name, 'no numba cache') }}
         name: Restore numba cache
         uses: ./.github/actions/numba_cache
@@ -156,11 +161,6 @@ jobs:
           cache_name: "doctests"
           runner_os: ${{ runner.os }}
           python_version: "3.12"
-
-      - name: Install aeon and dependencies
-        uses: ./.github/actions/cpu_all_extras
-        with:
-          additional_extras: "dev"
 
       - name: Show dependencies
         run: python -m pip list
@@ -180,6 +180,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install aeon and dependencies
+        uses: ./.github/actions/cpu_all_extras
+        with:
+          additional_extras: "dev"
+
       - if: ${{ github.event_name != 'pull_request' || !contains(github.event.pull_request.labels.*.name, 'no numba cache') }}
         name: Restore numba cache
         uses: ./.github/actions/numba_cache
@@ -187,11 +192,6 @@ jobs:
           cache_name: "multithreaded-estimators"
           runner_os: ${{ runner.os }}
           python_version: "3.12"
-
-      - name: Install aeon and dependencies
-        uses: ./.github/actions/cpu_all_extras
-        with:
-          additional_extras: "dev"
 
       - name: Show dependencies
         run: python -m pip list
