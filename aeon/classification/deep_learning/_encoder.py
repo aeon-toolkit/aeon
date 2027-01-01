@@ -139,7 +139,7 @@ class EncoderClassifier(DeepClassifier):
         self.padding = padding
         self.strides = strides
         self.fc_units = fc_units
-        self.use_bias = use_bias  # not used?
+        self.use_bias = use_bias
 
         network = EncoderNetwork(
             kernel_size=kernel_size,
@@ -150,6 +150,7 @@ class EncoderClassifier(DeepClassifier):
             padding=padding,
             dropout_proba=dropout_proba,
             activation=activation,
+            use_bias=use_bias,
         )
 
         super().__init__(

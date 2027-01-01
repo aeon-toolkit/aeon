@@ -30,6 +30,8 @@ class EncoderNetwork(BaseDeepLearningNetwork):
     fc_units : int, default = 256
         Specifying the number of units in the hiddent fully connected layer used in
         the EncoderNetwork.
+    use_bias : bool, default = True
+        Whether to use bias in the convolutional and dense layers.
 
     Notes
     -----
@@ -58,6 +60,7 @@ class EncoderNetwork(BaseDeepLearningNetwork):
         padding="same",
         strides=1,
         fc_units=256,
+        use_bias=True,
     ):
         self.kernel_size = kernel_size
         self.n_filters = n_filters
@@ -67,6 +70,7 @@ class EncoderNetwork(BaseDeepLearningNetwork):
         self.padding = padding
         self.strides = strides
         self.fc_units = fc_units
+        self.use_bias = use_bias
 
         super().__init__()
 
@@ -87,6 +91,7 @@ class EncoderNetwork(BaseDeepLearningNetwork):
                 kernel_size=self._kernel_size[i],
                 padding=self.padding,
                 strides=self.strides,
+                use_bias=self.use_bias,
             )(x)
 
             conv = tf.keras.layers.GroupNormalization(groups=-1)(conv)
@@ -103,7 +108,9 @@ class EncoderNetwork(BaseDeepLearningNetwork):
         # add fully connected hidden layer
 
         hidden_fc_layer = tf.keras.layers.Dense(
-            units=self.fc_units, activation=self.activation
+            units=self.fc_units,
+            activation=self.activation,
+            use_bias=self.use_bias,
         )(attention)
         hidden_fc_layer = tf.keras.layers.GroupNormalization(groups=-1)(hidden_fc_layer)
 
