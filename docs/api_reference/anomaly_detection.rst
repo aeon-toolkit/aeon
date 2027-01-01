@@ -6,8 +6,8 @@ Anomaly Detection
 The :mod:`aeon.anomaly_detection` module contains algorithms and composition tools for
 time series anomaly detection.
 
-All detectors in `aeon`  can be listed using the `aeon.utils.discovery.all_estimators` utility,
-using ``estimator_types="anomaly-detector"``, optionally filtered by tags.
+Use ``all_estimators(type_filter="anomaly-detector")`` from ``aeon.utils.discovery``
+to list all detectors. Use ``tag_filter`` to narrow the results.
 Valid tags can be listed by calling the function `aeon.utils.tags.all_tags_for_estimator`.
 
 Each detector in this module specifies its supported input data format, output data
