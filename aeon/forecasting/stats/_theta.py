@@ -106,7 +106,11 @@ class Theta(BaseForecaster, IterativeForecastingMixin):
         """
         if exog is not None or future_exog is not None:
             raise NotImplementedError("Theta does not support exog.")
+        y, exog, future_exog = self._check_iterative_forecast_inputs(
+            y, prediction_horizon, exog, future_exog
+        )
         y = np.asarray(y).squeeze().astype(np.float64)
+        self.fit(y)
         f, _, _, _ = _fit_predict_numba(y, prediction_horizon, self.theta, self.weight)
         return f
 

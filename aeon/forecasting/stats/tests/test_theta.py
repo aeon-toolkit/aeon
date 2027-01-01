@@ -104,3 +104,17 @@ def test_fit_predict_numba_zero_time_variance():
     forecast, a, b, alpha = _fit_predict_numba(np.array([5.0]), 3, 2.0, 0.5)
     assert b == 0.0 and a == 5.0
     assert np.allclose(forecast, 5.0)
+
+
+def test_iterative_forecast_rejects_missing_values():
+    """iterative_forecast raises ValueError if it has np.nan."""
+    y = np.array([21, 32, 33, np.nan, 11])
+    with pytest.raises(ValueError, match="Missing values not supported by Theta"):
+        Theta(theta=2.0, weight=0.5).iterative_forecast(y, 3)
+
+
+def test_iterative_forecast_rejects_zero_horizon():
+    """iterative_forecast raises ValueError if prediction_horizon is 0."""
+    y = np.array([21, 32, 33, 22, 11])
+    with pytest.raises(ValueError, match="must be greater than or equal to 1"):
+        Theta(theta=2.0, weight=0.5).iterative_forecast(y, 0)
