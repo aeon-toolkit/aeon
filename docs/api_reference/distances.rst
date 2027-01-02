@@ -49,6 +49,8 @@ Dynamic Time Warping (DTW)
     dtw_pairwise_distance
     dtw_cost_matrix
     dtw_alignment_path
+    dtw_envelope
+    lb_keogh
 
 Edit Real Penalty (ERP)
 -----------------------
