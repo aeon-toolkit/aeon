@@ -15,6 +15,7 @@ recursive-exclude docs *
 recursive-exclude examples *
 exclude .all-contributorsrc
 exclude .codecov.yml
+exclude .coderabbit.yaml
 exclude .gitattributes
 exclude .gitignore
 exclude .pre-commit-config.yaml
