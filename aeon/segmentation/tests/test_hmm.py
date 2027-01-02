@@ -69,6 +69,23 @@ def test_reject_bad_inputs():
         )
 
 
+@pytest.mark.parametrize("initial_probs", [[0.7, 0.2, 0.1], [1 / 3, 1 / 3, 1 / 3]])
+def test_initial_probs_sum_allows_rounding_error(initial_probs):
+    """Test initial_probs are accepted when they sum to 1 up to rounding error."""
+    emi_funcs = [(norm.pdf, {"loc": mean, "scale": 0.25}) for mean in [0, 5, 10]]
+    hmm = HMM(emi_funcs, np.full((3, 3), 1 / 3), initial_probs=asarray(initial_probs))
+    labels = hmm.fit_predict(asarray([0.1, 4.9, 10.2]))
+    np.testing.assert_array_equal(labels, [0, 1, 2])
+
+
+@pytest.mark.parametrize("initial_probs", [[0.7, 0.2, 0.2], [0.7, 0.2, 0.09]])
+def test_reject_initial_probs_not_summing_to_one(initial_probs):
+    """Test initial_probs which do not sum to 1 are rejected."""
+    emi_funcs = [(norm.pdf, {"loc": mean, "scale": 0.25}) for mean in [0, 5, 10]]
+    with pytest.raises(ValueError, match="Sum of initial probs should be 1"):
+        HMM(emi_funcs, np.full((3, 3), 1 / 3), initial_probs=asarray(initial_probs))
+
+
 def test_hmm_behaves_as_expected_on_simple_input():
     """Test HMM is consistent with expected ground truth in simple ex."""
     # define the emission probs for our HMM model:
