@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "aeon"
 version = "1.7.0"
-description = "A toolkit for time series machine learning"
+description = "Python toolkit for time series classification, clustering, extrinsic regression, forecasting, anomaly detection and segmentation"
 authors = [
     {name = "aeon developers", email = "contact@aeon-toolkit.org"},
 ]
@@ -26,6 +26,10 @@ keywords = [
     "time-series-classification",
     "time-series-clustering",
     "time-series-regression",
+    "anomaly-detection",
+    "time-series-segmentation",
+    "ucr-archive",
+    "dynamic-time-warping",
 ]
 classifiers = [
     "Intended Audience :: Science/Research",
@@ -33,6 +37,7 @@ classifiers = [
     "Programming Language :: Python",
     "Topic :: Software Development",
     "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Development Status :: 5 - Production/Stable",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX",
@@ -137,7 +142,8 @@ docs = [
 [project.urls]
 Homepage = "https://www.aeon-toolkit.org"
 Repository = "https://github.com/aeon-toolkit/aeon"
-Documentation = "https://www.aeon-toolkit.org"
+Documentation = "https://www.aeon-toolkit.org/en/stable/"
+Issues = "https://github.com/aeon-toolkit/aeon/issues"
 Changelog = "https://www.aeon-toolkit.org/en/stable/changelog.html"
 Download = "https://pypi.org/project/aeon/#files"
 API = "https://www.aeon-toolkit.org/en/stable/api_reference.html"

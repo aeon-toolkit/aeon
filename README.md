@@ -85,7 +85,7 @@ for the full list of estimators across all tasks.
 
 ## Installation
 
-`aeon` requires Python 3.10 or newer.
+`aeon` supports Python 3.11 to 3.15 inclusive.
 
 Install the latest release from PyPI:
 
@@ -93,7 +93,7 @@ Install the latest release from PyPI:
 pip install aeon
 ```
 
-To install with all optional dependencies (including deep learning):
+To install with all optional dependencies (deep learning requires Python 3.13 or lower):
 
 ```bash
 pip install aeon[all_extras]
@@ -115,7 +115,7 @@ from aeon.datasets import load_gunpoint
 X_train, y_train = load_gunpoint(split="train")
 X_test, y_test = load_gunpoint(split="test")
 
-clf = RocketClassifier()
+clf = RocketClassifier(random_state=42)
 clf.fit(X_train, y_train)
 
 print("Accuracy:", clf.score(X_test, y_test))
@@ -123,20 +123,20 @@ print("Accuracy:", clf.score(X_test, y_test))
 
 ## Tasks supported
 
-Ten task areas, one consistent API:
+Use these imports as starting points in `aeon` 1.7. STOMP requires `stumpy`.
 
-| Task | What it does | |
+| Task | What it does | Suggested starting point |
 | --- | --- | --- |
-| **Classification** | Predict labels for time series | [docs →](https://www.aeon-toolkit.org/en/stable/api_reference/classification.html) |
-| **Regression** | Predict continuous values from time series | [docs →](https://www.aeon-toolkit.org/en/stable/api_reference/regression.html) |
-| **Clustering** | Group similar series without labels | [docs →](https://www.aeon-toolkit.org/en/stable/api_reference/clustering.html) |
-| **Forecasting** | Predict future values | [docs →](https://www.aeon-toolkit.org/en/stable/api_reference/forecasting.html) |
-| **Anomaly detection** | Find unusual points or subsequences | [docs →](https://www.aeon-toolkit.org/en/stable/api_reference/anomaly_detection.html) |
-| **Segmentation** | Split a series into homogeneous regions | [docs →](https://www.aeon-toolkit.org/en/stable/api_reference/segmentation.html) |
-| **Similarity search** | Find similar subsequences or whole series in collections | [docs →](https://www.aeon-toolkit.org/en/stable/api_reference/similarity_search.html) |
-| **Transformations** | Feature extraction and preprocessing | [docs →](https://www.aeon-toolkit.org/en/stable/api_reference/transformations.html) |
-| **Distances & kernels** | Time series similarity measures | [docs →](https://www.aeon-toolkit.org/en/stable/api_reference/distances.html) |
-| **Benchmarking** | Reproducible experimental evaluation | [docs →](https://www.aeon-toolkit.org/en/stable/api_reference/benchmarking.html) |
+| [Classification](https://www.aeon-toolkit.org/en/stable/api_reference/classification.html) | Predict labels for time series | `from aeon.classification.convolution_based import RocketClassifier` |
+| [Extrinsic regression](https://www.aeon-toolkit.org/en/stable/api_reference/regression.html) | Predict continuous values from time series | `from aeon.regression.distance_based import KNeighborsTimeSeriesRegressor` |
+| [Clustering](https://www.aeon-toolkit.org/en/stable/api_reference/clustering.html) | Group similar series without labels | `from aeon.clustering import TimeSeriesKMeans` |
+| [Forecasting](https://www.aeon-toolkit.org/en/stable/api_reference/forecasting.html) | Predict future values | `from aeon.forecasting.stats import Theta` |
+| [Anomaly detection](https://www.aeon-toolkit.org/en/stable/api_reference/anomaly_detection.html) | Find unusual points or subsequences | `from aeon.anomaly_detection.series.distance_based import STOMP` |
+| [Segmentation](https://www.aeon-toolkit.org/en/stable/api_reference/segmentation.html) | Split a series into homogeneous regions | `from aeon.segmentation import ClaSPSegmenter` |
+| [Similarity search](https://www.aeon-toolkit.org/en/stable/api_reference/similarity_search.html) | Find similar subsequences or whole series in collections | `from aeon.similarity_search.subsequence import MASS` |
+| [Transformations](https://www.aeon-toolkit.org/en/stable/api_reference/transformations.html) | Feature extraction and preprocessing | `from aeon.transformations.collection.feature_based import Catch22` |
+| [Distances & kernels](https://www.aeon-toolkit.org/en/stable/api_reference/distances.html) | Time series similarity measures | `from aeon.distances import dtw_distance` |
+| [Benchmarking](https://www.aeon-toolkit.org/en/stable/api_reference/benchmarking.html) | Reproducible experimental evaluation | `from aeon.benchmarking.results_loaders import get_estimator_results` |
 
 ## Getting started examples
 
@@ -150,7 +150,7 @@ on a collection of labelled time series.
 
 ```python
 import numpy as np
-from aeon.classification.convolution_based import MultiRocketHydraClassifier
+from aeon.classification.distance_based import KNeighborsTimeSeriesClassifier
 
 X = np.array(
     [
@@ -161,7 +161,7 @@ X = np.array(
 )
 y = np.array(["low", "low", "high"])
 
-clf = MultiRocketHydraClassifier(n_kernels=100)
+clf = KNeighborsTimeSeriesClassifier(distance="dtw")
 clf.fit(X, y)
 
 X_test = np.array(
@@ -174,7 +174,6 @@ X_test = np.array(
 
 y_pred = clf.predict(X_test)
 print(y_pred)
-# ['low' 'low' 'high']
 ```
 
 ### Clustering
@@ -186,7 +185,7 @@ from aeon.clustering import KASBA
 from aeon.datasets import load_gunpoint
 
 X, _ = load_gunpoint()
-clu = KASBA(n_clusters=2)
+clu = KASBA(n_clusters=2, random_state=42)
 clu.fit(X)
 
 print(clu.labels_)
@@ -222,7 +221,8 @@ and many models contributed by their original authors:
 - **Clustering:** deep learning based clustering via learned representations
 - **Forecasting:** deep learning based forecasting
 
-A minimal example:
+For a short example with TensorFlow installed (requires Python 3.13 or lower), train one
+ensemble member:
 
 ```python
 from aeon.datasets import load_basic_motions
@@ -231,7 +231,7 @@ from aeon.classification.deep_learning import InceptionTimeClassifier
 X_train, y_train = load_basic_motions(split="train")
 X_test, y_test = load_basic_motions(split="test")
 
-clf = InceptionTimeClassifier(n_epochs=10)
+clf = InceptionTimeClassifier(n_classifiers=1, n_epochs=2, random_state=42)
 clf.fit(X_train, y_train)
 print(clf.score(X_test, y_test))
 ```

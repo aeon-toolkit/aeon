@@ -1,8 +1,7 @@
 # Installation
 
-`aeon` currently supports Python versions 3.9, 3.10, 3.11 and 3.12. Prior to these
-instructions, please ensure you have a compatible version of Python installed
-(i.e. from https://www.python.org).
+`aeon` supports Python 3.11 to 3.15 inclusive. Check your installed version with
+`python --version` before installing `aeon`.
 
 `aeon` is available for most well-known operating systems, and is frequently tested
 on macOS, Ubuntu and Windows servers by our development CI.

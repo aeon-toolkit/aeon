@@ -222,6 +222,10 @@ remove_from_toctrees = [
 # The theme to use for HTML.
 html_theme = "furo"
 
+# Use the same canonical page across documentation versions, including local
+# builds where Read the Docs does not set READTHEDOCS_CANONICAL_URL.
+html_baseurl = "https://www.aeon-toolkit.org/en/stable/"
+
 # Theme options are theme-specific and customize the look and feel of a theme
 # further.  For a list of options available for each theme, see the
 # documentation.
