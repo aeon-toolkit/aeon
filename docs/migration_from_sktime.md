@@ -27,6 +27,7 @@ tags before converting or padding unequal-length cases.
 
 ```python
 from aeon.utils.discovery import all_estimators
+
 models = all_estimators(
     type_filter="classifier", tag_filter={"capability:unequal_length": True}
 )
@@ -46,6 +47,7 @@ channel axis explicit. The example starts with a two-dimensional view.
 
 ```python
 from aeon.datasets import load_gunpoint
+
 X, labels = load_gunpoint(split="train")
 rows = X[:, 0, :]
 collection = rows[:, None, :]
@@ -67,6 +69,7 @@ use the same history.
 ```python
 from aeon.datasets import load_airline
 from aeon.forecasting.stats import Theta
+
 y = load_airline()
 forecast = Theta().iterative_forecast(y, prediction_horizon=3)
 print(Theta().forecast(y), forecast[[0, 2]])

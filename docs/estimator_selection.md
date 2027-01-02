@@ -23,6 +23,7 @@ Use the supplied train and test splits. The score here is test accuracy.
 ```python
 from aeon.classification.convolution_based import RocketClassifier
 from aeon.datasets import load_gunpoint
+
 X, y = load_gunpoint(split="train")
 X_test, y_test = load_gunpoint(split="test")
 print(RocketClassifier(random_state=42).fit(X, y).score(X_test, y_test))
@@ -36,6 +37,7 @@ the test cases.
 ```python
 from aeon.datasets import load_covid_3month
 from aeon.regression.distance_based import KNeighborsTimeSeriesRegressor
+
 X, y = load_covid_3month(split="train")
 X_test, _ = load_covid_3month(split="test")
 print(KNeighborsTimeSeriesRegressor(distance="dtw").fit(X, y).predict(X_test)[:3])
@@ -49,8 +51,11 @@ Rand index if you have reference labels.
 ```python
 from aeon.clustering import TimeSeriesKMeans
 from aeon.datasets import load_gunpoint
+
 X, _ = load_gunpoint()
-model = TimeSeriesKMeans(2, distance="euclidean", averaging_method="mean", random_state=42)
+model = TimeSeriesKMeans(
+    2, distance="euclidean", averaging_method="mean", random_state=42
+)
 print(model.fit_predict(X)[:10])
 ```
 
@@ -74,6 +79,7 @@ held-out months in chronological order.
 ```python
 from aeon.datasets import load_airline
 from aeon.forecasting.stats import Theta
+
 y = load_airline()
 forecast = Theta().iterative_forecast(y[:-12], prediction_horizon=12)
 print(abs(y[-12:] - forecast).mean())
@@ -87,6 +93,7 @@ threshold requires separate validation.
 ```python
 from aeon.anomaly_detection.series.distance_based import KMeansAD
 from aeon.datasets import load_airline
+
 y = load_airline()
 scores = KMeansAD(window_size=12, random_state=42).fit_predict(y)
 print(scores.argmax())
@@ -99,6 +106,7 @@ Ask for one change point and inspect the observations on either side.
 ```python
 from aeon.datasets import load_airline
 from aeon.segmentation import ClaSPSegmenter
+
 y = load_airline()
 changes = ClaSPSegmenter(n_cps=1).fit_predict(y)
 print(changes)
@@ -112,6 +120,7 @@ Each match gives the case index and start position, with its distance.
 ```python
 from aeon.datasets import load_gunpoint
 from aeon.similarity_search.subsequence import MASS
+
 X, _ = load_gunpoint(split="train")
 indices, distances = MASS(length=20).fit(X[1:]).predict(X[0, :, :20], k=1)
 print(indices, distances)
