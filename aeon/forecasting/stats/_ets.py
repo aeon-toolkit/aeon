@@ -571,6 +571,9 @@ def auto_ets(
     # worth of usable data even that might be a bit low
     seasonal_enabled = seasonal_period > 1 and len(data) > seasonal_period * 4
     s_max = 3 if seasonal_enabled else 1
+    # Score all candidates over the same trailing observations so AIC shifts by
+    # the same constant when data is rescaled.
+    aic_start = seasonal_period if seasonal_enabled else 0
     all_pos = True
     for i in range(len(data)):
         if data[i] <= 0.0:
@@ -614,7 +617,9 @@ def auto_ets(
                     model[2] = seasonality_type
                     model[3] = seasonal_period if (seasonality_type != 0) else 1
                     model[4] = damped
-                    _, aic = _fit_ets_parameters(data, model, max_iter=500)
+                    _, aic = _fit_ets_parameters(
+                        data, model, max_iter=500, aic_start=aic_start
+                    )
                     if aic < best_aic:
                         best_aic = aic
                         best_model[:] = model

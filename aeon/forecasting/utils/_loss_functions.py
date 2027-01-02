@@ -234,13 +234,17 @@ def _ets_forecast_cycle_is_valid(
 
 
 @njit(fastmath={"contract"}, cache=True)
-def _ets_fit(params, data, model):
+def _ets_fit(params, data, model, aic_start=0):
     alpha, beta, gamma, phi = _extract_ets_params(params, model)
     error_type = model[0]
     trend_type = model[1]
     seasonality_type = model[2]
     seasonal_period = model[3]
     n_timepoints = len(data) - seasonal_period
+    # Exclude observations before aic_start from the likelihood/AIC so models
+    # with different initialization lengths are scored on the same window.
+    score_start = aic_start - seasonal_period if aic_start > seasonal_period else 0
+    n_scored = n_timepoints - score_start
     level, trend, seasonality = _ets_initialise(
         trend_type, seasonality_type, seasonal_period, data
     )
@@ -249,6 +253,19 @@ def _ets_fit(params, data, model):
     log_fitted_sum = 0.0
     residuals_ = np.zeros(n_timepoints)  # 1 Less residual than data points
     fitted_values_ = np.zeros(n_timepoints)
+    if n_scored <= 0:
+        return (
+            LARGE_LOSS,
+            level,
+            trend,
+            seasonality,
+            n_timepoints,
+            residuals_,
+            fitted_values_,
+            LARGE_LOSS,
+            -LARGE_LOSS,
+            0,
+        )
     if not _ets_params_are_valid(alpha, beta, gamma, phi, trend_type, seasonality_type):
         return (
             LARGE_LOSS,
@@ -329,9 +346,10 @@ def _ets_fit(params, data, model):
         residuals_[t] = error
         fitted_values_[t] = fitted_value
         avg_mean_sq_err_ += (time_point - fitted_value) ** 2
-        sse_ += error**2
-        if error_type == 2:
-            log_fitted_sum += np.log(fitted_value)
+        if t >= score_start:
+            sse_ += error**2
+            if error_type == 2:
+                log_fitted_sum += np.log(fitted_value)
         if not _is_finite(sse_):
             return (
                 LARGE_LOSS,
@@ -369,8 +387,8 @@ def _ets_fit(params, data, model):
             -LARGE_LOSS,
             0,
         )
-    variance = sse_ / n_timepoints
-    likelihood = -0.5 * n_timepoints * (np.log(2 * np.pi) + np.log(variance) + 1)
+    variance = sse_ / n_scored
+    likelihood = -0.5 * n_scored * (np.log(2 * np.pi) + np.log(variance) + 1)
     if error_type == 2:
         likelihood -= log_fitted_sum
     # Count phi when it is estimated, even if the estimate is exactly 1.
