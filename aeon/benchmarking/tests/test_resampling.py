@@ -251,6 +251,18 @@ def test_stratified_resample_data_invalid():
         stratified_resample_data(X, y, X, y)
 
 
+def test_stratified_resample_data_different_classes():
+    """Test stratified resampling raises a clear error for mismatched classes."""
+    X = np.random.random((6, 1, 10))
+    y_train = np.array(["a", "a", "b", "b", "c", "c"])
+    y_test = np.array(["a", "a", "b", "b", "b", "b"])
+
+    with pytest.raises(ValueError, match=r"only in y_train: \['c'\]"):
+        stratified_resample_data_indices(y_train, y_test)
+    with pytest.raises(ValueError, match=r"only in y_train: \['c'\]"):
+        stratified_resample_data(X, y_train, X, y_test)
+
+
 def test_stratified_resample_data_indices():
     """Test stratified resampling returns valid indices."""
     X_train, y_train = load_unit_test(split="TRAIN")
