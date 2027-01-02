@@ -25,6 +25,7 @@ import numpy as np
 from numba import njit
 
 from aeon.segmentation.base import BaseSegmenter
+from aeon.utils.numba.general import is_constant
 
 
 @njit(cache=True)
@@ -157,9 +158,9 @@ def _estimate_noise_std(X: np.ndarray) -> np.ndarray:
         return np.ones(n_channels, dtype=np.float64)
     noise_std = np.empty(n_channels, dtype=np.float64)
     for c in range(n_channels):
-        channel_std = float(np.std(X[c]))
+        channel_std = 0.0 if is_constant(X[c]) else float(np.std(X[c]))
         if channel_std == 0.0:
-            # Constant channel: cost is 0 for any scale. Use 1.0 to avoid zero division.
+            # Avoid division by zero for constant channels or underflow.
             noise_std[c] = 1.0
             continue
         diff = np.diff(X[c])

@@ -170,21 +170,6 @@ class SupervisedTimeSeriesForest(BaseIntervalForest, BaseClassifier):
             parallel_backend=parallel_backend,
         )
 
-    def _fit(self, X, y):
-        return super()._fit(X, y)
-
-    def _predict(self, X) -> np.ndarray:
-        return super()._predict(X)
-
-    def _predict_proba(self, X) -> np.ndarray:
-        return super()._predict_proba(X)
-
-    def _fit_predict(self, X, y) -> np.ndarray:
-        return super()._fit_predict(X, y)
-
-    def _fit_predict_proba(self, X, y) -> np.ndarray:
-        return super()._fit_predict_proba(X, y)
-
     @classmethod
     def _get_test_params(cls, parameter_set="default"):
         """Return testing parameter settings for the estimator.

@@ -170,8 +170,9 @@ class BoxCoxTransformer(SeriesInverseTransformerMixin, BaseSeriesTransformer):
         Xt : 2D np.ndarray
             transformed version of X
         """
+        out_dtype = np.float32 if X.dtype == np.float32 else np.float64
         X = X.squeeze()
-        Xt = boxcox(X, self.lambda_)
+        Xt = np.asarray(boxcox(X, self.lambda_), dtype=out_dtype)
         return Xt
 
     def _inverse_transform(self, X: np.ndarray, y=None) -> np.ndarray:
@@ -191,7 +192,8 @@ class BoxCoxTransformer(SeriesInverseTransformerMixin, BaseSeriesTransformer):
         Xt : 2D np.ndarray
             inverse transformed version of X
         """
-        Xt = inv_boxcox(X, self.lambda_)
+        out_dtype = np.float32 if X.dtype == np.float32 else np.float64
+        Xt = np.asarray(inv_boxcox(X, self.lambda_), dtype=out_dtype)
         return Xt
 
 

@@ -11,6 +11,7 @@ from numba.typed import List as NumbaList
 
 from aeon.distances.elastic._alignment_paths import compute_min_return_path
 from aeon.distances.elastic._bounding_matrix import create_bounding_matrix
+from aeon.distances.elastic._validation import _check_non_negative
 from aeon.distances.pointwise._squared import _univariate_squared_distance
 from aeon.utils.conversion._convert_collection import _convert_collection_to_numba_list
 from aeon.utils.decorators.numba_threading import numba_thread_handler
@@ -76,7 +77,7 @@ def adtw_distance(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if warp_penalty is negative or NaN.
 
     References
     ----------
@@ -96,6 +97,7 @@ def adtw_distance(
     >>> adtw_distance(x, y) # 2D series with 3 channels, unequal length
     565.0
     """
+    _check_non_negative(warp_penalty, "warp_penalty")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -162,7 +164,7 @@ def adtw_cost_matrix(
     Raises
     ------
     ValueError
-        If x and y are not 1D or 2D arrays.
+        If x and y are not 1D or 2D arrays, or if warp_penalty is negative or NaN.
 
     Examples
     --------
@@ -183,6 +185,7 @@ def adtw_cost_matrix(
            [294., 212., 147.,  97.,  60.,  34.,  17.,   7.,   2.,   0.]])
 
     """
+    _check_non_negative(warp_penalty, "warp_penalty")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
@@ -374,6 +377,7 @@ def adtw_pairwise_distance(
     ------
     ValueError
         If X is not 2D or 3D array and if y is not 1D, 2D or 3D arrays when passing y.
+        If warp_penalty is negative or NaN.
 
     Examples
     --------
@@ -408,6 +412,7 @@ def adtw_pairwise_distance(
            [ 44.,   0.,  87.],
            [294.,  87.,   0.]])
     """
+    _check_non_negative(warp_penalty, "warp_penalty")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)
 
