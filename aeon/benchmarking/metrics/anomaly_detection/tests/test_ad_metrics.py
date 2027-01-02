@@ -252,32 +252,53 @@ y_score[160:170] = 1
 
 
 def test_range_pr_auc_compat():
-    """Test range-based PR AUC."""
+    """Test range-based PR AUC.
+
+    Expected values for the range-based PR and ROC AUC match ``RangeAUC`` of the
+    reference implementation by the VUS authors (``vus`` package, version 0.0.7).
+    """
     result = range_pr_auc_score(y_true, y_score)
-    np.testing.assert_almost_equal(result, 0.3737854660, decimal=10)
+    np.testing.assert_almost_equal(result, 0.4045181358, decimal=10)
 
 
 def test_range_roc_auc_compat():
     """Test range-based ROC AUC."""
     result = range_roc_auc_score(y_true, y_score)
-    np.testing.assert_almost_equal(result, 0.7108527197, decimal=10)
+    np.testing.assert_almost_equal(result, 0.7337127953, decimal=10)
 
 
 def test_edge_case_existence_reward_compat():
     """Test edge case for existence reward in range-based PR/ROC AUC."""
     result = range_pr_auc_score(y_true, y_score, buffer_size=4)
-    np.testing.assert_almost_equal(result, 0.2506464391, decimal=10)
+    np.testing.assert_almost_equal(result, 0.2978335014, decimal=10)
     result = range_roc_auc_score(y_true, y_score, buffer_size=4)
-    np.testing.assert_almost_equal(result, 0.6143220816, decimal=10)
+    np.testing.assert_almost_equal(result, 0.6594884536, decimal=10)
 
 
 def test_range_pr_volume_compat():
     """Test range-based PR volume under the curve."""
     result = range_pr_vus_score(y_true, y_score, max_buffer_size=200)
-    np.testing.assert_almost_equal(result, 0.7493254559, decimal=10)
+    np.testing.assert_almost_equal(result, 0.7545932598, decimal=10)
 
 
 def test_range_roc_volume_compat():
     """Test range-based ROC volume under the curve."""
     result = range_roc_vus_score(y_true, y_score, max_buffer_size=200)
-    np.testing.assert_almost_equal(result, 0.8763382130, decimal=10)
+    np.testing.assert_almost_equal(result, 0.8792834235, decimal=10)
+
+
+def test_extend_anomaly_labels_symmetric_slopes():
+    """Test that both slopes around an anomaly have ``buffer_size // 2`` points."""
+    from aeon.benchmarking.metrics.anomaly_detection._vus_metrics import (
+        _extend_anomaly_labels,
+    )
+
+    y = np.zeros(20, dtype=int)
+    y[8:12] = 1
+    y_cont, anomalies = _extend_anomaly_labels(y, buffer_size=6)
+    slope = np.sqrt(1 - np.arange(1, 4) / 6)
+    np.testing.assert_almost_equal(y_cont[5:8], slope[::-1])
+    np.testing.assert_almost_equal(y_cont[12:15], slope)
+    assert np.all(y_cont[8:12] == 1)
+    assert np.all(y_cont[:5] == 0) and np.all(y_cont[15:] == 0)
+    np.testing.assert_array_equal(anomalies, [[5, 14]])
