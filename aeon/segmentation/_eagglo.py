@@ -106,6 +106,8 @@ class EAggloSegmenter(BaseSegmenter):
         of change points is estimated by the clustering that maximizes the goodness-of-
         fit statistic over the entire merging sequence.
         """
+        # the numba distance functions only support floats
+        X = X.astype(float)
         self._X = X
 
         if self.alpha <= 0 or self.alpha > 2:
