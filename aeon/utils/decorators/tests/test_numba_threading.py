@@ -1,9 +1,9 @@
 """Test threading util decorator."""
 
-import os
 from unittest.mock import MagicMock, patch
 
 import pytest
+from numba import config
 
 from aeon.utils.decorators.numba_threading import numba_thread_handler
 
@@ -16,15 +16,6 @@ def check_n_jobs(n_jobs):
 def set_num_threads(n_threads):
     """Mock implementation of set_num_threads."""
     pass
-
-
-@pytest.fixture
-def clean_env():
-    """Save and restore environment variables between tests."""
-    original_env = os.environ.copy()
-    yield
-    os.environ.clear()
-    os.environ.update(original_env)
 
 
 def test_basic_functionality():
@@ -48,14 +39,11 @@ def test_basic_functionality():
             assert set_threads_mock.call_count == 2
 
 
-def test_numba_env_variable(clean_env):
-    """Test that the decorator respects NUMBA_NUM_THREADS environment variable."""
-    os.environ["NUMBA_NUM_THREADS"] = "8"
-
-    check_jobs_mock = MagicMock(side_effect=lambda x: x if x is not None else 1)
+def test_restores_previous_thread_count():
+    """Test that the thread count in use before the call is restored."""
     set_threads_mock = MagicMock()
 
-    with patch("aeon.utils.decorators.numba_threading.check_n_jobs", check_jobs_mock):
+    with patch("aeon.utils.decorators.numba_threading.get_num_threads", return_value=3):
         with patch(
             "aeon.utils.decorators.numba_threading.set_num_threads", set_threads_mock
         ):
@@ -64,34 +52,26 @@ def test_numba_env_variable(clean_env):
             def sample_func(n_jobs=None):
                 return "executed"
 
-            sample_func(n_jobs=4)
+            sample_func(n_jobs=1)
 
-            assert set_threads_mock.call_args_list[0][0][0] == 4
-            assert set_threads_mock.call_args_list[1][0][0] == 8
+            assert set_threads_mock.call_args_list[1][0][0] == 3
 
 
-def test_fallback_to_threading_count(clean_env):
-    """Test the fallback mechanism to CPU count/affinity."""
-    check_jobs_mock = MagicMock(side_effect=lambda x: x if x is not None else 1)
+def test_n_jobs_capped_at_thread_pool_size():
+    """Test that n_jobs above numba's thread pool size uses the whole pool."""
     set_threads_mock = MagicMock()
 
-    # Mock the new fallback mechanism
-    with patch("aeon.utils.decorators.numba_threading.check_n_jobs", check_jobs_mock):
-        with patch(
-            "aeon.utils.decorators.numba_threading.set_num_threads", set_threads_mock
-        ):
-            with patch(
-                "aeon.utils.decorators.numba_threading._num_threads_default",
-                return_value=3,
-            ):
+    with patch(
+        "aeon.utils.decorators.numba_threading.set_num_threads", set_threads_mock
+    ):
 
-                @numba_thread_handler
-                def sample_func(n_jobs=None):
-                    return "executed"
+        @numba_thread_handler
+        def sample_func(n_jobs=None):
+            return "executed"
 
-                sample_func(n_jobs=4)
+        sample_func(n_jobs=config.NUMBA_NUM_THREADS + 1)
 
-                assert set_threads_mock.call_args_list[1][0][0] == 3
+        assert set_threads_mock.call_args_list[0][0][0] == config.NUMBA_NUM_THREADS
 
 
 def test_positional_argument():

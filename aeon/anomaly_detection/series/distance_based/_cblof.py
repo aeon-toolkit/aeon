@@ -119,15 +119,6 @@ class CBLOF(PyODAdapter):
         self.random_state = random_state
         super().__init__(model, window_size, stride)
 
-    def _fit(self, X: np.ndarray, y: np.ndarray | None = None) -> None:
-        super()._fit(X, y)
-
-    def _predict(self, X: np.ndarray) -> np.ndarray:
-        return super()._predict(X)
-
-    def _fit_predict(self, X: np.ndarray, y: np.ndarray | None = None) -> np.ndarray:
-        return super()._fit_predict(X, y)
-
     @classmethod
     def _get_test_params(cls, parameter_set="default"):
         """Return testing parameter settings for the estimator.

@@ -195,13 +195,58 @@ python -m sphinx -b html docs docs/_build/html
 The generated site is in `docs/_build/html`. Re-run the command after editing the
 documentation to regenerate it.
 
-### Check documentation links
+By default, `docs/conf.py` sets `nbsphinx_execute = "never"`, so Sphinx renders the
+pre-executed notebooks in `examples/` without re-running them. This keeps local builds
+much faster than a full notebook execution pass (which is tested separately in CI). If
+you want Sphinx to execute notebooks during a build, override the setting from the
+command line:
 
-To check links from the repository root, run:
+```shell
+python -m sphinx -b html -D nbsphinx_execute=always docs docs/_build/html
+```
+
+To perform a clean rebuild from scratch (ignoring cached doctrees), pass `-E -a`:
+
+```shell
+python -m sphinx -b html -E -a docs docs/_build/html
+```
+
+### Check internal links and anchors
+
+Internal link checking uses [lychee](https://github.com/lycheeverse/lychee), which is
+a standalone CLI tool and is not installed as part of `.[docs]`. Install it via your
+package manager (for example, `brew install lychee` on macOS or `cargo install lychee`)
+or download a binary from the [lychee installation guide](https://lychee.cli.rs/installation/).
+
+After building the HTML documentation, run `lychee` from the repository root:
+
+```shell
+lychee docs/_build/html/
+```
+
+This uses `lychee.toml` from the repository root (`offline = true`, `no_ignore = true`,
+and `include_fragments = "anchor-only"`), so it inspects the gitignored `docs/_build/`
+directory and validates internal relative links and Sphinx section anchors without
+requiring network access.
+
+### Check external documentation links
+
+To check external links from the repository root, run:
 
 ```shell
 python -m sphinx -b linkcheck docs docs/_build/linkcheck
 ```
 
-The link-check report is written to `docs/_build/linkcheck`. Link checking may need
-network access for external URLs, so transient failures from external sites can occur.
+The link-check report is written to `docs/_build/linkcheck/output.txt`. Link checking
+requires network access for external URLs, so transient failures or rate limiting from
+external sites can occur.
+
+### Common build issues
+
+- **`sphinx` not found or wrong Python environment:** Always run `python -m sphinx`
+  from the same environment where `aeon` and `.[docs]` were installed, rather than a
+  system-wide `sphinx-build` executable.
+- **Missing `pandoc`:** `nbsphinx` requires `pandoc` to be installed and available on
+  your `PATH` to convert `.ipynb` notebooks.
+- **Stale build cache:** If navigation, API autosummary pages, or template changes do
+  not appear after editing, remove `docs/_build/` or run with `-E -a`.
