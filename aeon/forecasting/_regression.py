@@ -133,11 +133,10 @@ class RegressionForecaster(
             single prediction self.horizon steps ahead of y.
         """
         y = y[:, -self.window :]
-        y = y.squeeze()
         # Test data compliant for regression based
-        if len(y) < self.window:
+        if y.shape[-1] < self.window:
             raise ValueError(
-                f" Series passed in predict length = {len(y)} but this "
+                f" Series passed in predict length = {y.shape[-1]} but this "
                 f"RegressionForecaster was trained on window length = "
                 f"{self.window}"
             )

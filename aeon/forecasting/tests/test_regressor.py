@@ -226,3 +226,24 @@ def test_regressor_cloned_not_mutated():
     assert reg is not f2.regressor_
     # Two forecasters with same regressor should get independent clones
     assert f1.regressor_ is not f2.regressor_
+
+
+def test_regression_forecaster_window_one():
+    """RegressionForecaster supports window=1 prediction and iteration."""
+    y = np.arange(8.0)
+    f = RegressionForecaster(window=1).fit(y)
+
+    assert f.predict(y) == 8.0
+    assert f.forecast(y) == 8.0
+    np.testing.assert_array_equal(
+        f.iterative_forecast(y, prediction_horizon=2), [8.0, 9.0]
+    )
+
+
+def test_regression_forecaster_short_predict_history():
+    """RegressionForecaster rejects prediction histories shorter than window."""
+    y = np.arange(8.0)
+    f = RegressionForecaster(window=4).fit(y)
+
+    with pytest.raises(ValueError, match="Series passed in predict length = 2"):
+        f.predict(y[-2:])
