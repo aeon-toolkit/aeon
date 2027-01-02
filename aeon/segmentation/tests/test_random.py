@@ -41,6 +41,20 @@ def test_random_nonempty_segments(n_timepoints):
     np.testing.assert_array_equal(change_points, np.arange(1, n_timepoints))
 
 
+@pytest.mark.parametrize("make_random_state", [np.int64, np.random.RandomState])
+def test_random_state_types(make_random_state):
+    """Accept every random_state type the docstring lists."""
+    random_state = make_random_state(3)
+    data = np.arange(100, dtype=float)
+    expected = RandomSegmenter(random_state=3, n_segments=4).fit_predict(data)
+
+    change_points = RandomSegmenter(
+        random_state=random_state, n_segments=4
+    ).fit_predict(data)
+
+    np.testing.assert_array_equal(change_points, expected)
+
+
 def test_random_too_many_segments():
     """Reject requests that would require an empty segment."""
     segmenter = RandomSegmenter(random_state=1, n_segments=6)
