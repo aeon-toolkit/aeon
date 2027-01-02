@@ -115,30 +115,30 @@ def test_piecewise_linear_approximation_bottom_up(X):
     result_string = pla_string.fit_transform(X)
     expected = np.array(
         [
-            471.33333333,
-            394.0952381,
-            316.85714286,
-            239.61904762,
-            162.38095238,
-            85.14285714,
-            7.9047619,
-            -69.33333333,
-            43.6,
-            210.2,
-            376.8,
-            543.4,
-            1246.33333333,
-            1203.98809524,
-            1161.64285714,
-            1119.29761905,
-            1076.95238095,
-            1034.60714286,
-            992.26190476,
-            949.91666667,
-            759.1,
-            572.7,
-            386.3,
-            199.9,
+            538.8,
+            423.1,
+            307.4,
+            191.7,
+            -72.33333333,
+            -4.48809524,
+            63.35714286,
+            131.20238095,
+            199.04761905,
+            266.89285714,
+            334.73809524,
+            402.58333333,
+            1273.85714286,
+            1215.71428571,
+            1157.57142857,
+            1099.42857143,
+            1041.28571429,
+            983.14285714,
+            1094.47619048,
+            918.81904762,
+            743.16190476,
+            567.5047619,
+            391.84761905,
+            216.19047619,
         ]
     )
     np.testing.assert_array_almost_equal(result_string, expected)
@@ -198,21 +198,31 @@ def test_piecewise_linear_approximation_SWAB(X):
             266.89285714,
             334.73809524,
             402.58333333,
-            1335.95454545,
-            1260.05454545,
-            1184.15454545,
-            1108.25454545,
-            1032.35454545,
-            956.45454545,
-            880.55454545,
-            804.65454545,
-            728.75454545,
-            652.85454545,
-            576.95454545,
-            182.0,
+            1273.85714286,
+            1215.71428571,
+            1157.57142857,
+            1099.42857143,
+            1041.28571429,
+            983.14285714,
+            1094.47619048,
+            918.81904762,
+            743.16190476,
+            567.5047619,
+            391.84761905,
+            216.19047619,
         ]
     )
     np.testing.assert_array_almost_equal(result_string, expected)
+
+
+@pytest.mark.parametrize(
+    "transformer", ["sliding window", "top down", "bottom up", "swab"]
+)
+def test_piecewise_linear_approximation_keeps_exact_segments(transformer):
+    """Test that pairs are not merged if a line does not fit them within max_error."""
+    X = np.array([0.0, 0.0, 10.0, 10.0, 0.0, 0.0, 10.0, 10.0])
+    result = PLASeriesTransformer(1, transformer).fit_transform(X)
+    np.testing.assert_array_almost_equal(result.squeeze(), X)
 
 
 def test_piecewise_linear_approximation_check_diff_in_params(X):
