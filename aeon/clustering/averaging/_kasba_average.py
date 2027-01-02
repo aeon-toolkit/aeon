@@ -3,10 +3,10 @@ from numba import njit
 
 from aeon.clustering.averaging._ba_utils import (
     VALID_BA_DISTANCE_METHODS,
+    _ba_cost,
     _ba_setup,
     _get_alignment_path,
 )
-from aeon.distances import pairwise_distance
 from aeon.utils.decorators.numba_threading import numba_thread_handler
 
 
@@ -51,7 +51,7 @@ def kasba_average(
         strategy. If an array is provided, it is used directly as the starting
         barycenter.
     previous_cost : float, default=None
-        The total cost (sum of distances from all series in X to the current
+        The total cost (weighted sum of distances from all series in X to the current
         barycenter).
         If None, it is computed in the first iteration.
     previous_distance_to_center : np.ndarray of shape (n_cases,), default=None
@@ -104,7 +104,8 @@ def kasba_average(
         Returned if return_distances_to_center=True. Distances between each time series
         and the barycenter.
     cost : float, optional
-        Returned if return_cost=True. The total cost (sum of distances to barycenter).
+        Returned if return_cost=True. The total cost (weighted sum of distances to
+        barycenter).
 
     References
     ----------
@@ -171,11 +172,9 @@ def kasba_average(
             **kwargs,
         )
 
-        pw_dist = pairwise_distance(
-            _X, barycenter, method=distance, n_jobs=n_jobs, **kwargs
+        cost, distances_to_center = _ba_cost(
+            _X, barycenter, weights, distance=distance, n_jobs=n_jobs, **kwargs
         )
-        cost = np.sum(pw_dist)
-        distances_to_center = pw_dist.flatten()
 
         # Cost is the sum of distance to the cent
         if not np.isfinite(cost):

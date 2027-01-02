@@ -5,10 +5,10 @@ from numba import njit
 
 from aeon.clustering.averaging._ba_utils import (
     VALID_BA_DISTANCE_METHODS,
+    _ba_cost,
     _ba_setup,
     _get_alignment_path,
 )
-from aeon.distances import pairwise_distance
 
 
 def subgradient_barycenter_average(
@@ -77,7 +77,7 @@ def subgradient_barycenter_average(
         to the number of CPU cores. If 1, then the function is executed in a single
         thread. If greater than 1, then the function is executed in parallel.
     previous_cost : float, default=None
-        The total cost (sum of distances from all series in X to the current
+        The total cost (weighted sum of distances from all series in X to the current
         barycenter). If None, it is computed in the first iteration.
     previous_distance_to_center : np.ndarray of shape (n_cases,), default=None
         Distances from each series in X to the current barycenter. If None, they are
@@ -159,16 +159,15 @@ def subgradient_barycenter_average(
             i,
             **kwargs,
         )
-        pw_dist = pairwise_distance(
-            _X, barycenter, method=distance, n_jobs=n_jobs, **kwargs
+        cost, distances_to_center = _ba_cost(
+            _X, barycenter, weights, distance=distance, n_jobs=n_jobs, **kwargs
         )
-        cost = np.sum(pw_dist)
-        distances_to_center = pw_dist.flatten()
 
         if abs(previous_cost - cost) < tol:
             if previous_cost < cost:
                 barycenter = prev_barycenter
                 distances_to_center = previous_distance_to_center
+                cost = previous_cost
             if verbose:
                 print(  # noqa: T001, T201
                     f"[Subgradient-BA] epoch {i}, early convergence change in cost "
@@ -178,6 +177,7 @@ def subgradient_barycenter_average(
         elif previous_cost < cost:
             barycenter = prev_barycenter
             distances_to_center = previous_distance_to_center
+            cost = previous_cost
             if verbose:
                 print(  # noqa: T001, T201
                     f"[Subgradient-BA] epoch {i}, early convergence cost increasing: "
