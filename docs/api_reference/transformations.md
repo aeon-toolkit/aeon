@@ -48,6 +48,9 @@ all_tags_for_estimator`` function with the argument ``"transformer"``.
     :template: class.rst
 
     ChannelScorer
+    CLeVerCluster
+    CLeVerHybrid
+    CLeVerRank
     ElbowClassPairwise
     ElbowClassSum
     RandomChannelSelector
