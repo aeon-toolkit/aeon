@@ -470,12 +470,13 @@ def test_entropy_and_best_split_cover_unsplittable_segments():
 def test_best_split_returns_midpoint_guarded_threshold():
     """Test the midpoint guard used by IGB split thresholds.
 
-    When adjacent floating-point values are extremely close, their midpoint
-    can round to the right-hand value. The helper should move the threshold
-    back to the left value to preserve sklearn-compatible split semantics.
+    When adjacent floating-point values are extremely close (while still
+    exceeding sklearn's 1e-7 feature threshold), their midpoint can round to
+    the right-hand value. The helper should move the threshold back to the
+    left value to preserve sklearn-compatible split semantics.
     """
-    left = np.nextafter(1.0, 0.0)
-    right = 1.0
+    right = 1e10
+    left = np.nextafter(right, 0.0)
     xs = np.array([left, right])
     ys = np.array([0, 1], dtype=np.int64)
 
@@ -484,6 +485,46 @@ def test_best_split_returns_midpoint_guarded_threshold():
     assert gain > 0
     assert pos == 0
     assert threshold == left
+
+
+def test_best_split_ignores_sub_threshold_gaps():
+    """Test _best_split refuses splits across gaps <= FEATURE_THRESHOLD (1e-7)."""
+    xs = np.array([0.0, 0.0, 1e-16, 1e-16], dtype=np.float64)
+    ys = np.array([0, 0, 1, 1], dtype=np.int64)
+    assert _best_split(xs, ys, 0, 4, 2, 4) == (-1.0, -1, 0.0)
+
+    xs_boundary = np.array([0.0, 1e-7], dtype=np.float64)
+    ys_boundary = np.array([0, 1], dtype=np.int64)
+    assert _best_split(xs_boundary, ys_boundary, 0, 2, 2, 2) == (-1.0, -1, 0.0)
+
+
+def test_tde_sfa_igb_matches_sfa_on_constant_plateaus():
+    """Test _TDE_SFA does not split on ~1e-16 DFT noise on constant plateaus."""
+    X = np.zeros((30, 1, 60), dtype=np.float64)
+    y = np.repeat([0, 1, 2], 10)
+    for i in range(30):
+        X[i, 0, :] = -0.5 + 0.5 * y[i]
+        X[i, 0, -10:] += np.sin(np.linspace(0, 2 * np.pi, 10))
+
+    tde_sfa = _TDE_SFA(
+        word_length=6,
+        window_size=20,
+        norm=False,
+        levels=1,
+        binning_method="information-gain",
+    ).fit(X, y)
+
+    old_sfa = _old_sfa(6, 20, False, 1, "information-gain", False).fit(X, y)
+
+    assert tde_sfa.breakpoints is not None
+    assert old_sfa.breakpoints is not None
+
+    for letter in range(2, 6):
+        tde_bp = tde_sfa.breakpoints[letter]
+        old_bp = old_sfa.breakpoints[letter]
+        tde_finite = tde_bp[np.isfinite(tde_bp) & (tde_bp < 1e300)]
+        old_finite = old_bp[np.isfinite(old_bp) & (old_bp < 1e300)]
+        np.testing.assert_allclose(tde_finite, old_finite, rtol=1e-5, atol=1e-5)
 
 
 def test_igb_all_stops_when_no_candidate_splits_exist():
