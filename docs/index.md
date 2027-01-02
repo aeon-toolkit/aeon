@@ -285,6 +285,7 @@ experimental modules are:
 
 installation.md
 getting_started.md
+estimator_selection.md
 api_reference.md
 examples.md
 ```

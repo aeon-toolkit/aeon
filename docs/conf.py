@@ -679,6 +679,16 @@ def _add_estimator_capabilities_table(app, pagename, templatename, context, doct
 linkcheck_exclude_documents = [r"changelogs/.*"]
 
 
+def _write_llms_txt(app, exception):
+    """Publish references only after a successful HTML build."""
+    if exception is not None or app.builder.format != "html":
+        return
+
+    from aeon_llms import write_llms_txt
+
+    write_llms_txt(app.srcdir, app.outdir, _get_estimator_doc_path)
+
+
 def setup(app):
     """Set up sphinx builder.
 
@@ -688,3 +698,4 @@ def setup(app):
     """
     app.connect("builder-inited", _make_estimator_overview)
     app.connect("html-page-context", _add_estimator_capabilities_table)
+    app.connect("build-finished", _write_llms_txt)

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "url": "https://context7.com/aeon-toolkit/aeon",
+  "public_key": "pk_stw6lfxnvUmuw7HoA6lBr",
+  "projectTitle": "aeon",
+  "description": "Python time series machine learning with aeon. Choose estimators for classification, extrinsic regression, clustering, forecasting, anomaly detection, segmentation and similarity search. Load datasets, transform collections and compare series with elastic distances.",
+  "folders": ["docs", "examples"],
+  "excludeFolders": [
+    "changelogs",
+    "images",
+    "img",
+    "_static",
+    "_templates",
+    "_build",
+    "auto_generated",
+    "raw",
+    "dumps",
+    "superpowers"
+  ],
+  "excludeFiles": ["changelog.md", "estimator_overview_table.md", "llms-full.txt"]
+}
