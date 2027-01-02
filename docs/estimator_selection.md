@@ -66,23 +66,29 @@ which axis the estimator uses for time.
 
 | Goal | Starting point | Decision to make |
 | --- | --- | --- |
-| Predict future values | `Theta` for a non-seasonal baseline | For repeating cycles, compare with a seasonal `NaiveForecaster`. |
+| Predict future values | `ETS` models level, trend and seasonality | Set the seasonal period, and compare with a seasonal `NaiveForecaster`. |
 | Score unusual observations | `KMeansAD` compares windows with cluster centres | Choose a window that spans the pattern of interest. |
 | Locate changes in behaviour | `ClaSPSegmenter` finds boundaries between regimes | Set the number of change points you want to investigate. |
 | Find a matching window | `MASS` searches a collection for a query | For complete series, use `NaiveSeriesSearch`. |
 
 ### Forecasting the next 12 months
 
-Hold back the last 12 months for evaluation. Compare the forecasts with the
-held-out months in chronological order.
+Hold back the last 12 months for evaluation. The series has a yearly cycle, so use
+a seasonal model. Compare its mean absolute error with a baseline that repeats the
+last observed year. A model that does not beat this baseline is not worth using.
 
 ```python
 from aeon.datasets import load_airline
-from aeon.forecasting.stats import Theta
+from aeon.forecasting import NaiveForecaster
+from aeon.forecasting.stats import ETS
 
 y = load_airline()
-forecast = Theta().iterative_forecast(y[:-12], prediction_horizon=12)
-print(abs(y[-12:] - forecast).mean())
+y_train, y_test = y[:-12], y[-12:]
+ets = ETS(trend_type="additive", seasonality_type="additive", seasonal_period=12)
+naive = NaiveForecaster(strategy="seasonal_last", seasonal_period=12)
+for model in (ets, naive):
+    forecast = model.iterative_forecast(y_train, prediction_horizon=12)
+    print(type(model).__name__, abs(y_test - forecast).mean())
 ```
 
 ### Scoring unusual observations

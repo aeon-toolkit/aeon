@@ -1,17 +1,22 @@
 """Write version-specific Markdown references for the HTML documentation."""
 
+import re
 from pathlib import Path
+
+from sphinx.util import logging
 
 import aeon
 from aeon.base import BaseAeonEstimator
 from aeon.utils.base import get_identifier
 from aeon.utils.discovery import all_estimators
 
+_LOGGER = logging.getLogger(__name__)
+
 _STARTERS = {
     "Classification": "RocketClassifier",
     "Extrinsic regression": "KNeighborsTimeSeriesRegressor",
     "Clustering": "TimeSeriesKMeans",
-    "Forecasting": "Theta",
+    "Forecasting": "ETS",
     "Anomaly detection": "KMeansAD",
     "Segmentation": "ClaSPSegmenter",
     "Subsequence search": "MASS",
@@ -30,12 +35,14 @@ _METHODS = (
     "iterative_forecast",
 )
 
+# llms.txt parsers only keep links from level two sections, so the guidance before
+# the documentation links uses bold labels instead of headings.
 _GUIDE = """# aeon {version}
 
 > Python toolkit for learning from time series. Check `aeon.__version__` before
 > using these imports. This guide describes the package used to build these docs.
 
-## Choose an input
+**Choose an input**
 
 - A collection is a NumPy array shaped `(n_cases, n_channels, n_timepoints)`.
   Keep the middle dimension for univariate cases. For unequal lengths, use
@@ -47,13 +54,17 @@ _GUIDE = """# aeon {version}
   with time on the last axis. Check the estimator's axis setting. For MASS, fit on
   a collection and query with one window shaped `(n_channels, length)`.
 
-## Starting points
+**Starting points**
 
 | Task | Python import |
 | --- | --- |
 {imports}
 
-## Load data
+Some estimators need packages that `pip install aeon` does not include. The
+Requires column of the [registry](llms-full.txt) names them. Most are installed by
+`pip install "aeon[all_extras]"`. TensorFlow estimators need Python 3.13 or lower.
+
+**Load data**
 
 Import these functions from `aeon.datasets`. Named datasets may download files.
 
@@ -61,14 +72,15 @@ Import these functions from `aeon.datasets`. Named datasets may download files.
   return `(X, y)`. Load the test split separately.
 - `load_forecasting(name)` returns a data frame. Select the required series.
 - `load_anomaly_detection((collection, dataset))` returns data and point labels.
-  Check the time axis for multichannel inputs.
+  Multivariate data has shape `(n_timepoints, n_channels)`. Pass `axis=0` when
+  giving it to a series anomaly detector, as in `KMeansAD().fit_predict(X, axis=0)`.
 - For bundled examples, use `load_gunpoint()` for a collection and
   `load_airline()` for one series.
 
 ## Documentation for this build
 
-- [Choosing an estimator](estimator_selection.html)
-- [API reference](api_reference.html)
+- [Choosing an estimator](estimator_selection.md)
+- [API reference, HTML](api_reference.html)
 - [Full estimator registry](llms-full.txt)
 """
 
@@ -78,11 +90,11 @@ _REGISTRY = """
 Each import names a class exported by this build. The task is its discovery
 identifier. Rows marked scikit-learn use a tabular interface. The three flags
 come from class tags, which can change with estimator parameters. A question
-mark means the tag is absent. Check optional dependencies before construction.
-The methods column lists common entry points.
+mark means the tag is absent. Requires lists the optional packages an estimator
+needs, and is blank if there are none. The methods column lists common entry points.
 
-| Public import | Task | Multivariate | Unequal length | Missing values | Methods |
-| --- | --- | --- | --- | --- | --- |
+| Public import | Task | Multivariate | Unequal length | Missing | Requires | Methods |
+| --- | --- | --- | --- | --- | --- | --- |
 """
 
 
@@ -97,13 +109,17 @@ def _registry_row(path, cls):
         {True: "yes", False: "no", None: "?"}[tags.get(f"capability:{key}")]
         for key in _CAPABILITIES
     ]
+    requires = tags.get("python_dependencies") or []
+    if isinstance(requires, str):
+        requires = [requires]
+    requires = ", ".join(f"`{r}`" for r in requires)
     methods = ", ".join(f"`{m}`" for m in _METHODS if hasattr(cls, m))
     module, _, name = path.rpartition(".")
-    cells = [f"`from {module} import {name}`", task, *flags, methods]
+    cells = [f"`from {module} import {name}`", task, *flags, requires, methods]
     return "| " + " | ".join(cells) + " |"
 
 
-def write_llms_txt(outdir, get_path):
+def write_llms_txt(srcdir, outdir, get_path):
     """Use the same public paths as the estimator overview, without fitting models."""
     # Different tasks can export classes with the same name (e.g. ROCKAD).
     paths = sorted((get_path(cls, name), cls) for name, cls in all_estimators())
@@ -115,8 +131,12 @@ def write_llms_txt(outdir, get_path):
     guide = _GUIDE.format(version=aeon.__version__, imports="\n".join(imports))
     rows = [_registry_row(path, cls) for path, cls in paths]
     full = guide + _REGISTRY + "\n".join(rows) + "\n"
-    # Prevent accidental inclusion of unbounded content such as full docstrings.
+    # Flag accidental inclusion of unbounded content such as full docstrings.
     if len(full.encode("utf-8")) > 100_000:
-        raise ValueError("Condense the estimator registry before publishing it.")
+        _LOGGER.warning("llms-full.txt exceeds 100 KB, condense the registry.")
     for filename, text in (("llms.txt", guide), ("llms-full.txt", full)):
         (Path(outdir) / filename).write_text(text, encoding="utf-8")
+    # Publish the guide as Markdown. Pages it links to are only built as HTML.
+    page = (Path(srcdir) / "estimator_selection.md").read_text(encoding="utf-8")
+    page = re.sub(r"\]\(([\w/]+)\.md\)", r"](\1.html)", page)
+    (Path(outdir) / "estimator_selection.md").write_text(page, encoding="utf-8")

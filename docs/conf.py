@@ -686,7 +686,7 @@ def _write_llms_txt(app, exception):
 
     from aeon_llms import write_llms_txt
 
-    write_llms_txt(app.outdir, _get_estimator_doc_path)
+    write_llms_txt(app.srcdir, app.outdir, _get_estimator_doc_path)
 
 
 def setup(app):
