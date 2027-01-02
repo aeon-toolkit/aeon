@@ -215,6 +215,13 @@ class WEASEL(BaseClassifier):
         self.window_sizes = list(range(self.min_window, self.max_window, win_inc))
         self.highest_bit = (math.ceil(math.log2(self.max_window))) + 1
 
+        # draw a separate seed for each SFA transformer
+        if self.random_state is None:
+            seeds = [None] * len(self.window_sizes)
+        else:
+            rng = check_random_state(self.random_state)
+            seeds = rng.randint(np.iinfo(np.int32).max, size=len(self.window_sizes))
+
         parallel_res = Parallel(n_jobs=self.n_jobs, prefer="threads")(
             delayed(_parallel_fit)(
                 X,
@@ -228,8 +235,9 @@ class WEASEL(BaseClassifier):
                 self.feature_selection,
                 self.bigrams,
                 self.n_jobs,
+                seed,
             )
-            for window_size in self.window_sizes
+            for window_size, seed in zip(self.window_sizes, seeds)
         )
 
         all_words = []
@@ -357,6 +365,7 @@ def _parallel_fit(
     feature_selection,
     bigrams,
     n_jobs,
+    random_state,
 ):
     rng = check_random_state(window_size)
     transformer = SFAFast(
@@ -371,6 +380,7 @@ def _parallel_fit(
         remove_repeat_words=False,
         save_words=False,
         n_jobs=n_jobs,
+        random_state=random_state,
     )
 
     all_words = transformer.fit_transform(X, y)

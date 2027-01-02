@@ -31,3 +31,28 @@ def test_muse_score():
 
     assert isinstance(score, float)
     np.testing.assert_almost_equal(score, 1.0, decimal=4)
+
+
+def test_muse_random_feature_selection_uses_random_state():
+    """Test random feature selection gives the same fit for the same random_state."""
+    X_train, y_train = load_basic_motions(split="train")
+    X_test, _ = load_basic_motions(split="test")
+
+    probas = []
+    for global_seed in [1, 2]:
+        np.random.seed(global_seed)
+        muse = MUSE(
+            window_inc=8,
+            feature_selection="random",
+            support_probabilities=True,
+            random_state=0,
+        )
+        muse.fit(X_train, y_train)
+        probas.append(muse.predict_proba(X_test))
+
+    np.testing.assert_array_equal(probas[0], probas[1])
+    seeds = [sfa.random_state for channel in muse.SFA_transformers for sfa in channel]
+    assert len(set(seeds)) == len(seeds)
+
+    muse = MUSE(window_inc=8, feature_selection="random").fit(X_train, y_train)
+    assert all(sfa.random_state is None for ch in muse.SFA_transformers for sfa in ch)

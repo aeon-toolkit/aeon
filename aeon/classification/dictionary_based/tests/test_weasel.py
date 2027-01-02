@@ -88,3 +88,25 @@ def test_weasel_v2_transform_no_y_supervised():
         match="Class values must be provided for chi2_top_k feature selection.",
     ):
         weasel.fit_transform(X_train)  # Should fail here
+
+
+def test_weasel_random_feature_selection_uses_random_state():
+    """Test random feature selection gives the same fit for the same random_state."""
+    X_train, y_train = load_unit_test(split="train")
+    X_test, _ = load_unit_test(split="test")
+
+    probas = []
+    for global_seed in [1, 2]:
+        np.random.seed(global_seed)
+        weasel = WEASEL(
+            feature_selection="random", support_probabilities=True, random_state=0
+        )
+        weasel.fit(X_train, y_train)
+        probas.append(weasel.predict_proba(X_test))
+
+    np.testing.assert_array_equal(probas[0], probas[1])
+    seeds = [sfa.random_state for sfa in weasel.SFA_transformers]
+    assert len(set(seeds)) == len(seeds)
+
+    weasel = WEASEL(feature_selection="random").fit(X_train, y_train)
+    assert all(sfa.random_state is None for sfa in weasel.SFA_transformers)
