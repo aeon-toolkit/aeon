@@ -90,8 +90,8 @@ def wddtw_distance(
     """
     _check_non_negative(g, "g")
     if x.ndim == 1 and y.ndim == 1:
-        _x = slope_derivative_2d(x.reshape((1, x.shape[0])))
-        _y = slope_derivative_2d(y.reshape((1, y.shape[0])))
+        _x = slope_derivative_2d(np.ascontiguousarray(x).reshape((1, x.shape[0])))
+        _y = slope_derivative_2d(np.ascontiguousarray(y).reshape((1, y.shape[0])))
         bounding_matrix = create_bounding_matrix(
             _x.shape[1], _y.shape[1], window, itakura_max_slope
         )
@@ -161,8 +161,8 @@ def wddtw_cost_matrix(
     """
     _check_non_negative(g, "g")
     if x.ndim == 1 and y.ndim == 1:
-        _x = slope_derivative_2d(x.reshape((1, x.shape[0])))
-        _y = slope_derivative_2d(y.reshape((1, y.shape[0])))
+        _x = slope_derivative_2d(np.ascontiguousarray(x).reshape((1, x.shape[0])))
+        _y = slope_derivative_2d(np.ascontiguousarray(y).reshape((1, y.shape[0])))
         bounding_matrix = create_bounding_matrix(
             _x.shape[1], _y.shape[1], window, itakura_max_slope
         )

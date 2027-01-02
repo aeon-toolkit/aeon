@@ -1,12 +1,31 @@
 """Test cases for the range-based anomaly detection metrics."""
 
 import numpy as np
+import pytest
 
 from aeon.benchmarking.metrics.anomaly_detection._range_metrics import (
     range_f_score,
     range_precision,
     range_recall,
 )
+
+
+@pytest.mark.parametrize(
+    "metric, index", [(range_precision, 0), (range_recall, 1), (range_f_score, 2)]
+)
+@pytest.mark.parametrize(
+    "y_true, y_pred, expected",
+    [
+        ([1, 1, 1], [1, 1, 1], (1.0, 1.0, 1.0)),
+        ([0, 1, 1, 0], [1, 1, 1, 1], (0.5, 1.0, 2 / 3)),
+        ([0, 1, 1, 0], [0, 0, 0, 0], (0.0, 0.0, 0.0)),
+        ([0, 0, 0], [0, 0, 0], (0.0, 0.0, 0.0)),
+        ([0, 0, 0], [1, 1, 1], (0.0, 0.0, 0.0)),
+    ],
+)
+def test_constant_predictions(y_true, y_pred, expected, metric, index):
+    """Evaluate constant binary predictions as anomaly ranges."""
+    assert metric(np.array(y_true), np.array(y_pred)) == pytest.approx(expected[index])
 
 
 def _execute_test_case(
