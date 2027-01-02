@@ -150,11 +150,9 @@ class KNeighborsTimeSeriesClassifier(BaseClassifier):
             by lexicographic order.
         """
         preds = np.zeros((len(X), len(self.classes_)))
-        for i in range(len(X)):
-            neigh_dist, neigh_ind = self.kneighbors(X[i : i + 1])
-            neigh_dist = neigh_dist[0]
-            neigh_ind = neigh_ind[0]
-
+        # Query all cases at once so pairwise_distance can use n_jobs threads
+        all_neigh_dist, all_neigh_ind = self.kneighbors(X)
+        for i, (neigh_dist, neigh_ind) in enumerate(zip(all_neigh_dist, all_neigh_ind)):
             if callable(self.weights):
                 weights = self.weights(neigh_dist)
             elif self.weights == "distance":
@@ -291,7 +289,7 @@ class KNeighborsTimeSeriesClassifier(BaseClassifier):
             X,
             None if query_is_train else self.X_,
             method=self.distance,
-            n_jobs=self.n_jobs,
+            n_jobs=self._n_jobs,
             **self._distance_params,
         )
 
