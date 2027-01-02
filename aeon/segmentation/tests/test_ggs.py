@@ -128,3 +128,42 @@ def test_GreedyGaussianSegmenter_set_params_reaches_algorithm(
     # k_max change points means at most k_max + 1 segments
     assert len(np.unique(labels_after)) < len(np.unique(labels_before))
     assert len(np.unique(labels_after)) <= k_max + 1
+
+
+@pytest.mark.parametrize("n_channels", [1, 2, 3, 5])
+def test_GGS_add_new_change_point_matches_brute_force(n_channels):
+    """Test add_new_change_point matches brute-force log_likelihood.
+
+    Regression test for #4237: mu_left was initialized as data[0, :] / n,
+    corrupting left-segment mean and covariance estimates for multivariate
+    data (n > 1), especially with non-zero means.
+    """
+    data = np.random.default_rng(0).normal(loc=10.0, size=(12, n_channels))
+    ggs = _GGS(k_max=2, lamb=1.0)
+
+    index, gain = ggs.add_new_change_point(data)
+
+    orig_ll = ggs.log_likelihood(data)
+    best_index, best_ll = 0, orig_ll
+    for i in range(2, data.shape[0] - 1):
+        ll = ggs.log_likelihood(data[:i]) + ggs.log_likelihood(data[i:])
+        if ll < best_ll:
+            best_index, best_ll = i, ll
+
+    assert index == best_index
+    assert np.isclose(gain, best_ll - orig_ll)
+
+
+def test_GreedyGaussianSegmenter_multivariate_mean_shift():
+    """Test GreedyGaussianSegmenter detects a multivariate mean shift."""
+    rng = np.random.default_rng(0)
+    X = np.vstack(
+        [
+            rng.normal(loc=10.0, scale=0.5, size=(15, 3)),
+            rng.normal(loc=15.0, scale=0.5, size=(15, 3)),
+        ]
+    )
+    ggs = GreedyGaussianSegmenter(k_max=1, lamb=1.0, random_state=0)
+    labels = ggs.fit_predict(X, axis=0)
+
+    assert np.array_equal(labels, np.repeat([0, 1], 15))
