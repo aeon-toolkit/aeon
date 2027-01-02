@@ -93,7 +93,7 @@ Install the latest release from PyPI:
 pip install aeon
 ```
 
-To install with all optional dependencies (including deep learning):
+To install with all optional dependencies (deep learning requires Python 3.13 or lower):
 
 ```bash
 pip install aeon[all_extras]
@@ -221,7 +221,8 @@ and many models contributed by their original authors:
 - **Clustering:** deep learning based clustering via learned representations
 - **Forecasting:** deep learning based forecasting
 
-For a short example with TensorFlow installed, train one ensemble member:
+For a short example with TensorFlow installed (requires Python 3.13 or lower), train one
+ensemble member:
 
 ```python
 from aeon.datasets import load_basic_motions
