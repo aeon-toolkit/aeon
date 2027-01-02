@@ -340,12 +340,12 @@ def get_estimator_results_as_array(
         Estimator name or list of estimator names to search for. See
         get_available_estimators, aeon.benchmarking.results_loading.NAME_ALIASES or
         the directory at path for valid options.
-    datasets : list of or None, default=1
+    datasets : list of str or None, default=None
         List of problem names to search for.
         If None, all datasets the estimator has results for is returned.
         If the dataset is not present in any of the results, it is ignored unless
         include_missing is true.
-    num_resamples : int or None, default=None
+    num_resamples : int or None, default=1
         The number of data resamples to average over for all scores. The first resample
         is the default train/test split for the dataset.
         For 1, only the score for the default train/test split of the dataset is

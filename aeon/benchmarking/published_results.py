@@ -26,7 +26,7 @@ def load_classification_bake_off_2017_results(
 
     Parameters
     ----------
-    num_resamples : int or None, default=1
+    num_resamples : int or None, default=100
         The number of data resamples to return scores for. The first resample
         is the default train/test split for the dataset.
         For 1, only the score for the default train/test split of the dataset is
@@ -132,7 +132,7 @@ def load_classification_bake_off_2021_results(num_resamples=30, as_array=False):
 
     Parameters
     ----------
-    num_resamples : int or None, default=1
+    num_resamples : int or None, default=30
         The number of data resamples to return scores for. The first resample
         is the default train/test split for the dataset.
         For 1, only the score for the default train/test split of the dataset is
@@ -218,7 +218,7 @@ def load_classification_bake_off_2023_results(num_resamples=30, as_array=False):
 
     Parameters
     ----------
-    num_resamples : int or None, default=1
+    num_resamples : int or None, default=30
         The number of data resamples to return scores for. The first resample
         is the default train/test split for the dataset.
         For 1, only the score for the default train/test split of the dataset is
