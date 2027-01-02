@@ -45,8 +45,10 @@ class AEDRNNNetwork(BaseDeepLearningNetwork):
         If None, default to a list of ones.
     activation_encoder : Union[str, List[str]], default="relu"
         Activation function to use in the GRU layers.
+        If None, no activation is applied.
     activation_decoder : Union[str, List[str]], default="relu"
         Activation function of the single GRU layer in the decoder.
+        If None, no activation is applied.
     n_units_encoder : List[int], default="None"
         Number of units in each GRU layer of the encoder, by default None.
         If None, default to [100, 50, 50].
@@ -98,11 +100,11 @@ class AEDRNNNetwork(BaseDeepLearningNetwork):
         )
         param_name = "activation for encoder"
         self._activation_encoder = BaseDeepLearningNetwork._check_layer_param(
-            self.n_layers_encoder, self.activation_encoder, param_name, default="relu"
+            self.n_layers_encoder, self.activation_encoder, param_name, allow_none=True
         )
         param_name = "activation for decoder"
         self._activation_decoder = BaseDeepLearningNetwork._check_layer_param(
-            self.n_layers_decoder, self.activation_decoder, param_name, default="relu"
+            self.n_layers_decoder, self.activation_decoder, param_name, allow_none=True
         )
         param_name = "units for encoder"
         default = [100] + [50 for _ in range(self.n_layers_encoder - 1)]

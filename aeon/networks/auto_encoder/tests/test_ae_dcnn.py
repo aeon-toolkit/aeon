@@ -48,6 +48,17 @@ def test_custom_initialization():
     not _check_soft_dependencies(["tensorflow"], severity="none"),
     reason="skip test if required soft dependency not available",
 )
+def test_none_activation():
+    """Test that activation=None applies no activation."""
+    model = AEDCNNNetwork(n_layers=2, activation=None)
+    model.build_network((100, 5))
+    assert model._activation_encoder == [None, None]
+
+
+@pytest.mark.skipif(
+    not _check_soft_dependencies(["tensorflow"], severity="none"),
+    reason="skip test if required soft dependency not available",
+)
 def test_edge_case_initialization():
     """Tests edge cases are correct or not."""
     model = AEDCNNNetwork(
