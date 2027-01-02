@@ -2,6 +2,7 @@
 
 __maintainer__ = []
 __all__ = [
+    "is_constant",
     "unique_count",
     "first_order_differences",
     "first_order_differences_2d",
@@ -42,6 +43,40 @@ AEON_NUMBA_STD_THRESHOLD = 1e-8
 # non-constant data. Deliberately 10x above AEON_NUMBA_STD_THRESHOLD, so data is
 # flagged before it reaches the range treated as constant.
 AEON_LOW_VARIANCE_THRESHOLD = 1e-7
+
+
+@njit(cache=True)
+def is_constant(x: np.ndarray) -> bool:
+    """Check whether all values in a series are exactly equal.
+
+    Compare each value with the first and stop at the first difference.
+    This avoids the rounding errors that can give a constant series a
+    non-zero standard deviation.
+
+    Parameters
+    ----------
+    x : np.ndarray of shape (n_timepoints,)
+        The one-dimensional numeric time series to check.
+
+    Returns
+    -------
+    bool
+        True if all values are equal. Empty and single-element arrays return
+        True. Longer arrays containing a NaN return False.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from aeon.utils.numba.general import is_constant
+    >>> is_constant(np.full(3, 0.1))
+    True
+    >>> is_constant(np.array([1, 1, 2]))
+    False
+    """
+    for i in range(1, len(x)):
+        if x[i] != x[0]:
+            return False
+    return True
 
 
 @njit(fastmath=True, cache=True)
