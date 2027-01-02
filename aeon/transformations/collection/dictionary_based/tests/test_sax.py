@@ -770,3 +770,26 @@ def test_sax_get_test_params():
     sax = SAX(**params)
 
     assert isinstance(sax, SAX)
+
+
+@pytest.mark.parametrize("windowed", [False, True])
+def test_sax_inverse_uses_paa_segments_for_uneven_splits(windowed):
+    """Test inverse SAX assigns time points to the segments PAA averaged.
+
+    PAA splits ten time points into four segments of lengths 3, 3, 2 and 2, so
+    the inverse has to repeat the four symbol values 3, 3, 2 and 2 times.
+    """
+    X = np.array(
+        [[[-1.0, -1.0, -1.0, -0.2, -0.2, -0.2, 0.2, 0.2, 1.0, 1.0]]],
+        dtype=np.float64,
+    )
+    kwargs = {"window_size": 10, "stride": 10} if windowed else {}
+    sax = SAX(n_segments=4, alphabet_size=4, znormalize=False, **kwargs)
+
+    X_sax = sax.fit_transform(X)
+    np.testing.assert_array_equal(X_sax.reshape(-1), [0, 1, 2, 3])
+
+    X_inverse = sax.inverse_sax(X_sax, original_length=10)
+
+    expected = np.repeat(sax.breakpoints_mid, [3, 3, 2, 2]).reshape(1, 1, 10)
+    np.testing.assert_allclose(X_inverse, expected, rtol=0, atol=1e-12)
