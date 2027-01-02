@@ -549,6 +549,23 @@ def test_is_numpy_list_multivariate_2d_array_and_list(other, expected, list_type
     assert _is_numpy_list_multivariate(other, x_2d) is expected
 
 
+def test_is_numpy_list_multivariate_2d_array_and_mixed_list():
+    """Test the result does not depend on the order of a mixed list."""
+    x_2d = np.zeros((3, 8))
+    mixed = [np.zeros(8), np.zeros((3, 8))]
+    for other in [mixed, mixed[::-1]]:
+        assert _is_numpy_list_multivariate(x_2d, other) is True
+        assert _is_numpy_list_multivariate(other, x_2d) is True
+
+
+def test_is_numpy_list_multivariate_3d_and_1d():
+    """Test a 3D array with a 1D array is supported in both argument orders."""
+    y_1d = np.zeros(8)
+    for x_3d, expected in [(np.zeros((4, 3, 8)), True), (np.zeros((4, 1, 8)), False)]:
+        assert _is_numpy_list_multivariate(x_3d, y_1d) is expected
+        assert _is_numpy_list_multivariate(y_1d, x_3d) is expected
+
+
 def test_check_pairwise_n_channels():
     """Test series with different numbers of channels are rejected."""
     x_uni, x_multi = np.zeros((4, 8)), np.zeros((4, 3, 8))

@@ -525,8 +525,7 @@ def _is_numpy_list_multivariate(
                     return False
                 return True
             if x_dims == 3 and y_dims == 1:
-                if x.shape[1] == 1:
-                    return False
+                return x.shape[1] != 1
             if x_dims == 2 and y_dims == 2:
                 # If two 2d arrays passed as this function is used for pairwise we
                 # assume it isn't two multivariate time series but two collections of
@@ -573,8 +572,12 @@ def _is_numpy_list_multivariate(
             if ndarray_y.ndim == 2:
                 # A 2D array is ambiguous, so the list decides: with multichannel
                 # series it is a single multivariate series, otherwise it is a
-                # collection of univariate series.
-                return _is_numpy_list_multivariate(list_x)
+                # collection of univariate series. Every element is checked so the
+                # result does not depend on the order of the list.
+                return any(
+                    isinstance(s, np.ndarray) and s.ndim == 2 and s.shape[0] > 1
+                    for s in list_x
+                )
             if ndarray_y.ndim == 3:
                 list_y = [ndarray_y[i] for i in range(ndarray_y.shape[0])]
             else:
