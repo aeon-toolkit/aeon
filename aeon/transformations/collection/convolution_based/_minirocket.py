@@ -88,6 +88,8 @@ class MiniRocket(BaseCollectionTransformer):
     }
     # indices for the 84 kernels used by MiniRocket
     _indices = np.array([*combinations(np.arange(9), 3)], dtype=np.int32)
+    # whether to shuffle the quantiles the biases are drawn from, see RClusterer
+    _permute_quantiles = False
 
     def __init__(
         self,
@@ -132,7 +134,11 @@ class MiniRocket(BaseCollectionTransformer):
         X = np.asarray(X, dtype=np.float32)
         self.n_kernels_ = max(self.n_kernels, 84)
         self.parameters = _static_fit(
-            X, self.n_kernels_, self.max_dilations_per_kernel, random_state
+            X,
+            self.n_kernels_,
+            self.max_dilations_per_kernel,
+            random_state,
+            self._permute_quantiles,
         )
         return self
 
@@ -191,7 +197,13 @@ def _quantiles(n):
     )
 
 
-def _static_fit(X, n_features=10_000, max_dilations_per_kernel=32, seed=None):
+def _static_fit(
+    X,
+    n_features=10_000,
+    max_dilations_per_kernel=32,
+    seed=None,
+    permute_quantiles=False,
+):
     rng = check_random_state(seed)
     _, n_channels, n_timepoints = X.shape
     n_kernels = 84
@@ -216,6 +228,8 @@ def _static_fit(X, n_features=10_000, max_dilations_per_kernel=32, seed=None):
             n_channels, n_channels_this_combination, replace=False
         )
         n_channels_start = n_channels_end
+    if permute_quantiles:
+        quantiles = rng.permutation(quantiles)
     with _NUMBA_RANDOM_LOCK:
         biases = _fit_biases(
             X,
