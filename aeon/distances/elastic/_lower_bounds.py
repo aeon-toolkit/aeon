@@ -139,16 +139,18 @@ def _lb_keogh_from_envelope_2d(
     total = 0.0
 
     for i in range(x_size):
+        point_cost = 0.0
         for c in range(n_channels):
             xi = x[c, i]
             ui = upper[c, i]
             li = lower[c, i]
             if xi > ui:
                 diff = xi - ui
-                total += diff * diff
+                point_cost += diff * diff
             elif xi < li:
                 diff = li - xi
-                total += diff * diff
+                point_cost += diff * diff
+        total += point_cost
         if total > best_so_far:
             return total
 
@@ -163,16 +165,20 @@ def dtw_envelope(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compute the upper and lower DTW warping envelope for a time series.
 
-    For each query position ``i`` and channel ``c``, the envelope stores the
-    maximum and minimum of ``y[c, j]`` over all indices ``j`` allowed by
+    For each position ``i`` and channel ``c``, the envelope stores the maximum
+    and minimum of ``y[c, j]`` over all indices ``j`` allowed by
     :func:`aeon.distances.elastic._bounding_matrix.create_band_bounds` for
     row ``i``. Precomputing the envelope lets :func:`lb_keogh` evaluate many
-    queries of length ``query_length`` against ``y`` without rebuilding it.
+    series ``x`` of length ``query_length`` against ``y`` without rebuilding
+    it, bounding ``dtw_distance(x, y)`` in that order.
+
+    Inputs must contain finite real values; integer arrays are converted to
+    ``float64``.
 
     Parameters
     ----------
     y : np.ndarray
-        Target time series, either univariate of shape ``(n_timepoints,)`` or
+        Series to envelope, either univariate of shape ``(n_timepoints,)`` or
         multivariate of shape ``(n_channels, n_timepoints)``.
     window : float or None, default=None
         Sakoe-Chiba window size as a proportion in ``[0, 1]`` of the shorter
@@ -180,9 +186,11 @@ def dtw_envelope(
         envelope spans the entire series ``y``.
     itakura_max_slope : float or None, default=None
         Maximum slope for an Itakura parallelogram in ``(0, 1]``. Requires
-        both series to have length at least 3.
+        both series to have length at least 3. Takes precedence if both
+        ``window`` and ``itakura_max_slope`` are given, matching
+        :func:`aeon.distances.dtw_distance`.
     query_length : int or None, default=None
-        Length of the query series that will be compared against ``y``. If
+        Length of the series ``x`` that will be compared against ``y``. If
         ``None``, defaults to the length of ``y``.
 
     Returns
@@ -261,8 +269,14 @@ def lb_keogh(
     Because the envelope is built using
     :func:`aeon.distances.elastic._bounding_matrix.create_band_bounds`, the
     returned value is guaranteed to be less than or equal to
-    :func:`aeon.distances.dtw_distance` with the same ``window`` and
-    ``itakura_max_slope`` parameters (up to floating-point rounding).
+    ``dtw_distance(x, y, window=window, itakura_max_slope=itakura_max_slope)``
+    in that argument order (up to floating-point rounding). ``y`` is always
+    the enveloped series, so ``lb_keogh(x, envelope=dtw_envelope(y, ...))``
+    bounds ``dtw_distance(x, y)``; for asymmetric unequal-length Itakura
+    bounds it can exceed ``dtw_distance(y, x)``.
+
+    Inputs must contain finite real values; integer arrays are converted to
+    ``float64``.
 
     Note that LB_Keogh is not symmetric: ``lb_keogh(x, y)`` may differ from
     ``lb_keogh(y, x)``.
@@ -270,10 +284,11 @@ def lb_keogh(
     Parameters
     ----------
     x : np.ndarray
-        Query time series, either univariate of shape ``(n_timepoints,)`` or
-        multivariate of shape ``(n_channels, n_timepoints)``.
+        Non-enveloped time series, either univariate of shape
+        ``(n_timepoints,)`` or multivariate of shape
+        ``(n_channels, n_timepoints)``.
     y : np.ndarray or None, default=None
-        Target time series with the same number of dimensions (and channels,
+        Enveloped time series with the same number of dimensions (and channels,
         for 2D input) as ``x``. Required when ``envelope`` is ``None``; must be
         ``None`` when ``envelope`` is provided.
     window : float or None, default=None
@@ -281,7 +296,9 @@ def lb_keogh(
         series length. Must be ``None`` when ``envelope`` is provided.
     itakura_max_slope : float or None, default=None
         Maximum slope for an Itakura parallelogram in ``(0, 1]``. Must be
-        ``None`` when ``envelope`` is provided.
+        ``None`` when ``envelope`` is provided. Takes precedence if both
+        ``window`` and ``itakura_max_slope`` are given, matching
+        :func:`aeon.distances.dtw_distance`.
     envelope : tuple of (np.ndarray, np.ndarray) or None, default=None
         Precomputed ``(upper, lower)`` envelope returned by
         :func:`dtw_envelope`. Cannot be combined with ``y``, ``window``, or
@@ -303,7 +320,8 @@ def lb_keogh(
         If both ``y`` and ``envelope`` are ``None``, if ``envelope`` is passed
         together with ``y``, ``window``, or ``itakura_max_slope``, if array
         dimensions or channel counts do not match, if ``envelope`` has invalid
-        shape, or if the band parameters are invalid.
+        shape or inverted bounds (``lower > upper``), or if the band
+        parameters are invalid.
 
     References
     ----------
@@ -323,6 +341,19 @@ def lb_keogh(
     >>> env = dtw_envelope(y, window=0.2)
     >>> lb_keogh(x, envelope=env)
     1.0
+    >>> # 1-NN search: envelope the query once and bound dtw_distance(c, query).
+    >>> query = np.array([0.0, 0.0, 0.0, 0.0, 0.0])
+    >>> candidates = [np.array([0.5, 0.5, 0.5, 0.5, 0.5]), np.full(5, 5.0)]
+    >>> q_env = dtw_envelope(query, window=0.2)
+    >>> best_idx, best_dist = -1, np.inf
+    >>> for idx, cand in enumerate(candidates):
+    ...     if lb_keogh(cand, envelope=q_env, best_so_far=best_dist) > best_dist:
+    ...         continue
+    ...     dist = dtw_distance(cand, query, window=0.2)
+    ...     if dist < best_dist:
+    ...         best_idx, best_dist = idx, dist
+    >>> best_idx, best_dist
+    (0, 1.25)
     """
     x_2d, x_is_1d = _as_float_2d(x, "x")
     if x_2d.shape[1] < 1:
@@ -347,6 +378,8 @@ def lb_keogh(
                 f"envelope shape {np.asarray(upper_raw).shape} does not match "
                 f"x shape {np.asarray(x).shape}."
             )
+        if np.any(lower_2d > upper_2d):
+            raise ValueError("envelope lower bound must not exceed upper bound.")
     else:
         if y is None:
             raise ValueError("Either y or envelope must be provided.")

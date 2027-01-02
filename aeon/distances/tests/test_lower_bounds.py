@@ -98,12 +98,11 @@ def test_envelope_matches_brute_force_itakura(itakura_max_slope, shape_pair):
 
 @pytest.mark.parametrize("window", [None, 0.0, 0.05, 0.1, 0.25, 0.5, 1.0])
 @pytest.mark.parametrize("n_channels", [0, 1, 3])
-@pytest.mark.parametrize("equal_length", [True, False])
-def test_lb_keogh_admissibility_sakoe_chiba(window, n_channels, equal_length):
+@pytest.mark.parametrize("length_pair", [(24, 24), (24, 17), (17, 24)])
+def test_lb_keogh_admissibility_sakoe_chiba(window, n_channels, length_pair):
     """Test 0 <= lb_keogh <= dtw_distance for Sakoe-Chiba windows."""
     rng = np.random.default_rng(42)
-    n_x = 24
-    n_y = 24 if equal_length else 17
+    n_x, n_y = length_pair
 
     for _ in range(5):
         if n_channels == 0:
@@ -122,22 +121,26 @@ def test_lb_keogh_admissibility_sakoe_chiba(window, n_channels, equal_length):
 
 @pytest.mark.parametrize("itakura_max_slope", [0.2, 0.5, 0.8, 1.0])
 @pytest.mark.parametrize("n_channels", [0, 2])
-def test_lb_keogh_admissibility_itakura(itakura_max_slope, n_channels):
-    """Test 0 <= lb_keogh <= dtw_distance for Itakura parallelograms."""
+@pytest.mark.parametrize("length_pair", [(25, 25), (25, 18), (18, 25)])
+def test_lb_keogh_admissibility_itakura(itakura_max_slope, n_channels, length_pair):
+    """Test admissibility and envelope parity for Itakura parallelograms."""
     rng = np.random.default_rng(7)
-    n = 25
+    n_x, n_y = length_pair
 
     for _ in range(5):
         if n_channels == 0:
-            x = rng.normal(size=n)
-            y = rng.normal(size=n)
+            x = rng.normal(size=n_x)
+            y = rng.normal(size=n_y)
         else:
-            x = rng.normal(size=(n_channels, n))
-            y = rng.normal(size=(n_channels, n))
+            x = rng.normal(size=(n_channels, n_x))
+            y = rng.normal(size=(n_channels, n_y))
 
         lb = lb_keogh(x, y, itakura_max_slope=itakura_max_slope)
+        env = dtw_envelope(y, itakura_max_slope=itakura_max_slope, query_length=n_x)
+        lb_env = lb_keogh(x, envelope=env)
         dtw = dtw_distance(x, y, itakura_max_slope=itakura_max_slope)
 
+        assert lb == lb_env
         assert lb >= 0.0
         assert lb <= dtw + 1e-12
 
@@ -200,8 +203,34 @@ def test_lb_keogh_envelope_rejects_conflicting_args(kwargs):
         lb_keogh(x, envelope=env, **kwargs)
 
 
+def test_lb_keogh_rejects_inverted_envelope():
+    """Test passing (lower, upper) instead of (upper, lower) raises ValueError."""
+    x = np.array([1.0, 5.0, 2.0, 3.0, 2.0])
+    y = np.array([2.0, 2.0, 6.0, 1.0, 3.0])
+    upper, lower = dtw_envelope(y, window=0.2)
+
+    with pytest.raises(ValueError, match="must not exceed upper"):
+        lb_keogh(x, envelope=(lower, upper))
+
+
+def test_lb_keogh_multivariate_large_scale_no_false_dismissal():
+    """Test per-timepoint channel accumulation matches dtw_distance rounding."""
+    x = np.array([[1e8, 1.75, 1.75], [0.0, 1.75, 1.75]])
+    y = np.zeros_like(x)
+    z = np.array([[1e8, 3.0, 2.0], [0.0, 1.0, 0.0]])
+
+    best = dtw_distance(z, y, window=0.0)
+    lb = lb_keogh(x, y, window=0.0, best_so_far=best)
+    actual = dtw_distance(x, y, window=0.0)
+
+    assert lb == actual
+    assert lb <= best
+
+
 def test_lb_keogh_early_abandoning():
     """Test best_so_far stops early while remaining a valid lower bound."""
+    assert lb_keogh(np.full(5, 3.0), np.zeros(5), window=0.0, best_so_far=10.0) == 18.0
+
     rng = np.random.default_rng(5)
     x = rng.normal(size=50) + 10.0
     y = rng.normal(size=50)
