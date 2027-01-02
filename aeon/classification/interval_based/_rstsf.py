@@ -6,6 +6,7 @@ __all__ = ["RSTSF"]
 import numpy as np
 from sklearn.ensemble import ExtraTreesClassifier
 from sklearn.preprocessing import FunctionTransformer
+from sklearn.utils import check_random_state
 from sklearn.utils.class_weight import compute_sample_weight
 
 from aeon.classification import BaseClassifier
@@ -121,12 +122,15 @@ class RSTSF(BaseClassifier):
         Xt = np.empty((X.shape[0], 0))
         self.transformers_ = []
         transform_data_lengths = []
+        rng = check_random_state(self.random_state)
         for t in transforms:
+            # each series gets its own seed, so that no two series draw their
+            # intervals from the same random stream
             si = SupervisedIntervals(
                 n_intervals=self.n_intervals,
                 min_interval_length=self.min_interval_length,
                 n_jobs=self._n_jobs,
-                random_state=self.random_state,
+                random_state=rng.randint(np.iinfo(np.int32).max),
                 randomised_split_point=True,
             )
             features = si.fit_transform(t, y)
@@ -141,7 +145,7 @@ class RSTSF(BaseClassifier):
             criterion="entropy",
             max_features="sqrt",
             n_jobs=self._n_jobs,
-            random_state=self.random_state,
+            random_state=rng.randint(np.iinfo(np.int32).max),
         )
         # equivalent to passing class_weight="balanced" to the classifier, which
         # scikit-learn 1.9 mishandles for string class labels that parse as
