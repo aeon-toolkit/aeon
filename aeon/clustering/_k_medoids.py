@@ -296,6 +296,7 @@ class TimeSeriesKMedoids(BaseClusterer):
             if best_cost_change is not None and best_cost_change[2] < 0:
                 first, second, _ = best_cost_change
                 medoids_idxs[medoids_idxs == first] = second
+                not_medoid_idxs[not_medoid_idxs == second] = first
                 distance_closest_medoid, distance_second_closest_medoid = np.sort(
                     distance_matrix[medoids_idxs], axis=0
                 )[[0, 1]]
