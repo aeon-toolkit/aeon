@@ -8,7 +8,11 @@ import pandas as pd
 import pytest
 
 from aeon.utils.validation._dependencies import _check_soft_dependencies
-from aeon.visualisation.results._mcm import create_multi_comparison_matrix
+from aeon.visualisation.results._mcm import (
+    _get_keys_for_two_comparates,
+    _holms_correction,
+    create_multi_comparison_matrix,
+)
 
 
 @pytest.mark.skipif(
@@ -86,3 +90,39 @@ def test_mcm_order_stats(order_stats):
     )
     fig = create_multi_comparison_matrix(df, order_stats=order_stats)
     assert isinstance(fig, plt.Figure)
+
+
+def test_holms_correction_step_down():
+    """Test Holm's correction stops at the first non-rejected hypothesis.
+
+    Expected decisions match ``p.adjust(p, method="holm") < 0.05`` in R.
+    """
+    pvalues = {("A", "B"): 0.02, ("A", "C"): 0.022, ("B", "C"): 0.5}
+    analysis = {
+        "n-comparates": 3,
+        "comparate-names": ["A", "B", "C"],
+        "pvalue-threshold": 0.05,
+    }
+    for (a, b), p in pvalues.items():
+        analysis[_get_keys_for_two_comparates(a, b)] = {"pvalue": p}
+        analysis[_get_keys_for_two_comparates(b, a)] = {"pvalue": p}
+
+    _holms_correction(analysis)
+
+    # Holm adjusted p-values are 0.06, 0.06, 0.5: nothing is significant.
+    for a, b in pvalues:
+        assert not analysis[_get_keys_for_two_comparates(a, b)]["is-significant"]
+        assert not analysis[_get_keys_for_two_comparates(b, a)]["is-significant"]
+
+    # Tied p-values must receive the same decision.
+    pvalues = {("A", "B"): 0.001, ("A", "C"): 0.02, ("B", "C"): 0.02}
+    for (a, b), p in pvalues.items():
+        analysis[_get_keys_for_two_comparates(a, b)] = {"pvalue": p}
+        analysis[_get_keys_for_two_comparates(b, a)] = {"pvalue": p}
+
+    _holms_correction(analysis)
+
+    # Holm adjusted p-values are 0.003, 0.04, 0.04.
+    assert analysis[_get_keys_for_two_comparates("A", "B")]["is-significant"]
+    assert analysis[_get_keys_for_two_comparates("A", "C")]["is-significant"]
+    assert analysis[_get_keys_for_two_comparates("B", "C")]["is-significant"]
