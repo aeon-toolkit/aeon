@@ -80,7 +80,7 @@ def check_y(
     # check scores
     y_pred = column_or_1d(y_pred)
 
-    check_consistent_length([y_true, y_pred])
+    check_consistent_length(y_true, y_pred)
     if not force_y_pred_continuous and not (
         np.issubdtype(y_pred.dtype, np.integer) or np.issubdtype(y_pred.dtype, bool)
     ):

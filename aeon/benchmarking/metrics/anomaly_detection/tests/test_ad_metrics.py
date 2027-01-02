@@ -67,6 +67,16 @@ def test_metric_output(metric):
 
 
 @pytest.mark.parametrize(
+    "metric, y_pred",
+    [(roc_auc_score, [0.1, 0.9]), (range_precision, [0, 1, 0, 1])],
+)
+def test_metric_rejects_mismatched_lengths(metric, y_pred):
+    """Reject scores or predictions whose length differs from the labels."""
+    with pytest.raises(ValueError, match="inconsistent numbers of samples"):
+        metric(np.array([0, 1, 0]), np.array(y_pred))
+
+
+@pytest.mark.parametrize(
     "metric", continuous_metrics, ids=[m.__name__ for m in continuous_metrics]
 )
 def test_continuous_metric_requires_scores(metric):
