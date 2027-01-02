@@ -154,6 +154,30 @@ def test_padding_integer_input_with_noise():
         assert np.all(padded_values <= 0.5)
 
 
+@pytest.mark.parametrize(
+    "fill_value, expected",
+    [("mean", 1.5), ("median", 1.5), (0.5, 0.5), (np.nan, np.nan), (np.mean, 1.5)],
+)
+def test_padding_integer_input_with_float_fill_value(fill_value, expected):
+    """Test a float fill value is not truncated for integer-valued series."""
+    X = [np.array([[1, 2]]), np.array([[1, 2, 3, 4]])]
+
+    X_padded = Padder(fill_value=fill_value).fit_transform(X)
+
+    assert_array_equal(X_padded[0], [[1, 2, expected, expected]])
+    assert_array_equal(X_padded[1], [[1, 2, 3, 4]])
+
+
+def test_padding_integer_input_with_integer_fill_value():
+    """Test integer-valued series stay integer when the fill value is an integer."""
+    X = [np.array([[1, 2]]), np.array([[1, 2, 3, 4]])]
+
+    X_padded = Padder(fill_value="max").fit_transform(X)
+
+    assert np.issubdtype(X_padded.dtype, np.integer)
+    assert_array_equal(X_padded[0], [[1, 2, 2, 2]])
+
+
 def test_padder_incorrect_paras():
     """Test Padder with incorrect parameters."""
     X = np.random.rand(2, 2, 20)

@@ -204,12 +204,19 @@ class Padder(BaseCollectionTransformer):
             pad_width = (0, pad_length - series.shape[1])
             padded_series = []
             for channel in series:
+                value = self.fill_value if func is None else func(channel)
+                if not np.issubdtype(channel.dtype, np.floating) and np.issubdtype(
+                    np.asarray(value).dtype, np.floating
+                ):
+                    # np.pad keeps the dtype of the series, so integer series must be
+                    # promoted first or the fill value is truncated.
+                    channel = channel.astype(np.float64)
                 # Pad the series channel array
                 p = np.pad(
                     channel,
                     pad_width,
                     mode="constant",
-                    constant_values=self.fill_value if func is None else func(channel),
+                    constant_values=value,
                 )
 
                 if self.add_noise is not None:

@@ -31,3 +31,15 @@ def test_gauss(sigma, order):
 
     np.testing.assert_almost_equal(x_1[0], x_12[0], decimal=4)
     np.testing.assert_almost_equal(x_2[0], x_12[1], decimal=4)
+
+
+@pytest.mark.parametrize("order", [0, 1])
+def test_gauss_integer_input(order):
+    """Test integer input gives the same output as float input."""
+    X = np.array([[0, 1, 2, 5, 3, 1, 0], [3, 1, 4, 1, 5, 9, 2]])
+
+    gauss = GaussianFilter(order=order)
+
+    np.testing.assert_array_equal(
+        gauss.fit_transform(X), gauss.fit_transform(X.astype(np.float64))
+    )
