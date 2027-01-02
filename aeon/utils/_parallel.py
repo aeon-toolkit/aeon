@@ -1,18 +1,44 @@
-"""Internal helpers for running joblib tasks."""
+"""Internal helpers for running joblib tasks and numba parallel code."""
 
 __maintainer__ = []
-__all__ = ["_run_jobs", "_NUMBA_PARALLEL_LOCK"]
+__all__ = [
+    "_run_jobs",
+    "_numba_parallel_lock",
+    "_NUMBA_PARALLEL_LOCK",
+    "_NUMBA_RANDOM_LOCK",
+]
 
 import threading
+from contextlib import nullcontext
 
 from joblib import Parallel
+from numba import get_num_threads, threading_layer
 
-# numba's default (workqueue) threading layer terminates the process when two
-# Python threads enter parallel=True regions concurrently, and
-# get_num_threads/set_num_threads pairs race. Estimators that call numba
-# parallel functions from joblib threads must hold this lock around the
-# set-threads/launch/restore block.
+# numba's workqueue threading layer terminates the process when parallel=True
+# functions are launched from two Python threads at once. Held around such
+# launches by _numba_parallel_lock.
 _NUMBA_PARALLEL_LOCK = threading.Lock()
+
+# np.random in compiled numba code uses a thread-local generator, but with
+# NUMBA_DISABLE_JIT=1 it is numpy's global RandomState, shared by all Python
+# threads. Hold this lock around calls to numba functions that seed np.random
+# and draw from it, so concurrent calls do not interleave their draws.
+_NUMBA_RANDOM_LOCK = threading.Lock()
+
+
+def _numba_parallel_lock():
+    """Return ``_NUMBA_PARALLEL_LOCK`` if numba's threading layer needs it.
+
+    Only the workqueue layer aborts when parallel launches from different Python
+    threads overlap. tbb and omp allow it, so under them a no-op context is
+    returned instead of a lock that would only serialise concurrent callers.
+    """
+    # numba picks the layer when it starts its thread pool, which
+    # get_num_threads does if needed. threading_layer raises before that.
+    get_num_threads()
+    if threading_layer() == "workqueue":
+        return _NUMBA_PARALLEL_LOCK
+    return nullcontext()
 
 
 def _run_jobs(tasks, n_jobs, backend=None, prefer=None):

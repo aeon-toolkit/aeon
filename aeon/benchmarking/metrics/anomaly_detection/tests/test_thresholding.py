@@ -25,7 +25,37 @@ def test_percentile_thresholding():
 def test_top_k_points_thresholding():
     """Test top k points thresholding."""
     threshold = top_k_points_threshold(y_true, y_score, k=2)
-    np.testing.assert_almost_equal(threshold, 0.58, decimal=2)
+    np.testing.assert_almost_equal(threshold, 0.56, decimal=2)
+    assert np.sum(y_score >= threshold) == 2
+
+
+@pytest.mark.parametrize("k", [1, 2, 3, 4])
+def test_top_k_points_thresholding_ignores_nan_scores(k):
+    """NaN scores are not counted when finding the top k points."""
+    scores = np.array([0.9, 0.8, 0.7, 0.1, np.nan, np.nan, np.nan, np.nan])
+    labels = np.zeros(8, dtype=int)
+    threshold = top_k_points_threshold(labels, scores, k=k)
+    assert np.sum(scores >= threshold) == k
+    # k from the ground truth
+    labels[:k] = 1
+    threshold = top_k_points_threshold(labels, scores)
+    assert np.sum(scores >= threshold) == k
+
+
+def test_top_k_points_thresholding_k_above_number_of_scored_points():
+    """All scored points are flagged if k exceeds the number of non-NaN scores."""
+    scores = np.array([0.9, 0.8, 0.7, 0.1, np.nan, np.nan, np.nan, np.nan])
+    labels = np.zeros(8, dtype=int)
+    for k in [5, 8]:
+        assert top_k_points_threshold(labels, scores, k=k) == 0.1
+
+
+@pytest.mark.parametrize("k", [-1, 9])
+def test_top_k_points_thresholding_invalid_k(k):
+    """A k below zero or above the number of points raises an error."""
+    scores = np.array([0.9, 0.8, 0.7, 0.1, np.nan, np.nan, np.nan, np.nan])
+    with pytest.raises(ValueError, match="k must be between 0 and 8"):
+        top_k_points_threshold(np.zeros(8, dtype=int), scores, k=k)
 
 
 def test_top_k_ranges_thresholding():

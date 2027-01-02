@@ -11,6 +11,7 @@ from numba.typed import List as NumbaList
 
 from aeon.distances.elastic._alignment_paths import compute_min_return_path
 from aeon.distances.elastic._bounding_matrix import create_bounding_matrix
+from aeon.distances.elastic._validation import _check_non_negative
 from aeon.distances.pointwise._squared import _univariate_squared_distance
 from aeon.utils.conversion._convert_collection import _convert_collection_to_numba_list
 from aeon.utils.decorators.numba_threading import numba_thread_handler
@@ -97,7 +98,7 @@ def msm_distance(
         Whether to use the independent or dependent MSM distance. The
         default is True (to use independent).
     c : float, default=1.
-        Cost for split or merge operation. Default is 1.
+        Cost for split or merge operation. Default is 1. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -131,13 +132,14 @@ def msm_distance(
     >>> y = np.array([[11, 12, 13, 14, 15, 16, 17, 18, 19, 20]])
     >>> dist = msm_distance(x, y)
     """
+    _check_non_negative(c, "c")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
 
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
         if window is None and itakura_max_slope is None:
             return _msm_distance_unbounded(_x, _y, independent, c)
         bounding_matrix = create_bounding_matrix(
@@ -200,7 +202,7 @@ def msm_cost_matrix(
         Whether to use the independent or dependent MSM distance. The
         default is True (to use independent).
     c : float, default=1.
-        Cost for split or merge operation. Default is 1.
+        Cost for split or merge operation. Default is 1. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -236,13 +238,14 @@ def msm_cost_matrix(
            [16., 14., 12., 10.,  8.,  6.,  4.,  2.,  0.,  2.],
            [18., 16., 14., 12., 10.,  8.,  6.,  4.,  2.,  0.]])
     """
+    _check_non_negative(c, "c")
     if window is not None or itakura_max_slope is not None:
         with objmode():
             _warn_bounding_deprecated()
 
     if x.ndim == 1 and y.ndim == 1:
-        _x = x.reshape((1, x.shape[0]))
-        _y = y.reshape((1, y.shape[0]))
+        _x = np.ascontiguousarray(x).reshape((1, x.shape[0]))
+        _y = np.ascontiguousarray(y).reshape((1, y.shape[0]))
         bounding_matrix = create_bounding_matrix(
             _x.shape[1], _y.shape[1], window, itakura_max_slope
         )
@@ -348,29 +351,83 @@ def _msm_dependent_distance_unbounded(x: np.ndarray, y: np.ndarray, c: float) ->
     return _msm_dependent_distance_unbounded_impl(x, y, c)
 
 
+@njit(cache=True, fastmath=True, inline="always")
+def _msm_squared_point(x: np.ndarray, i: int, y: np.ndarray, j: int) -> float:
+    """Squared distance between points in time-major arrays."""
+    distance = 0.0
+    for channel in range(x.shape[1]):
+        difference = x[i, channel] - y[j, channel]
+        distance += difference * difference
+    return distance
+
+
 @njit(cache=True, fastmath=True)
 def _msm_dependent_distance_unbounded_impl(
     x: np.ndarray, y: np.ndarray, c: float
 ) -> float:
-    x_size = x.shape[1]
-    y_size = y.shape[1]
+    # Each cell needs d1 = sq(x_i, y_j) plus the split cost
+    # _cost_dependent(x_i, x_{i-1}, y_j) and the merge cost
+    # _cost_dependent(y_j, x_i, y_{j-1}), where sq is the squared distance between
+    # time points. Most of the sums inside those costs are already known:
+    # sq(x_{i-1}, y_j) is the previous row's d1 (sprev[j]), sq(x_i, y_{j-1}) is the
+    # previous column's d1 (sleft), sq(x_{i-1}, x_i) is constant along the row and
+    # sq(y_{j-1}, y_j) depends only on y. Only d1 and the two midpoint distances
+    # are summed per cell, in one pass over time-major (contiguous) copies.
+    xt = np.ascontiguousarray(x.T)
+    yt = np.ascontiguousarray(y.T)
+    x_size = xt.shape[0]
+    y_size = yt.shape[0]
+    n_channels = xt.shape[1]
 
+    y_steps = np.empty(y_size)
+    for j in range(1, y_size):
+        y_steps[j] = _msm_squared_point(yt, j - 1, yt, j)
     prev = np.empty(y_size)
     curr = np.empty(y_size)
-
-    prev[0] = _univariate_squared_distance(x[:, 0], y[:, 0])
+    sprev = np.empty(y_size)
+    scurr = np.empty(y_size)
+    for j in range(y_size):
+        sprev[j] = _msm_squared_point(xt, 0, yt, j)
+    prev[0] = sprev[0]
     for j in range(1, y_size):
         prev[j] = prev[j - 1] + _cost_dependent(y[:, j], x[:, 0], y[:, j - 1], c)
 
     for i in range(1, x_size):
-        curr[0] = prev[0] + _cost_dependent(x[:, i], x[:, i - 1], y[:, 0], c)
+        x_step = _msm_squared_point(xt, i - 1, xt, i)
+        sleft = _msm_squared_point(xt, i, yt, 0)
+        scurr[0] = sleft
+        left = prev[0] + _cost_dependent(x[:, i], x[:, i - 1], y[:, 0], c)
+        curr[0] = left
         for j in range(1, y_size):
-            d1 = prev[j - 1] + _univariate_squared_distance(x[:, i], y[:, j])
-            d2 = prev[j] + _cost_dependent(x[:, i], x[:, i - 1], y[:, j], c)
-            d3 = curr[j - 1] + _cost_dependent(y[:, j], x[:, i], y[:, j - 1], c)
-            curr[j] = min(d1, d2, d3)
+            distance = 0.0
+            mid2 = 0.0
+            mid3 = 0.0
+            for channel in range(n_channels):
+                xi = xt[i, channel]
+                xim1 = xt[i - 1, channel]
+                yj = yt[j, channel]
+                yjm1 = yt[j - 1, channel]
+                difference = xi - yj
+                distance += difference * difference
+                difference = (xim1 + yj) / 2.0 - xi
+                mid2 += difference * difference
+                difference = (xi + yjm1) / 2.0 - yj
+                mid3 += difference * difference
+            scurr[j] = distance
+            # Conditional expressions, not if/else: these comparisons are data
+            # dependent and compile to selects rather than mispredicted branches.
+            split = c + min(x_step, distance)
+            split = c if mid2 <= sprev[j] / 4.0 else split
+            merge = c + min(distance, y_steps[j])
+            merge = c if mid3 <= sleft / 4.0 else merge
+            d1 = prev[j - 1] + distance
+            d2 = prev[j] + split
+            d3 = left + merge
+            left = min(d1, d2, d3)
+            curr[j] = left
+            sleft = distance
         prev, curr = curr, prev
-
+        sprev, scurr = scurr, sprev
     return prev[y_size - 1]
 
 
@@ -645,7 +702,7 @@ def msm_pairwise_distance(
         Whether to use the independent or dependent MSM distance. The
         default is True (to use independent).
     c : float, default=1.
-        Cost for split or merge operation. Default is 1.
+        Cost for split or merge operation. Default is 1. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.
@@ -701,6 +758,7 @@ def msm_pairwise_distance(
            [10.,  0., 14.],
            [17., 14.,  0.]])
     """
+    _check_non_negative(c, "c")
     if window is not None or itakura_max_slope is not None:
         _warn_bounding_deprecated(stacklevel=4)
 
@@ -715,9 +773,10 @@ def msm_pairwise_distance(
             _X, window, independent, c, itakura_max_slope, unequal_length
         )
 
-    _y, unequal_length = _convert_collection_to_numba_list(
+    _y, y_unequal_length = _convert_collection_to_numba_list(
         y, "y", multivariate_conversion
     )
+    unequal_length = unequal_length or y_unequal_length
     return _msm_from_multiple_to_multiple_distance(
         _X, _y, window, independent, c, itakura_max_slope, unequal_length
     )
@@ -822,7 +881,7 @@ def msm_alignment_path(
         Whether to use the independent or dependent MSM distance. The
         default is True (to use independent).
     c : float, default=1.
-        Cost for split or merge operation. Default is 1.
+        Cost for split or merge operation. Default is 1. Must be non-negative.
     itakura_max_slope : float, default=None
         Maximum slope as a proportion of the number of time points used to create
         Itakura parallelogram on the bounding matrix. Must be between 0. and 1.

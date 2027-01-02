@@ -1867,7 +1867,7 @@
       "login": "michaelfeil",
       "name": "Michael Feil",
       "avatar_url": "https://avatars.githubusercontent.com/u/63565275?v=4",
-      "profile": "michaelfeil.eu",
+      "profile": "https://michaelfeil.eu",
       "contributions": [
         "code",
         "test",
@@ -3112,7 +3112,8 @@
       "avatar_url": "https://avatars.githubusercontent.com/u/191835489?v=4",
       "profile": "https://github.com/Ayushagrawal-cse",
       "contributions": [
-        "bug"
+        "bug",
+        "maintenance"
       ]
     },
     {
@@ -3141,6 +3142,26 @@
       "profile": "https://github.com/RahulAdyaa",
       "contributions": [
         "test"
+      ]
+    },
+    {
+      "login": "AliMKCL",
+      "name": "Ali Murat Keçeli",
+      "avatar_url": "https://avatars.githubusercontent.com/u/189412387?v=4",
+      "profile": "http://alimuratkeceli.com",
+      "contributions": [
+        "doc"
+      ]
+    },
+    {
+      "login": "PiyushKumar74110",
+      "name": "Piyush Kumar",
+      "avatar_url": "https://avatars.githubusercontent.com/u/184361025?v=4",
+      "profile": "https://github.com/PiyushKumar74110",
+      "contributions": [
+        "code",
+        "test",
+        "maintenance"
       ]
     }
   ],
