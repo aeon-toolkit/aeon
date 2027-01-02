@@ -125,6 +125,7 @@ Interval-based
     CanonicalIntervalForestClassifier
     DrCIFClassifier
     IntervalForestClassifier
+    PULSARClassifier
     QUANTClassifier
     RandomIntervalClassifier
     RandomIntervalSpectralEnsembleClassifier
