@@ -63,7 +63,7 @@ def _squared_distance(x: np.ndarray, y: np.ndarray) -> float:
     return distance
 
 
-@njit(cache=True, fastmath=True)
+@njit(cache=True, fastmath=True, inline="always")
 def _univariate_squared_distance(x: np.ndarray, y: np.ndarray) -> float:
     distance = 0.0
     min_length = min(x.shape[0], y.shape[0])

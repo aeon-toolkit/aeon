@@ -638,7 +638,7 @@ def _msm_dependent_cost_matrix(
     return cost_matrix
 
 
-@njit(cache=True, fastmath=True)
+@njit(cache=True, fastmath=True, inline="always")
 def _cost_dependent(x: np.ndarray, y: np.ndarray, z: np.ndarray, c: float) -> float:
     # One pass over the channels with no temporary arrays: this is called about
     # twice per cost matrix cell, so allocating a midpoint array dominated the
