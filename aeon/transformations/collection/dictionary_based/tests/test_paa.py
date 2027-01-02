@@ -59,6 +59,23 @@ def test_paa_get_test_params():
     assert isinstance(paa, PAA)
 
 
+@pytest.mark.parametrize("n_segments", [3, 4])
+def test_paa_integer_input_matches_float(n_segments):
+    """Integer input gives the same result as float, even for uneven splits.
+
+    Length 6 with 3 segments splits evenly, with 4 segments it does not.
+    Float32 input keeps its dtype on the uneven path.
+    """
+    X_int = np.array([[[1, 2, 3, 4, 5, 6]]], dtype=np.int64)
+    X_f32 = X_int.astype(np.float32)
+    paa = PAA(n_segments=n_segments)
+
+    X_paa_int = paa.fit_transform(X_int)
+    assert np.array_equal(X_paa_int, paa.fit_transform(X_int.astype(np.float64)))
+    assert np.array_equal(X_paa_int, paa.fit_transform(X_f32).astype(np.float64))
+    assert paa.fit_transform(X_f32).dtype == np.float32
+
+
 @pytest.mark.parametrize("n_segments", [8])
 def test_equal_length_multivariate_paa(n_segments):
     """Test if PAA maintains equal length for multivariate time series.

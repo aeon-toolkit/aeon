@@ -85,6 +85,10 @@ class PAA(BaseCollectionTransformer):
             return X_paa
 
         else:
+            # Integer input would lose the decimal part when averaged,
+            # so cast to float64; float32 input keeps its precision.
+            if not np.issubdtype(X.dtype, np.floating):
+                X = X.astype(np.float64)
             prev_threads = get_num_threads()
             _n_jobs = check_n_jobs(self.n_jobs)
             set_num_threads(_n_jobs)
