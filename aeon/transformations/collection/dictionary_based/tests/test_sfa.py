@@ -342,3 +342,24 @@ def test_sfa_dynamic(alphabet_allocation_method):
 
     # Check if the budget is correctly allocated
     assert np.mean(np.log2(p.alphabet_sizes)) <= np.log2(alphabet_size)
+
+
+@pytest.mark.parametrize("feature_selection", ["none", "chi2", "chi2_top_k", "random"])
+def test_sfa_fast_fit_then_transform_dense(feature_selection):
+    """Test fit selects the features when return_sparse is False."""
+    X_train, y_train = load_unit_test(split="train")
+    params = {
+        "window_size": 12,
+        "feature_selection": feature_selection,
+        "return_sparse": False,
+        "save_words": True,
+        "random_state": 0,
+    }
+
+    sfa = SFAFast(**params).fit(X_train, y_train)
+    other = SFAFast(**params)
+    expected = other.fit_transform(X_train, y_train)
+
+    assert expected.shape[1] > 0
+    np.testing.assert_array_equal(sfa.transform(X_train), expected)
+    np.testing.assert_array_equal(sfa.words, other.words)
