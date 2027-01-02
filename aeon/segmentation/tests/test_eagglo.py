@@ -124,3 +124,17 @@ def test_custom_penalty():
 
     assert np.allclose(cluster_actual, cluster_expected)
     assert np.allclose(fit_actual, fit_expected)
+
+
+def test_mean_diff_penalty():
+    """Test the built-in mean_diff_penalty given as string input."""
+    X = pd.DataFrame([-7.207066, -5.722571, 5.889715, 5.488990])
+
+    cluster_expected = [0, 0, 1, 1]
+    fit_expected = [105.77424, 135.84720, 188.92586, -29.15431]
+
+    model = EAggloSegmenter(penalty="mean_diff_penalty")
+    fitted_model = model._fit(X)
+
+    assert np.allclose(fitted_model.cluster_, cluster_expected)
+    assert np.allclose(fitted_model.gof_, fit_expected)

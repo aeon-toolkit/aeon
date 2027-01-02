@@ -447,7 +447,6 @@ def len_penalty(x: pd.DataFrame) -> int:
     return -len(x)
 
 
-@njit(fastmath=True, cache=True)
 def mean_diff_penalty(x: pd.DataFrame) -> float:
     """Penalize goodness-of-fit statistic.
 
