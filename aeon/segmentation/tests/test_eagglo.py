@@ -4,6 +4,7 @@ __maintainer__ = []
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from aeon.segmentation import EAggloSegmenter
 
@@ -124,3 +125,37 @@ def test_custom_penalty():
 
     assert np.allclose(cluster_actual, cluster_expected)
     assert np.allclose(fit_actual, fit_expected)
+
+
+@pytest.mark.parametrize(
+    "X_new, expected",
+    [
+        ([0.1, 0.0, 5.2, 5.1, 5.0, 5.1], [0, 0, 1, 1, 1, 1]),
+        ([0.1, 0.0, 5.2, 5.1], [0, 0, 1, 1]),
+        ([0.1, 0.0, 5.2, 5.1, 5.0, 5.1, 5.0, 5.2], [0, 0, 1, 1, 1, 1, 1, 1]),
+    ],
+    ids=["same_length", "shorter", "longer"],
+)
+def test_predict_different_data(X_new, expected):
+    """Test predict segments the series it is given, not the one seen in fit."""
+    X_fit = np.array([0.1, 0.0, 0.2, 0.1, 5.1, 5.0])
+    model = EAggloSegmenter().fit(X_fit)
+    np.testing.assert_array_equal(model.predict(X_fit), [0, 0, 0, 0, 1, 1])
+
+    with pytest.warns(UserWarning, match="Input data X differs"):
+        cluster_new = model.predict(np.array(X_new))
+    np.testing.assert_array_equal(cluster_new, expected)
+
+    # the fitted segmentation is not overwritten
+    np.testing.assert_array_equal(model.cluster_, [0, 0, 0, 0, 1, 1])
+
+
+def test_predict_after_in_place_change():
+    """Test predict notices when the array passed to fit has been changed."""
+    X = np.array([0.1, 0.0, 0.2, 0.1, 5.1, 5.0])
+    model = EAggloSegmenter().fit(X)
+
+    X[2:4] += 5
+    with pytest.warns(UserWarning, match="Input data X differs"):
+        cluster = model.predict(X)
+    np.testing.assert_array_equal(cluster, [0, 0, 1, 1, 1, 1])

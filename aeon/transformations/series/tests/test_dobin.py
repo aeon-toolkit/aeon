@@ -223,3 +223,26 @@ def test_zero_variance():
 
     assert np.allclose(coords_expected, coords_actual)
     assert np.allclose(basis_expected, basis_actual)
+
+
+@pytest.mark.parametrize("n_timepoints", [40, 30, 50])
+def test_transform_different_data(n_timepoints):
+    """Test transform uses the series it is given, not the one seen in fit."""
+    rng = np.random.default_rng(0)
+    X_fit = rng.normal(size=(40, 3))
+    X_new = rng.normal(size=(n_timepoints, 3))
+
+    model = Dobin().fit(X_fit, axis=0)
+    coords_fit = model.transform(X_fit, axis=0)
+
+    with pytest.warns(UserWarning, match="Input data X differs"):
+        coords_new = model.transform(X_new, axis=0)
+
+    # the basis is orthonormal, so the coordinates keep the length of every row
+    np.testing.assert_allclose(
+        np.linalg.norm(coords_new, axis=1), np.linalg.norm(X_new, axis=1)
+    )
+    np.testing.assert_allclose(coords_new, Dobin().fit_transform(X_new, axis=0))
+
+    # the fitted coordinates are not overwritten
+    np.testing.assert_allclose(model.transform(X_fit, axis=0), coords_fit)
