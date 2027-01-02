@@ -172,7 +172,9 @@ def _parallel_paa_transform(X, n_segments, split_segments):
 def _parallel_inverse_paa_transform(X, original_length, n_segments, split_segments):
     """Parallelize inverse PAA when series len % segments ≠ 0."""
     n_samples, n_channels, _ = X.shape
-    X_inverse_paa = np.zeros(shape=(n_samples, n_channels, original_length))
+    X_inverse_paa = np.zeros(
+        shape=(n_samples, n_channels, original_length), dtype=X.dtype
+    )
 
     for _s in prange(n_segments):
         segment = split_segments[_s]
