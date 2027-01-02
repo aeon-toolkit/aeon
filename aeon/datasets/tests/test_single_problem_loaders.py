@@ -143,3 +143,6 @@ def test_longley():
 
     assert isinstance(X, pd.DataFrame)
     assert X.shape == data.shape
+    assert isinstance(X.columns, pd.PeriodIndex)
+    assert X.columns.name == "Period"
+    assert list(X.columns.year) == list(range(1947, 1963))

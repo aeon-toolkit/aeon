@@ -1,5 +1,6 @@
 """Tests for the random shapelet transform."""
 
+import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
@@ -9,6 +10,7 @@ from aeon.testing.data_generation import (
 )
 from aeon.transformations.collection.shapelet_based import RandomShapeletTransform
 from aeon.transformations.collection.shapelet_based._shapelet_transform import (
+    _CHANNEL,
     _DIST,
     _VALUES,
 )
@@ -58,6 +60,27 @@ def test_fit_transform_matches_fit_without_stale_distance_indices():
         rtol=1e-12,
         atol=1e-12,
     )
+
+
+def test_identical_shapelets_are_only_removed_within_a_channel():
+    """Keep distinct channel features and reuse the right cached distances."""
+    a = [0.0, 2.0, 0.0, 2.0]
+    b = [2.0, 0.0, 2.0, 0.0]
+    X = np.array([[a, b], [b, a], [b, a], [a, b], [b, b], [b, b]])
+    y = np.array([0, 1, 1, 0, 0, 1])
+    # The three full-length samples are a on channel 0, then a on channel 1
+    # from two different cases. Only the last two are duplicates.
+    transformer = RandomShapeletTransform(
+        n_shapelet_samples=3, min_shapelet_length=4, random_state=0
+    )
+
+    cached = transformer.fit_transform(X, y)
+
+    channels = [s[_CHANNEL] for s in transformer.shapelets]
+    assert sorted(channels) == [0, 1]
+    assert_allclose(cached[:, channels.index(0)], [0, 4, 4, 0, 4, 4])
+    assert_allclose(cached[:, channels.index(1)], [4, 0, 0, 4, 4, 4])
+    assert_allclose(cached, transformer.transform(X))
 
 
 def test_refit_with_no_shapelets_discards_previous_shapelets():

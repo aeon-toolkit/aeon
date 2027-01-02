@@ -13,3 +13,10 @@ def test_clustering_accuracy():
 
     assert isinstance(cl_acc, float)
     assert 0 <= cl_acc <= 1
+
+
+def test_clustering_accuracy_score_string_classes():
+    """Test string class labels can be scored against integer cluster labels."""
+    y_true = ["a", "a", "b", "b", "c"]
+    y_pred = [2, 2, 0, 0, 0]
+    assert clustering_accuracy_score(y_true, y_pred) == 0.8

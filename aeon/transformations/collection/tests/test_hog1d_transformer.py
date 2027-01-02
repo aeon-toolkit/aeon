@@ -112,3 +112,22 @@ def test_output_of_transformer():
     res = h.transform(X)
     orig = np.array([[[0, 0, 0, 0, 4, 1, 0, 0, 0, 0, 2, 0, 2, 1, 0, 0]]])
     np.testing.assert_array_equal(res, orig)
+
+
+@pytest.mark.parametrize("n_intervals", [5, 6, 12])
+def test_output_dimensions_n_intervals(n_intervals):
+    """Test the output has n_bins values for each of the n_intervals intervals."""
+    X = np.ones(shape=(10, 1, 13))
+    h = HOG1DTransformer(n_intervals=n_intervals, n_bins=4).fit(X)
+    res = h.transform(X)
+
+    assert res.shape == (10, 1, n_intervals * 4)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int64])
+def test_hog1d_dtype(dtype):
+    """Test HOG1DTransformer preserves float32 and returns float64 otherwise."""
+    X = np.arange(1, 25, dtype=dtype).reshape(2, 1, 12)
+    Xt = HOG1DTransformer().fit_transform(X)
+    expected_dtype = np.float32 if dtype == np.float32 else np.float64
+    assert Xt.dtype == expected_dtype

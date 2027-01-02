@@ -90,7 +90,8 @@ class BKFilter(BaseSeriesTransformer):
 
         omega_1 = 2.0 * np.pi / self.high
         omega_2 = 2.0 * np.pi / self.low
-        bweights = np.zeros(2 * self.K + 1)
+        dtype = np.float32 if X.dtype == np.float32 else np.float64
+        bweights = np.zeros(2 * self.K + 1, dtype=dtype)
         bweights[self.K] = (omega_2 - omega_1) / np.pi
         j = np.arange(1, int(self.K) + 1)
         weights = 1 / (np.pi * j) * (np.sin(omega_2 * j) - np.sin(omega_1 * j))

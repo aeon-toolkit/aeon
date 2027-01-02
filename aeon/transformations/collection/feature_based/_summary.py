@@ -69,7 +69,10 @@ class SevenNumberSummary(BaseCollectionTransformer):
 
         functions = self._get_functions()
 
-        Xt = np.zeros((n_cases, 7 * n_channels))
+        input_dtype = np.result_type(*(x.dtype for x in X))
+        dtype = np.float32 if input_dtype == np.float32 else np.float64
+
+        Xt = np.zeros((n_cases, 7 * n_channels), dtype=dtype)
         for i in range(n_cases):
             for n, f in enumerate(functions):
                 idx = n * n_channels

@@ -76,6 +76,7 @@
     MockClassifierParams
     MockClassifierComposite
     MockCluster
+    MockCyclicLabelCluster
     MockTransductiveCluster
     MockDeepClusterer
     MockCollectionTransformer
@@ -184,6 +185,8 @@
 
     is_tabular
     is_collection
+    check_lapack_svd_safe
+    check_window_length
     get_n_cases
     get_n_timepoints
     get_n_channels
@@ -231,6 +234,7 @@
     :toctree: auto_generated/
     :template: function.rst
 
+    is_constant
     unique_count
     first_order_differences
     first_order_differences_2d
@@ -252,6 +256,8 @@
     slope_derivative_3d
     generate_combinations
     get_all_subsequences
+    get_dilated_subsequences
+    normalise_dilated_subsequences
     prime_up_to
     is_prime
 ```

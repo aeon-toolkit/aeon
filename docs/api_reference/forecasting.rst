@@ -33,8 +33,11 @@ Statistical Models
     :toctree: auto_generated/
     :template: class.rst
 
+    ARForecaster
     ARIMA
     AutoARIMA
+    SARIMA
+    AutoSARIMA
     CES
     AutoCES
     ETS

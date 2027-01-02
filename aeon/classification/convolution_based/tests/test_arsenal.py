@@ -4,10 +4,12 @@ import re
 
 import numpy as np
 import pytest
+from sklearn.linear_model import RidgeClassifierCV
 
 from aeon.classification.convolution_based import Arsenal
 from aeon.classification.convolution_based._arsenal import (
     _aggregate_class_votes,
+    _fit_ridge_classifier,
     _get_oob_indices,
     _normalise_oob_probabilities,
 )
@@ -240,8 +242,8 @@ def test_arsenal_binary_weights_are_not_degenerate():
 
 
 @pytest.mark.parametrize("rocket_transform", ["rocket", "minirocket"])
-def test_arsenal_zero_weight_sum_predicts_uniform(rocket_transform):
-    """All-zero member weights give uniform probabilities, not NaN."""
+def test_arsenal_zero_weight_sum_uses_equal_weights(rocket_transform):
+    """All-zero member weights fall back to equal weights, not NaN."""
     # constant series give constant features, so with balanced classes each LOO
     # prediction falls to the other class and every member weight is 0
     X = np.zeros((10, 1, 20))
@@ -252,13 +254,17 @@ def test_arsenal_zero_weight_sum_predicts_uniform(rocket_transform):
         n_estimators=2,
         rocket_transform=rocket_transform,
         random_state=0,
-    ).fit(X, y)
-    assert clf.weights_ == [0.0, 0.0]
+    )
+    clf.fit(X, y)
+    assert clf.weights_ == [1.0, 1.0]
 
-    np.testing.assert_array_equal(clf.predict_proba(X), np.full((10, 2), 0.5))
+    probas = clf.predict_proba(X)
+    assert np.isfinite(probas).all()
+    np.testing.assert_allclose(probas.sum(axis=1), 1.0)
     assert np.isin(clf.predict(X), [0, 1]).all()
 
 
+@pytest.mark.multithreading
 def test_arsenal_n_jobs_does_not_change_output():
     """Threaded and sequential Arsenal fits produce identical results."""
     X, y = make_example_3d_numpy(
@@ -389,6 +395,7 @@ def test_arsenal_contract_level_one_progress_is_rate_limited(
     assert "[Arsenal] Estimator " not in output
 
 
+@pytest.mark.multithreading
 def test_parallel_verbose_fit_preserves_predictions(capsys):
     """Verbose batching preserves deterministic parallel Arsenal output."""
     X, y = make_example_3d_numpy(
@@ -416,3 +423,58 @@ def test_parallel_verbose_fit_preserves_predictions(capsys):
     output = capsys.readouterr().out
     assert "[Arsenal] Estimator 1/4:" in output
     assert "[Arsenal] Estimator 4/4:" in output
+
+
+def test_arsenal_one_training_case_per_class():
+    """Members are weighted equally if every LOO CV accuracy is 0."""
+    X, y = make_example_3d_numpy(n_cases=6, n_timepoints=30, n_labels=6, random_state=0)
+    arsenal = Arsenal(n_kernels=50, n_estimators=3, random_state=0)
+    arsenal.fit(X, y)
+
+    assert arsenal.weights_ == [1.0, 1.0, 1.0]
+    probas = arsenal.predict_proba(X)
+    np.testing.assert_allclose(probas.sum(axis=1), 1.0)
+    # the members' votes are used rather than discarded for uniform probabilities
+    assert not np.allclose(probas, 1 / 6)
+    np.testing.assert_array_equal(arsenal.predict(X), y)
+
+    train_probas = arsenal.fit_predict_proba(X, y)
+    np.testing.assert_allclose(train_probas.sum(axis=1), 1.0)
+
+
+def _raise_on_loo_fit(monkeypatch):
+    """Make the leave-one-out ridge fit raise as on SVD non-convergence."""
+    original_fit = RidgeClassifierCV.fit
+
+    def flaky_fit(self, X, y, sample_weight=None):
+        if self.cv is None:
+            raise np.linalg.LinAlgError("SVD did not converge")
+        return original_fit(self, X, y, sample_weight=sample_weight)
+
+    monkeypatch.setattr(RidgeClassifierCV, "fit", flaky_fit)
+
+
+@pytest.mark.parametrize("n_classes", [2, 3])
+def test_fit_ridge_classifier_falls_back_on_svd_failure(monkeypatch, n_classes):
+    """SVD non-convergence in LOO alpha selection retries with explicit CV (#3738)."""
+    _raise_on_loo_fit(monkeypatch)
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(60, 20))
+    y = np.arange(60) % n_classes
+
+    ridge = _fit_ridge_classifier(X, y, class_weight=None)
+
+    assert ridge.cv == 5
+    assert 0 <= ridge.best_score_ <= 1
+    assert np.isin(ridge.predict(X), np.unique(y)).all()
+
+
+def test_fit_ridge_classifier_reraises_for_singleton_class(monkeypatch):
+    """With no valid CV split the original LinAlgError propagates (#3738)."""
+    _raise_on_loo_fit(monkeypatch)
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(21, 20))
+    y = np.array([0] * 20 + [1])
+
+    with pytest.raises(np.linalg.LinAlgError, match="SVD did not converge"):
+        _fit_ridge_classifier(X, y, class_weight=None)

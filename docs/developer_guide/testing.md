@@ -230,6 +230,10 @@ There are:
 checks and skip all other tests. Only use this in an environment where the soft
 dependencies are installed
 
+Tests which use `n_jobs` should be decorated with `@pytest.mark.multithreading`.
+These are skipped unless `--enablethreading` is set, and can be run using
+`pytest aeon/ --enablethreading true -m multithreading`.
+
 ## Tracking test coverage
 
 We use [coverage](https://coverage.readthedocs.io/), the [pytest-cov](https://github.com/pytest-dev/pytest-cov)

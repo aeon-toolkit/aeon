@@ -64,13 +64,12 @@ def test_proportion_train_in_param_finding():
     """Test proportion in train for parameter finding."""
     X = np.random.random(size=(10, 1, 10))
     y = np.array([0, 0, 0, 0, 0, 1, 1, 1, 1, 1])
+    # floor(0.1 * 10) < n_classes, so StratifiedShuffleSplit cannot split.
     ee = ElasticEnsemble(
         distance_measures=["dtw"], proportion_train_in_param_finding=0.1
     )
-    with pytest.raises(
-        ValueError, match="should be greater or equal to the number of classes"
-    ):
-        ee.fit(X, y)
+    ee.fit(X, y)
+    assert len(ee.predict(X)) == len(y)
     ee = ElasticEnsemble(
         distance_measures=["ddtw", "wddtw"],
         proportion_train_in_param_finding=0.4,
@@ -80,6 +79,36 @@ def test_proportion_train_in_param_finding():
     ee.get_metric_params()
     with pytest.raises(NotImplementedError, match="EE does not currently support:"):
         ElasticEnsemble._get_100_param_options("FOO")
+    ee = ElasticEnsemble(proportion_train_in_param_finding=0.0)
+    with pytest.raises(ValueError, match="must be in the range"):
+        ee.fit(X, y)
+
+
+def test_proportion_train_in_param_finding_small_minority_class():
+    """Test a minority class StratifiedShuffleSplit samples fewer than 2 cases of."""
+    X = np.random.random(size=(20, 1, 10))
+    y = np.array([0] * 16 + [1] * 4)
+    ee = ElasticEnsemble(
+        distance_measures=["dtw", "ddtw"], proportion_train_in_param_finding=0.1
+    )
+    train_index = ee._param_finding_train_index(X, y, np.random.RandomState(0))
+    assert np.sum(y[train_index] == 1) == 2
+    ee.fit(X, y)
+    assert len(ee.predict(X)) == len(y)
+
+
+def test_proportion_train_in_param_finding_singleton_class():
+    """Test a class with a single case is kept, with a warning."""
+    X = np.random.random(size=(11, 1, 10))
+    y = np.array([0] * 5 + [1] * 5 + [2])
+    ee = ElasticEnsemble(
+        distance_measures=["dtw"], proportion_train_in_param_finding=0.2
+    )
+    train_index = ee._param_finding_train_index(X, y, np.random.RandomState(0))
+    assert list(np.bincount(y[train_index])) == [2, 2, 1]
+    with pytest.warns(UserWarning, match="less than 2 cases"):
+        ee.fit(X, y)
+    assert len(ee.predict(X)) == len(y)
 
 
 def test_all_distance_measures():

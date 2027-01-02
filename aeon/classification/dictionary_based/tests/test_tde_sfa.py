@@ -318,6 +318,28 @@ def test_normed_binning_dft_drops_first_coefficient_pair():
     assert not np.allclose(out[0, 0], 0)
 
 
+def test_nyquist_imaginary_coefficient_is_exactly_zero():
+    """Test the imaginary part of the Nyquist coefficient is exactly zero.
+
+    With an even window and a word long enough to reach the Nyquist frequency,
+    that coefficient's imaginary part is zero in exact arithmetic. If it is
+    rounding noise instead (sin(pi) is ~1.2e-16 in floating point), the SFA
+    breakpoints split on the noise and TDE results depend on how the floating
+    point sums are evaluated. See #1646.
+    """
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(3, 40))
+    window_size = 10
+    inverse_sqrt = 1.0 / math.sqrt(window_size)
+    nyquist_imag = window_size + 1  # (real, imag) pairs, index of imag at i = w / 2
+
+    direct = _binning_dft_all(X, window_size, 12, False, inverse_sqrt, 4)
+    mft = _mft_all(X, window_size, 12, 0, inverse_sqrt)
+
+    np.testing.assert_array_equal(direct[:, :, nyquist_imag], 0.0)
+    np.testing.assert_array_equal(mft[:, :, nyquist_imag], 0.0)
+
+
 def test_direct_binning_dft_uses_unit_std_for_constant_windows():
     """Test direct DFT normalisation also protects constant windows.
 
@@ -329,6 +351,23 @@ def test_direct_binning_dft_uses_unit_std_for_constant_windows():
     out = _binning_dft_all(X, 4, 4, False, 1.0 / math.sqrt(4), 2)
 
     assert np.all(np.isfinite(out))
+
+
+def test_direct_binning_dft_constant_windows_with_rounding_std():
+    """Test constant windows stay near zero when their std is a rounding residual.
+
+    The mean of a constant window is often not exactly its value, so its std is
+    about 1e-17 rather than 0. Dividing the near-zero coefficients by that std
+    turned them into values of order one. The MFT path treats such windows as
+    constant via the std threshold, and the binning path must match.
+    """
+    window_size = 10
+    values = np.random.default_rng(0).uniform(-10, 10, 50)
+    X = np.repeat(values[:, None], window_size, axis=1)
+
+    out = _binning_dft_all(X, window_size, 8, True, 1.0 / math.sqrt(window_size), 1)
+
+    assert np.abs(out).max() < 1e-10
 
 
 def test_direct_binning_dft_stable_for_large_offset_series():
