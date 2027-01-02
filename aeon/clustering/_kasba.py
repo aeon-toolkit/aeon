@@ -341,6 +341,8 @@ class KASBA(BaseClusterer):
         return labels, cluster_centers, distances_to_centers
 
     def _check_params(self, X: np.ndarray) -> None:
+        if self.n_clusters < 1:
+            raise ValueError(f"n_clusters must be at least 1, got {self.n_clusters}")
         if self.n_clusters > X.shape[0]:
             raise ValueError(
                 f"n_clusters ({self.n_clusters}) cannot be larger than "

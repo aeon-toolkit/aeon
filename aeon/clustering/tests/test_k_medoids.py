@@ -312,12 +312,16 @@ def test_kmedoids_build_init():
 
 
 def test_kmedoids_param_validation():
-    """Invalid method and oversized n_clusters raise at fit time."""
+    """Invalid method, n_clusters and n_init raise at fit time."""
     X = _small_data(n_cases=5)
     with pytest.raises(ValueError, match="method invalid is not supported"):
         TimeSeriesKMedoids(n_clusters=2, method="invalid").fit(X)
     with pytest.raises(ValueError, match="cannot be larger than"):
         TimeSeriesKMedoids(n_clusters=10).fit(X)
+    with pytest.raises(ValueError, match="n_clusters must be at least 1"):
+        TimeSeriesKMedoids(n_clusters=0).fit(X)
+    with pytest.raises(ValueError, match="n_init must be at least 1"):
+        TimeSeriesKMedoids(n_clusters=2, n_init=0).fit(X)
 
 
 @pytest.mark.parametrize("method", ["alternate", "pam"])

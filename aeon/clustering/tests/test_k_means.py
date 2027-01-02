@@ -571,6 +571,12 @@ def test_invalid_params():
     with pytest.raises(ValueError, match=r"n_clusters .* cannot be larger"):
         TimeSeriesKMeans(n_clusters=20, init="first").fit(uni_data)
 
+    with pytest.raises(ValueError, match="n_clusters must be at least 1"):
+        TimeSeriesKMeans(n_clusters=0).fit(uni_data)
+
+    with pytest.raises(ValueError, match="n_init must be at least 1"):
+        TimeSeriesKMeans(n_clusters=2, n_init=0).fit(uni_data)
+
     # Test no clustering found
     with pytest.raises(
         ValueError, match=r"Unable to find a valid cluster configuration"

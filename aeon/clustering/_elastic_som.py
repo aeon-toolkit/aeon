@@ -260,6 +260,14 @@ class ElasticSOM(BaseClusterer):
         return weights
 
     def _check_params(self, X):
+        if self.n_clusters < 1:
+            raise ValueError(f"n_clusters must be at least 1, got {self.n_clusters}")
+        if self.n_clusters > X.shape[0]:
+            raise ValueError(
+                f"n_clusters ({self.n_clusters}) cannot be larger than "
+                f"n_cases ({X.shape[0]})"
+            )
+
         if self.distance_params is None:
             self._distance_params = {}
         else:
