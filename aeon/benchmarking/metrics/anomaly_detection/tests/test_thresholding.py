@@ -64,6 +64,16 @@ def test_top_k_ranges_thresholding():
     np.testing.assert_almost_equal(threshold, 0.60, decimal=2)
 
 
+@pytest.mark.parametrize("scores", [[2.0, np.nan, 2.0], [3.0, np.nan, 2.0]])
+def test_top_k_ranges_thresholding_with_missing_score(scores):
+    """A missing score can separate ranges at the lowest numeric threshold."""
+    scores = np.array(scores)
+    labels = np.array([1, 0, 1])
+    threshold = top_k_ranges_threshold(labels, scores)
+    assert threshold == 2.0
+    np.testing.assert_array_equal(scores >= threshold, labels.astype(bool))
+
+
 def test_top_k_ranges_thresholding_not_reachable():
     """Test top k ranges thresholding when no threshold gives k ranges."""
     # increasing scores always give a single range
@@ -76,6 +86,10 @@ def test_top_k_ranges_thresholding_not_reachable():
     with pytest.warns(UserWarning, match="No threshold gives at least 2"):
         threshold = top_k_ranges_threshold(y_true_two, np.full(6, 0.3))
     np.testing.assert_almost_equal(threshold, 0.3)
+    # no scored points
+    with pytest.warns(UserWarning, match="No threshold gives at least 2"):
+        threshold = top_k_ranges_threshold(y_true_two, np.full(6, np.nan))
+    assert np.isnan(threshold)
     # k larger than the number of points
     with pytest.warns(UserWarning, match="No threshold gives at least 20"):
         top_k_ranges_threshold(y_true_two, np.array([1.0, 0, 1, 0, 1, 0]), k=20)

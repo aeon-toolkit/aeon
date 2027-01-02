@@ -121,6 +121,7 @@ def top_k_ranges_threshold(
     from high to low to find the first threshold that yields `k` or more continuous
     anomalous ranges. If ``k`` is ``None``, the ground truth data is used to
     calculate the real number of anomalies (anomalous ranges).
+    NaN scores are never flagged as anomalous and can separate predicted ranges.
 
     Parameters
     ----------
@@ -137,16 +138,22 @@ def top_k_ranges_threshold(
     float
         Threshold such that there are at least ``k`` anomalous ranges. If no
         threshold gives ``k`` ranges, a warning is raised and the lowest threshold
-        that was tried (the second lowest score, or the only score if all scores are
-        equal) is returned.
+        that was tried is returned. With no missing scores, this is the second lowest
+        distinct score, or the only score if all scores are equal. With missing scores,
+        this is the lowest non-NaN score, or NaN if all scores are missing.
     """
     if k is None:
         k = _count_anomaly_ranges(y_true)
     thresholds = np.unique(y_score)[::-1]
 
-    # exclude minimum from thresholds, because all points are >= minimum!
-    candidates = thresholds[:-1] if len(thresholds) > 1 else thresholds
-    for t in candidates:
+    if len(thresholds) > 1:
+        if np.isnan(thresholds[0]):
+            # NaNs sort first after reversal and can split ranges at the minimum.
+            thresholds = thresholds[1:]
+        else:
+            # The minimum would flag every point.
+            thresholds = thresholds[:-1]
+    for t in thresholds:
         y_pred = np.array(y_score >= t, dtype=np.int_)
         detected_n = _count_anomaly_ranges(y_pred)
         if detected_n >= k:
@@ -156,7 +163,7 @@ def top_k_ranges_threshold(
         "threshold that was tried.",
         stacklevel=2,
     )
-    return candidates[-1]
+    return thresholds[-1]
 
 
 def _count_anomaly_ranges(y: np.ndarray) -> int:
