@@ -178,14 +178,20 @@ class OneClassSVM(BaseSeriesAnomalyDetector):
         return point_anomaly_scores
 
     def _inner_predict(self, X: np.ndarray, padding: int) -> np.ndarray:
-        anomaly_scores = self.estimator_.score_samples(X)
+        # Negate sklearn's score_samples so higher values mean more anomalous.
+        anomaly_scores = -self.estimator_.score_samples(X)
 
         point_anomaly_scores = reverse_windowing(
             anomaly_scores, self.window_size, np.nanmean, self.stride, padding
         )
 
-        point_anomaly_scores = (point_anomaly_scores - point_anomaly_scores.min()) / (
-            point_anomaly_scores.max() - point_anomaly_scores.min()
+        score_min = point_anomaly_scores.min()
+        score_max = point_anomaly_scores.max()
+        if score_max == score_min:
+            return np.zeros_like(point_anomaly_scores)
+
+        point_anomaly_scores = (point_anomaly_scores - score_min) / (
+            score_max - score_min
         )
 
         return point_anomaly_scores
