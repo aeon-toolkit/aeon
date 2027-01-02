@@ -13,7 +13,9 @@ from aeon.transformations.collection.shapelet_based._shapelet_transform import (
     _CHANNEL,
     _DIST,
     _VALUES,
+    _online_shapelet_distance,
 )
+from aeon.utils.numba.general import AEON_NUMBA_STD_THRESHOLD, z_normalise_series
 
 _N_CASES = 12
 _N_CHANNELS = 2
@@ -219,3 +221,144 @@ def test_contract_level_one_progress_is_rate_limited(
         "[RandomShapeletTransform] Progress: extracted=100/100" in output
     ) is reports_progress
     assert "[RandomShapeletTransform] Batch " not in output
+
+
+def _brute_force_shapelet_distance(series, shapelet):
+    """Compute reference z-normalised subsequence distance without rolling variance."""
+    length = len(shapelet)
+    best_dist = np.inf
+    for pos in range(len(series) - length + 1):
+        window = series[pos : pos + length]
+        norm_sub = z_normalise_series(window - window[0])
+        dist = float(np.sum((shapelet - norm_sub) ** 2))
+        if dist < best_dist:
+            best_dist = dist
+    return 0.0 if best_dist == 0.0 else best_dist / length
+
+
+@pytest.mark.parametrize("offset", [1e3, 1e5, -1e5, 1e8])
+def test_online_shapelet_distance_additive_offset_invariance(offset):
+    """Adding a large constant offset should not destabilise shapelet distance."""
+    rng = np.random.RandomState(0)
+    series = rng.normal(scale=1e-5, size=100)
+    position = 30
+    length = 20
+    shapelet = z_normalise_series(series[position : position + length])
+    sorted_indices = np.argsort(np.abs(shapelet))[::-1].astype(np.int32)
+
+    base_distance = _online_shapelet_distance(
+        series, shapelet, sorted_indices, position, length
+    )
+    shifted_series = series + offset
+    shifted_distance = _online_shapelet_distance(
+        shifted_series, shapelet, sorted_indices, position, length
+    )
+    expected_shifted = _brute_force_shapelet_distance(shifted_series, shapelet)
+
+    assert_allclose(shifted_distance, expected_shifted, rtol=1e-12, atol=1e-12)
+    assert_allclose(shifted_distance, base_distance, rtol=1e-6, atol=1e-6)
+
+
+@pytest.mark.parametrize("offset", [0.0, 1e6, -1e6])
+@pytest.mark.parametrize("position", [0, 35, 80])
+def test_online_shapelet_distance_matches_brute_force(offset, position):
+    """Rolling distance matches brute-force z-normalised distance across windows."""
+    rng = np.random.RandomState(42)
+    series = rng.normal(scale=1e-4, size=100) + offset
+    length = 20
+    shapelet = z_normalise_series(rng.normal(size=length))
+    sorted_indices = np.argsort(np.abs(shapelet))[::-1].astype(np.int32)
+
+    actual = _online_shapelet_distance(
+        series, shapelet, sorted_indices, position, length
+    )
+    expected = _brute_force_shapelet_distance(series, shapelet)
+
+    assert_allclose(actual, expected, rtol=1e-11, atol=1e-11)
+
+
+def test_online_shapelet_distance_flat_and_nearly_flat_windows():
+    """Flat and nearly flat high-offset windows return finite, accurate distances."""
+    rng = np.random.RandomState(0)
+    length = 20
+    shapelet = z_normalise_series(rng.normal(size=length))
+    sorted_indices = np.argsort(np.abs(shapelet))[::-1].astype(np.int32)
+    expected_flat_dist = float(np.mean(shapelet * shapelet))
+
+    # Completely flat high-offset series
+    flat_series = np.full(60, 1e8)
+    dist_flat = _online_shapelet_distance(
+        flat_series, shapelet, sorted_indices, 20, length
+    )
+    assert np.isfinite(dist_flat)
+    assert_allclose(dist_flat, expected_flat_dist, rtol=1e-12, atol=1e-12)
+
+    # Nearly flat series with representable variation below std threshold
+    nearly_flat_series = 1e3 + np.tile([1e-9, -1e-9], 30)
+    assert 0 < np.std(nearly_flat_series) < AEON_NUMBA_STD_THRESHOLD
+    dist_nearly_flat = _online_shapelet_distance(
+        nearly_flat_series, shapelet, sorted_indices, 20, length
+    )
+    assert np.isfinite(dist_nearly_flat)
+    assert_allclose(dist_nearly_flat, expected_flat_dist, rtol=1e-12, atol=1e-12)
+
+    # Mostly flat high-offset series with one non-flat segment matching the shapelet
+    mixed_series = np.full(80, 1e8)
+    mixed_series[50 : 50 + length] += shapelet * 1e-3
+    dist_mixed = _online_shapelet_distance(
+        mixed_series, shapelet, sorted_indices, 10, length
+    )
+    expected_mixed = _brute_force_shapelet_distance(mixed_series, shapelet)
+    assert_allclose(dist_mixed, expected_mixed, rtol=1e-8, atol=1e-8)
+
+
+def test_online_shapelet_distance_outlier_spike_and_step_shift():
+    """Outliers, mid-series spikes, and step shifts do not corrupt rolling sums."""
+    shapelet = np.array([1.0, -1.0, 1.0, -1.0])
+    length = len(shapelet)
+    sorted_indices = np.argsort(np.abs(shapelet))[::-1].astype(np.int32)
+
+    # Outlier at initial reference position (traversing right and traversing left)
+    outlier_right = np.array([1e8, 0.0, 0.0, 0.0, 0.0, 1.0, -1.0, 1.0, -1.0])
+    assert_allclose(
+        _online_shapelet_distance(outlier_right, shapelet, sorted_indices, 0, length),
+        0.0,
+        atol=1e-12,
+    )
+    outlier_left = np.array([1.0, -1.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1e8])
+    assert_allclose(
+        _online_shapelet_distance(
+            outlier_left, shapelet, sorted_indices, len(outlier_left) - length, length
+        ),
+        0.0,
+        atol=1e-12,
+    )
+
+    # Mid-series spike entering and leaving the rolling window
+    spike_series = np.r_[np.zeros(5), 1e8, shapelet]
+    assert_allclose(
+        _online_shapelet_distance(spike_series, shapelet, sorted_indices, 0, length),
+        0.0,
+        atol=1e-12,
+    )
+
+    # Large step shift into the matching subsequence
+    step_series = np.r_[np.zeros(5), 1e8 + shapelet]
+    assert_allclose(
+        _online_shapelet_distance(step_series, shapelet, sorted_indices, 0, length),
+        0.0,
+        atol=1e-12,
+    )
+
+
+def test_online_shapelet_distance_no_fastmath_reassociation():
+    """High-offset centring is preserved under JIT without reassociation loss."""
+    offset = 1e10
+    x = np.array([0.0, 0.0, 0.0, 2 * np.spacing(offset)])
+    shapelet = z_normalise_series(x)
+    sorted_indices = np.argsort(np.abs(shapelet))[::-1].astype(np.int32)
+
+    dist = _online_shapelet_distance(
+        x + offset, shapelet, sorted_indices, 0, len(shapelet)
+    )
+    assert_allclose(dist, 0.0, atol=1e-12)
