@@ -31,6 +31,11 @@ def check_n_jobs(n_jobs: int) -> int:
     n_jobs : int
         The number of threads to be used.
 
+    Raises
+    ------
+    ValueError
+        If n_jobs is not None or an integer.
+
     Examples
     --------
     >>> from aeon.utils.validation import check_n_jobs

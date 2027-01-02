@@ -100,8 +100,8 @@ def get_n_cases(X):
 
     Raises
     ------
-    ValueError
-        input_type not in COLLECTIONS_DATA_TYPES.
+    TypeError
+        X is not one of COLLECTIONS_DATA_TYPES.
 
     Examples
     --------
@@ -136,8 +136,8 @@ def get_n_timepoints(X):
 
     Raises
     ------
-    ValueError
-        Input_type not in COLLECTIONS_DATA_TYPES.
+    TypeError
+        X is not one of COLLECTIONS_DATA_TYPES.
 
     Examples
     --------
@@ -174,10 +174,11 @@ def get_n_channels(X):
 
     Raises
     ------
+    TypeError
+        X is not one of COLLECTIONS_DATA_TYPES.
     ValueError
         X is list of 2D numpy arrays or pd.DataFrames but number of channels is not
         consistent.
-        Input_type not in COLLECTIONS_DATA_TYPES.
 
     Examples
     --------
@@ -228,8 +229,8 @@ def is_equal_length(X):
 
     Raises
     ------
-    ValueError
-        Input_type not in COLLECTIONS_DATA_TYPES.
+    TypeError
+        X is not one of COLLECTIONS_DATA_TYPES.
 
     Examples
     --------
@@ -270,8 +271,8 @@ def has_missing(X):
 
     Raises
     ------
-    ValueError
-        Input_type not in COLLECTIONS_DATA_TYPES.
+    TypeError
+        X is not one of COLLECTIONS_DATA_TYPES.
 
     Examples
     --------
@@ -310,6 +311,8 @@ def is_univariate(X):
 
     Raises
     ------
+    TypeError
+        X is not one of COLLECTIONS_DATA_TYPES.
     ValueError
         X is list of 2D numpy arrays or pd.DataFrames but number of channels is not
         consistent.
@@ -334,7 +337,7 @@ def get_type(X, raise_error=True):
     X : collection
         See aeon.utils.data_types.COLLECTIONS_DATA_TYPES for details.
     raise_error : bool, default=True
-        If True, raise a ValueError if the input is not a valid type.
+        If True, raise a TypeError if the input is not a valid type.
         If False, returns None when an error would be raised.
 
     Returns
@@ -344,10 +347,9 @@ def get_type(X, raise_error=True):
 
     Raises
     ------
-    ValueError
+    TypeError
         X np.ndarray but does not have 2 or 3 dimensions.
-        X is a list but not of np.ndarray or pd.DataFrame or contained data has an
-        inconsistent number of channels.
+        X is a list but not of np.ndarray or pd.DataFrame.
         X is a pd.DataFrame of non-float primitives.
         X is not a valid type.
         Only if raise_error is True.
@@ -601,10 +603,11 @@ def check_collection_variance(
 
     Raises
     ------
+    TypeError
+        X is not one of COLLECTIONS_DATA_TYPES.
     ValueError
         If any case has std <= threshold and raise_error=True.
         threshold is negative.
-        Input_type not in COLLECTIONS_DATA_TYPES.
 
     Examples
     --------
