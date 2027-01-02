@@ -216,8 +216,11 @@ class WEASEL(BaseClassifier):
         self.highest_bit = (math.ceil(math.log2(self.max_window))) + 1
 
         # draw a separate seed for each SFA transformer
-        rng = check_random_state(self.random_state)
-        seeds = rng.randint(np.iinfo(np.int32).max, size=len(self.window_sizes))
+        if self.random_state is None:
+            seeds = [None] * len(self.window_sizes)
+        else:
+            rng = check_random_state(self.random_state)
+            seeds = rng.randint(np.iinfo(np.int32).max, size=len(self.window_sizes))
 
         parallel_res = Parallel(n_jobs=self.n_jobs, prefer="threads")(
             delayed(_parallel_fit)(

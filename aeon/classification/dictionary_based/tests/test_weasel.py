@@ -107,3 +107,6 @@ def test_weasel_random_feature_selection_uses_random_state():
     np.testing.assert_array_equal(probas[0], probas[1])
     seeds = [sfa.random_state for sfa in weasel.SFA_transformers]
     assert len(set(seeds)) == len(seeds)
+
+    weasel = WEASEL(feature_selection="random").fit(X_train, y_train)
+    assert all(sfa.random_state is None for sfa in weasel.SFA_transformers)

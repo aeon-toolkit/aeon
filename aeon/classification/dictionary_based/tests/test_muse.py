@@ -53,3 +53,6 @@ def test_muse_random_feature_selection_uses_random_state():
     np.testing.assert_array_equal(probas[0], probas[1])
     seeds = [sfa.random_state for channel in muse.SFA_transformers for sfa in channel]
     assert len(set(seeds)) == len(seeds)
+
+    muse = MUSE(window_inc=8, feature_selection="random").fit(X_train, y_train)
+    assert all(sfa.random_state is None for ch in muse.SFA_transformers for sfa in ch)

@@ -447,21 +447,28 @@ def _parallel_fit(
     window_sizes = np.arange(min_window, max_window, win_inc)
     relevant_features_count = 0
 
-    params = [
-        (
+    def _draw_params():
+        return (
             rng.choice(word_lengths),
             rng.choice(norm_options),
             rng.choice(binning_strategies),
         )
-        for _ in window_sizes
-    ]
-    # draw a separate seed for each SFA transformer after the parameter draws,
-    # so seeded word length, norm and binning choices are unchanged
-    seeds = rng.randint(np.iinfo(np.int32).max, size=len(window_sizes))
 
-    for window_size, (word_length, norm, binning_method), seed in zip(
-        window_sizes, params, seeds
-    ):
+    if random_state is None:
+        # unseeded: draw parameters inside the loop, interleaved with the SFA
+        # fits as before, so the global numpy stream is used in the same order
+        params = None
+        seeds = [None] * len(window_sizes)
+    else:
+        # draw a separate seed for each SFA transformer after the parameter
+        # draws, so seeded word length, norm and binning choices are unchanged
+        params = [_draw_params() for _ in window_sizes]
+        seeds = rng.randint(np.iinfo(np.int32).max, size=len(window_sizes))
+
+    for i, (window_size, seed) in enumerate(zip(window_sizes, seeds)):
+        word_length, norm, binning_method = (
+            _draw_params() if params is None else params[i]
+        )
         transformer = SFAFast(
             word_length=word_length,
             alphabet_size=alphabet_size,
