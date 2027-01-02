@@ -31,16 +31,13 @@ Inherited Methods:
 __maintainer__ = ["TonyBagnall", "MatthewMiddlehurst"]
 __all__ = ["BaseSeriesEstimator"]
 
-import warnings
 from abc import abstractmethod
 
-import numpy as np
-import pandas as pd
-
 from aeon.base._base import BaseAeonEstimator
-from aeon.utils.data_types import VALID_SERIES_INNER_TYPES
-from aeon.utils.numba.general import AEON_LOW_VARIANCE_THRESHOLD
-from aeon.utils.validation.series import check_series_variance
+
+# Keep the existing import path used by the anomaly detector checks.
+from aeon.utils.data_types import VALID_SERIES_INNER_TYPES as VALID_SERIES_INNER_TYPES
+from aeon.utils.preprocessing import _check_series, _convert_series
 
 
 class BaseSeriesEstimator(BaseAeonEstimator):
@@ -152,85 +149,10 @@ class BaseSeriesEstimator(BaseAeonEstimator):
             ``metadata["n_timepoints"]``: length of the time series
             ``metadata["missing_values"]``: whether ``X`` has missing values or not
         """
-        if axis > 1 or axis < 0:
-            raise ValueError(f"Input axis should be 0 or 1, saw {axis}")
-
-        # Checks: check valid dtype
-        if isinstance(X, np.ndarray):
-            if not (
-                issubclass(X.dtype.type, np.integer)
-                or issubclass(X.dtype.type, np.floating)
-            ):
-                raise ValueError("dtype for np.ndarray must be float or int")
-        elif isinstance(X, pd.Series):
-            if not pd.api.types.is_numeric_dtype(X):
-                raise ValueError("pd.Series dtype must be numeric")
-        elif isinstance(X, pd.DataFrame):
-            if not all(pd.api.types.is_numeric_dtype(X[col]) for col in X.columns):
-                raise ValueError("pd.DataFrame dtype must be numeric")
-        else:
-            raise ValueError(
-                f"Input type of X should be one of {VALID_SERIES_INNER_TYPES}, "
-                f"saw {type(X)}"
-            )
-
-        metadata = {}
-
-        # check if multivariate
-        channel_idx = 0 if axis == 1 else 1
-        if X.ndim > 2:
-            raise ValueError(
-                "X must have at most 2 dimensions for multivariate data, optionally 1 "
-                f"for univarate data. Found {X.ndim} dimensions"
-            )
-        elif X.ndim > 1 and X.shape[channel_idx] > 1:
-            metadata["multivariate"] = True
-        else:
-            metadata["multivariate"] = False
-
-        metadata["n_channels"] = X.shape[channel_idx] if X.ndim > 1 else 1
-
-        # Check n_timepoints
-        timepoint_idx = 1 if axis == 1 else 0
-        metadata["n_timepoints"] = X.shape[timepoint_idx] if X.ndim > 1 else X.shape[0]
-
-        # check if has missing values
-        if isinstance(X, np.ndarray):
-            metadata["missing_values"] = np.isnan(X).any()
-        elif isinstance(X, pd.Series):
-            metadata["missing_values"] = X.isna().any()
-        else:
-            metadata["missing_values"] = X.isna().any().any()
-
-        allow_multivariate = self.get_tag("capability:multivariate")
-        allow_univariate = self.get_tag("capability:univariate")
-        allow_missing = self.get_tag("capability:missing_values")
-        if metadata["missing_values"] and not allow_missing:
-            raise ValueError(
-                f"Missing values not supported by {self.__class__.__name__}"
-            )
-        if metadata["multivariate"] and not allow_multivariate:
-            raise ValueError(
-                f"Multivariate data not supported by {self.__class__.__name__}"
-            )
-        if not metadata["multivariate"] and not allow_univariate:
-            raise ValueError(
-                f"Univariate data not supported by {self.__class__.__name__}"
-            )
-
-        if not check_series_variance(X, axis=axis, raise_error=False):
-            warnings.warn(
-                f"Data seen by instance of {type(self).__name__} has one or more "
-                "channels with very little variation "
-                f"(std <= {AEON_LOW_VARIANCE_THRESHOLD}). "
-                "Some aeon methods may treat these series as effectively constant. "
-                "If this is unintended, rescale (e.g., multiply by a constant) or "
-                "normalise your data.",
-                UserWarning,
-                stacklevel=2,
-            )
-
-        return metadata
+        # Skip this wrapper so warnings still point to the caller of _check_X.
+        return _check_series(
+            X, axis, self.get_tag, estimator_name=type(self).__name__, stacklevel=3
+        )
 
     def _convert_X(self, X, axis):
         """Convert input ``X`` to internal estimator datatype.
@@ -262,34 +184,4 @@ class BaseSeriesEstimator(BaseAeonEstimator):
             Input time series with data structure of type
             ``self.get_tag("X_inner_type")``.
         """
-        if axis > 1 or axis < 0:
-            raise ValueError(f"Input axis should be 0 or 1, saw {axis}")
-
-        inner_type = self.get_tag("X_inner_type")
-        if not isinstance(inner_type, list):
-            inner_type = [inner_type]
-        inner_names = [i.split(".")[-1] for i in inner_type]
-
-        input = type(X).__name__
-        if input not in inner_names:
-            if inner_names[0] == "ndarray":
-                X = X.to_numpy()
-            elif inner_names[0] == "DataFrame":
-                # converting a 1d array will create a 2d array in axis 0 format
-                transpose = False
-                if X.ndim == 1 and axis == 1:
-                    transpose = True
-                X = pd.DataFrame(X)
-                if transpose:
-                    X = X.T
-            else:
-                raise ValueError(
-                    f"Unsupported inner type {inner_names[0]} derived from {inner_type}"
-                )
-
-        if X.ndim > 1 and self.axis != axis:
-            X = X.T
-        elif X.ndim == 1 and isinstance(X, np.ndarray):
-            X = X[np.newaxis, :] if self.axis == 1 else X[:, np.newaxis]
-
-        return X
+        return _convert_series(X, axis, self.get_tag("X_inner_type"), self.axis)
