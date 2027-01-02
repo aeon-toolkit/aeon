@@ -25,7 +25,7 @@ class SPARTAN(BaseCollectionTransformer):
         alphabet_size=8,  # this breaks flake8 [8, 4, 4, 2],
         window_size=0,
         binning_method="equi-depth",
-        alphabet_allocation_method="DAA",  # direct or DAA
+        alphabet_allocation_method="DAA",  # direct or DAA # codespell:ignore daa
         learn_alphabet_lambda=0.5,
         remove_repeat_words=False,
         bit_budget=16,
@@ -134,7 +134,7 @@ class SPARTAN(BaseCollectionTransformer):
             self.avg_alphabet_size = int(np.mean(self.alphabet_size))
             # assigned_evc = self.evcr[0:self.word_length]
             # assigned_evc = assigned_evc / np.sum(assigned_evc)
-        elif self.alphabet_allocation_method in ["DAA", "dp"]:
+        elif self.alphabet_allocation_method in ["DAA", "dp"]:  # codespell:ignore daa
             if isinstance(self.alphabet_size, np.ndarray):
                 alphabet_size = int(self.alphabet_size.mean())
 
@@ -149,10 +149,10 @@ class SPARTAN(BaseCollectionTransformer):
             # truncate and re-norm
             assigned_evc = self.evcr[0 : self.word_length]
             assigned_evc = assigned_evc / np.sum(assigned_evc)
-            # avg_allocation = self.bit_budget // self.word_length
+            # avg_asllocation = self.bit_budget // self.word_length
 
             DP_reward, bit_arr = _dynamic_alphabet_allocation(
-                total_bit=total_bit, EV=assigned_evc, lamda=self.learn_alphabet_lambda
+                total_bit=total_bit, EV=assigned_evc, lambda_=self.learn_alphabet_lambda
             )
             self.alphabet_size = np.array(
                 [int(2 ** bit_arr[i]) for i in range(len(bit_arr))], dtype=np.uint32
@@ -374,8 +374,8 @@ class SPARTAN(BaseCollectionTransformer):
 
 
 @njit(fastmath=True, cache=True)
-def regularization_term(x, ev_value, avg_bit, lamda=0.5):
-    return -lamda * (x - avg_bit) ** 2 * ev_value
+def regularization_term(x, ev_value, avg_bit, lambda_=0.5):
+    return -lambda_ * (x - avg_bit) ** 2 * ev_value
 
 
 @njit(fastmath=True, cache=True)
@@ -390,7 +390,7 @@ def trace_backwards(alloc, K, N):
 
 
 @njit(cache=True, fastmath=True)
-def _dynamic_alphabet_allocation(total_bit, EV, lamda=0.5):
+def _dynamic_alphabet_allocation(total_bit, EV, lambda_=0.5):
     K = len(EV)
     N = total_bit
     A = int(N / K)
@@ -412,7 +412,7 @@ def _dynamic_alphabet_allocation(total_bit, EV, lamda=0.5):
                     current_reward = (
                         DP[i - 1, j - x]
                         + x * EV[i - 1]
-                        + regularization_term(x, EV[i - 1], A, lamda)
+                        + regularization_term(x, EV[i - 1], A, lambda_)
                     )
 
                     if current_reward > max_reward:
