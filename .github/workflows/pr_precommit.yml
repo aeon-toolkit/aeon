@@ -17,10 +17,11 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') }}
 
 jobs:
   pre-commit:
+    if: ${{ github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'full pre-commit' }}
     runs-on: ubuntu-24.04
 
     steps:
@@ -28,6 +29,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
 
       - name: Setup Python 3.12
         uses: actions/setup-python@v7
@@ -68,12 +70,13 @@ jobs:
 
       # Otherwise only check changed files on PRs
       - name: Local pre-commit
-        if: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full pre-commit') }}
+        if: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full pre-commit') && steps.changed-files.outputs.all_changed_files != '' }}
         run: pre-commit run --show-diff-on-failure --color=always --files $CHANGED_FILES
         env:
           CHANGED_FILES: ${{ steps.changed-files.outputs.all_changed_files }}
 
   codespell-annotations:
+    if: ${{ github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') }}
     runs-on: ubuntu-24.04
 
     steps:
