@@ -65,23 +65,9 @@ Import these functions from `aeon.datasets`. Named datasets may download files.
 - For bundled examples, use `load_gunpoint()` for a collection and
   `load_airline()` for one series.
 
-## Moving from sktime
-
-- Use `from aeon.utils.discovery import all_estimators` and
-  `all_estimators(type_filter="classifier")`. The sktime keyword is
-  `estimator_types`. Filter by tags such as `capability:unequal_length`.
-- For panel transformations use `aeon.transformations.collection` (singular).
-  For one series use `aeon.transformations.series`.
-- For point forecast errors use `sklearn.metrics.mean_absolute_error`.
-  There is no `aeon.performance_metrics` package.
-- For a non-seasonal Theta forecast, use `Theta().forecast(y)` for one step
-  or `Theta().iterative_forecast(y, prediction_horizon=h)` for the next h steps.
-  Check method support before translating sktime's `predict(fh=...)`.
-
 ## Documentation for this build
 
 - [Choosing an estimator](estimator_selection.html)
-- [Migrating from sktime](migration_from_sktime.html)
 - [API reference](api_reference.html)
 - [Full estimator registry](llms-full.txt)
 """
