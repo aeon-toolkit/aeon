@@ -18,7 +18,11 @@ from sklearn import preprocessing
 from sklearn.utils._random import check_random_state
 
 from aeon.transformations.collection.base import BaseCollectionTransformer
-from aeon.utils.numba.general import AEON_NUMBA_STD_THRESHOLD, z_normalise_series
+from aeon.utils.numba.general import (
+    AEON_NUMBA_STD_THRESHOLD,
+    _centred_window_sums,
+    z_normalise_series,
+)
 from aeon.utils.validation import check_n_jobs
 
 # Column layout of a shapelet record, constant across its whole lifecycle. The
@@ -1029,7 +1033,7 @@ class RandomShapeletTransform(BaseCollectionTransformer):
         return to_keep
 
 
-@njit(fastmath=True, cache=True, nogil=True)
+@njit(fastmath=False, cache=True, nogil=True)
 def _online_shapelet_distance(series, shapelet, sorted_indicies, position, length):
     if len(series) < len(shapelet):
         t = series
@@ -1040,25 +1044,21 @@ def _online_shapelet_distance(series, shapelet, sorted_indicies, position, lengt
     if position + length > len(series):
         position = int((len(series) - length) / 2)
 
-    ref = series[position]
-    sum = 0.0
-    sum2 = 0.0
     shapelet_sq_sum = 0.0
     for i in range(length):
-        val = series[position + i] - ref
-        sum += val
-        sum2 += val * val
         shapelet_sq_sum += shapelet[i] * shapelet[i]
 
+    ref, sum, sum2 = _centred_window_sums(series, position, length, 1)
     mean = sum / length
-    var = (sum2 - mean * mean * length) / length
+    ss = sum2 - sum * sum / length
+    var = ss / length
     std = math.sqrt(var) if var > 0.0 else 0.0
 
     if std > AEON_NUMBA_STD_THRESHOLD:
         inv_std = 1.0 / std
         best_dist = 0.0
         for i in range(length):
-            temp = shapelet[i] - (series[position + i] - ref - mean) * inv_std
+            temp = shapelet[i] - ((series[position + i] - ref) - mean) * inv_std
             best_dist += temp * temp
     else:
         # flat subsequence normalises to zeros, so the distance is ||shapelet||^2
@@ -1067,23 +1067,36 @@ def _online_shapelet_distance(series, shapelet, sorted_indicies, position, lengt
     i = 1
     traverse_left = True
     traverse_right = True
+    left_ref = ref
+    right_ref = ref
     left_sum = sum
     right_sum = sum
     left_sum2 = sum2
     right_sum2 = sum2
+    left_scale = sum2
+    right_scale = sum2
 
     while traverse_left or traverse_right:
         pos = position - i
         traverse_left = pos >= 0
         if traverse_left:
-            start = series[pos] - ref
-            end = series[pos + length] - ref
+            start = series[pos] - left_ref
+            end = series[pos + length] - left_ref
 
             left_sum += start - end
             left_sum2 += start * start - end * end
+            left_scale = max(left_scale, left_sum2)
+
+            ss = left_sum2 - left_sum * left_sum / length
+            if ss < 1e-6 * left_scale:
+                left_ref, left_sum, left_sum2 = _centred_window_sums(
+                    series, pos, length, 1
+                )
+                left_scale = left_sum2
+                ss = left_sum2 - left_sum * left_sum / length
 
             mean = left_sum / length
-            var = (left_sum2 - mean * mean * length) / length
+            var = ss / length
             std = math.sqrt(var) if var > 0.0 else 0.0
 
             if std > AEON_NUMBA_STD_THRESHOLD:
@@ -1091,7 +1104,10 @@ def _online_shapelet_distance(series, shapelet, sorted_indicies, position, lengt
                 dist = 0.0
                 for j in range(length):
                     idx = sorted_indicies[j]
-                    temp = shapelet[idx] - (series[pos + idx] - ref - mean) * inv_std
+                    temp = (
+                        shapelet[idx]
+                        - ((series[pos + idx] - left_ref) - mean) * inv_std
+                    )
                     dist += temp * temp
 
                     if dist > best_dist:
@@ -1105,14 +1121,23 @@ def _online_shapelet_distance(series, shapelet, sorted_indicies, position, lengt
         pos = position + i
         traverse_right = pos <= len(series) - length
         if traverse_right:
-            start = series[pos - 1] - ref
-            end = series[pos - 1 + length] - ref
+            start = series[pos - 1] - right_ref
+            end = series[pos - 1 + length] - right_ref
 
             right_sum += end - start
             right_sum2 += end * end - start * start
+            right_scale = max(right_scale, right_sum2)
+
+            ss = right_sum2 - right_sum * right_sum / length
+            if ss < 1e-6 * right_scale:
+                right_ref, right_sum, right_sum2 = _centred_window_sums(
+                    series, pos, length, 1
+                )
+                right_scale = right_sum2
+                ss = right_sum2 - right_sum * right_sum / length
 
             mean = right_sum / length
-            var = (right_sum2 - mean * mean * length) / length
+            var = ss / length
             std = math.sqrt(var) if var > 0.0 else 0.0
 
             if std > AEON_NUMBA_STD_THRESHOLD:
@@ -1120,7 +1145,10 @@ def _online_shapelet_distance(series, shapelet, sorted_indicies, position, lengt
                 dist = 0.0
                 for j in range(length):
                     idx = sorted_indicies[j]
-                    temp = shapelet[idx] - (series[pos + idx] - ref - mean) * inv_std
+                    temp = (
+                        shapelet[idx]
+                        - ((series[pos + idx] - right_ref) - mean) * inv_std
+                    )
                     dist += temp * temp
 
                     if dist > best_dist:
