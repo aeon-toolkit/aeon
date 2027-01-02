@@ -21,6 +21,9 @@ class AutoCorrelationSeriesTransformer(BaseSeriesTransformer):
     estimator (e.g. ``statsmodels.tsa.stattools.acf``), which uses the mean and
     variance of the whole series.
 
+    Float32 input produces float32 output. Other numeric input produces float64
+    output.
+
     Parameters
     ----------
     n_lags : int, default=None
@@ -78,13 +81,14 @@ class AutoCorrelationSeriesTransformer(BaseSeriesTransformer):
                 f"series, autocorrelation would be calculated with just "
                 f"{X.shape[1] - n_lags} observations."
             )
-        return self._acf(X, max_lag=n_lags)
+        dtype = np.float32 if X.dtype == np.float32 else np.float64
+        return self._acf(X.astype(dtype, copy=False), max_lag=n_lags)
 
     @staticmethod
     @njit(cache=True, fastmath=True)
     def _acf(X, max_lag):
         n_channels, length = X.shape
-        X_t = np.zeros((n_channels, max_lag), dtype=float)
+        X_t = np.zeros((n_channels, max_lag), dtype=X.dtype)
 
         for i in range(0, n_channels):
             for lag in range(1, max_lag + 1):

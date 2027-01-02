@@ -59,6 +59,17 @@ NORMED_EXPECTED_RESULTS = [
 ]
 
 
+@pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int64])
+def test_acf_output_dtype(dtype):
+    """Preserve float32 and keep fractional correlations for integer input."""
+    x = np.array([1, 5, 3, 4, 2, 1], dtype=dtype)
+    result = AutoCorrelationSeriesTransformer(n_lags=1).fit_transform(x)
+
+    expected_dtype = np.float32 if dtype == np.float32 else np.float64
+    assert result.dtype == expected_dtype
+    assert result[0, 0] == pytest.approx(np.corrcoef(x[:-1], x[1:])[0, 1])
+
+
 def test_multivariate():
     """Test multiple univariate calls the same as a multivariate one."""
     x1 = np.array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
