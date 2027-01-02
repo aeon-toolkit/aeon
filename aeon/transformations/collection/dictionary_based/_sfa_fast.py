@@ -210,24 +210,11 @@ class SFAFast(BaseCollectionTransformer):
 
         self.binning_method = binning_method
         self.feature_selection_strategy = feature_selection_strategy
-        self.pca = False
         self.variance = variance
         self.anova = anova
         self.pca_transform = None
         self.pca_mean = np.empty(0, dtype=np.float64)
         self.pca_components = np.empty((0, 0), dtype=np.float64)
-
-        if anova:
-            self.feature_selection_strategy = "anova"
-        elif variance:
-            self.feature_selection_strategy = "variance"
-
-        if self.feature_selection_strategy == "variance":
-            self.variance = True
-        elif self.feature_selection_strategy == "anova":
-            self.anova = True
-        elif self.feature_selection_strategy == "pca":
-            self.pca = True
 
         self.bigrams = bigrams
         self.skip_grams = skip_grams
@@ -262,6 +249,22 @@ class SFAFast(BaseCollectionTransformer):
         """Fit to data, then transform it."""
         self._n_jobs = check_n_jobs(self.n_jobs)
 
+        # Resolve the settings derived from the parameters into private attributes,
+        # so that fit never changes the parameters themselves
+        self._feature_selection_strategy = self.feature_selection_strategy
+        if self.anova:
+            self._feature_selection_strategy = "anova"
+        elif self.variance:
+            self._feature_selection_strategy = "variance"
+        self._anova = self.anova or self._feature_selection_strategy == "anova"
+        self._variance = self.variance or self._feature_selection_strategy == "variance"
+        self.pca = self._feature_selection_strategy == "pca"
+
+        # If window_size was not set, assume whole series matching
+        self._window_size = (
+            X.shape[-1] if self.window_size is None else self.window_size
+        )
+
         if self.alphabet_size < 2:
             raise ValueError("Alphabet size must be an integer greater than 2")
 
@@ -273,7 +276,7 @@ class SFAFast(BaseCollectionTransformer):
                 "Class values must be provided for information gain binning"
             )
 
-        if self.variance and self.anova:
+        if self._variance and self._anova:
             raise ValueError(
                 "Please set either variance or anova Fourier coefficient selection"
             )
@@ -289,12 +292,8 @@ class SFAFast(BaseCollectionTransformer):
         if self.binning_method not in binning_methods:
             raise TypeError("binning_method must be one of: ", binning_methods)
 
-        # If window_size was not set, assume whole series matching
-        if self.window_size is None:
-            self.window_size = X.shape[-1]
-
         offset = 2 if self.norm else 0
-        self.word_length_actual = min(self.window_size - offset, self.word_length)
+        self.word_length_actual = min(self._window_size - offset, self.word_length)
 
         if self.word_length > X.shape[-1] and self.word_length_actual > X.shape[-1]:
             raise ValueError(
@@ -311,8 +310,8 @@ class SFAFast(BaseCollectionTransformer):
         self.inverse_sqrt_win_size = self.initialize_inverse_sqrt_win_size()
 
         self.dft_length = (
-            self.window_size - offset
-            if (self.feature_selection_strategy is not None)
+            self._window_size - offset
+            if (self._feature_selection_strategy is not None)
             else self.word_length_actual
         )
 
@@ -349,14 +348,14 @@ class SFAFast(BaseCollectionTransformer):
         if return_bag_of_words:
             words, _ = _transform_case(
                 X2,
-                self.window_size,
+                self._window_size,
                 self.dft_length,
                 self.word_length_actual,
                 self.norm,
                 self.remove_repeat_words,
                 self.support,
-                self.anova,
-                self.variance,
+                self._anova,
+                self._variance,
                 self.pca_mean,
                 self.pca_components,
                 self.breakpoints,
@@ -413,14 +412,14 @@ class SFAFast(BaseCollectionTransformer):
 
         words, _ = _transform_case(
             X2,
-            self.window_size,
+            self._window_size,
             self.dft_length,
             self.word_length_actual,
             self.norm,
             self.remove_repeat_words,
             self.support,
-            self.anova,
-            self.variance,
+            self._anova,
+            self._variance,
             self.pca_mean,
             self.pca_components,
             self.breakpoints,
@@ -457,9 +456,10 @@ class SFAFast(BaseCollectionTransformer):
 
     def initialize_inverse_sqrt_win_size(self):
         """Initialize the inverse square root constant."""
-        if self.window_size:
+        window_size = getattr(self, "_window_size", self.window_size)
+        if window_size:
             return (
-                1.0 / math.sqrt(self.window_size)
+                1.0 / math.sqrt(window_size)
                 if (not self.lower_bounding or self.lower_bounding_distances)
                 else 1.0
             )
@@ -485,12 +485,12 @@ class SFAFast(BaseCollectionTransformer):
 
         return _mft(
             X2,
-            self.window_size,
+            self._window_size,
             self.dft_length,
             self.norm,
             self.support,
-            self.anova,
-            self.variance,
+            self._anova,
+            self._variance,
             self.inverse_sqrt_win_size,
             self.lower_bounding or self.lower_bounding_distances,
         )
@@ -588,7 +588,7 @@ class SFAFast(BaseCollectionTransformer):
     def _binning(self, X, y=None):
         dft = _binning_dft(
             X,
-            self.window_size,
+            self._window_size,
             self.n_timepoints,
             self.dft_length,
             self.norm,
@@ -599,7 +599,7 @@ class SFAFast(BaseCollectionTransformer):
         if y is not None:
             y = np.repeat(y, dft.shape[0] / len(y))
 
-        if self.variance:
+        if self._variance:
             # determine variance
             self.dft_variance = np.var(dft, axis=0)
 
@@ -626,7 +626,7 @@ class SFAFast(BaseCollectionTransformer):
             self.pca_components = self.pca_transform.components_
             self.dft_variance = self.pca_transform.explained_variance_ratio_
 
-        elif self.anova and y is not None:
+        elif self._anova and y is not None:
             non_constant = np.where(
                 ~np.isclose(dft.var(axis=0), np.zeros_like(dft.shape[1]))
             )[0]
@@ -755,7 +755,7 @@ class SFAFast(BaseCollectionTransformer):
             )
         if self.bigrams:
             raise ValueError("Bigrams are currently not supported.")
-        if self.variance or self.anova:
+        if self._variance or self._anova:
             raise ValueError(
                 "Variance or Anova based feature selection is currently not supported."
             )
@@ -802,12 +802,12 @@ class SFAFast(BaseCollectionTransformer):
 
         words, dfts = _transform_words_case(
             X,
-            self.window_size,
+            self._window_size,
             self.dft_length,
             self.norm,
             self.support,
-            self.anova,
-            self.variance,
+            self._anova,
+            self._variance,
             self.pca_mean,
             self.pca_components,
             self.inverse_sqrt_win_size,
