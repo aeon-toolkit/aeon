@@ -168,3 +168,29 @@ def test_save_to_ts_file_pandas_series_non_range_index(indices, regression):
             )
         else:
             np.testing.assert_array_equal(loaded_y, np.array(labels))
+
+
+def test_save_to_ts_file_non_ascii_labels(tmp_path):
+    """Test that non-ASCII class labels survive a write and load round trip."""
+    X = np.arange(8, dtype=float).reshape(2, 1, 4)
+    y = np.array(["na\u00efve", "th\u00e9"])
+    save_to_ts_file(
+        X, y, label_type="classification", path=tmp_path, header="s\u00e9ries"
+    )
+    X_load, y_load = load_from_ts_file(os.path.join(tmp_path, "data.ts"))
+    np.testing.assert_array_equal(X_load, X)
+    np.testing.assert_array_equal(y_load, y)
+
+
+@pytest.mark.parametrize("replace_with", ["NaN", "-1"])
+def test_load_from_ts_file_labels_with_missing_markers(tmp_path, replace_with):
+    """Test that "nan" and "?" inside a class label are not treated as missing."""
+    X = np.arange(8, dtype=float).reshape(2, 1, 4)
+    X[0, 0, 1] = np.nan
+    y = np.array(["banana", "why?"])
+    save_to_ts_file(X, y, label_type="classification", path=tmp_path)
+    X_load, y_load = load_from_ts_file(
+        os.path.join(tmp_path, "data.ts"), replace_missing_vals_with=replace_with
+    )
+    np.testing.assert_array_equal(y_load, y)
+    assert X_load[0, 0, 1] == -1 if replace_with == "-1" else np.isnan(X_load[0, 0, 1])
