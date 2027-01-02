@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from aeon.segmentation import EAggloSegmenter
+from aeon.segmentation._eagglo import len_penalty
 
 
 def test_fit_default_params_univariate():
@@ -124,3 +125,10 @@ def test_custom_penalty():
 
     assert np.allclose(cluster_actual, cluster_expected)
     assert np.allclose(fit_actual, fit_expected)
+
+
+def test_len_penalty_function():
+    """Test len_penalty on the change point lists passed by EAggloSegmenter."""
+    assert len_penalty([]) == 0
+    assert len_penalty([0]) == -1
+    assert len_penalty([0, 2, 5]) == -3
