@@ -210,6 +210,10 @@ class ElasticSOM(BaseClusterer):
             weights = self._init(X=X, random_state=rng)
         else:
             weights = self._init.copy()
+        # Weights move towards the series in small steps, so integer weights would be
+        # rounded
+        if not np.issubdtype(weights.dtype, np.floating):
+            weights = weights.astype(np.float64)
 
         num_iterations = self.num_iterations * X.shape[-1]
         iterations = np.arange(num_iterations) % len(X)
@@ -336,7 +340,7 @@ class ElasticSOM(BaseClusterer):
             x_cords += [round(i[0] * w + i[1] * (1 - w))]
             y_cords += [x[:, i[0]] * w + y[:, i[1]] * (1 - w)]
 
-        s3 = np.zeros_like(x)
+        s3 = np.zeros_like(y)
         counts = np.zeros(x.shape[1])
 
         for j in range(x.shape[1]):
