@@ -46,6 +46,18 @@ class SMOTE(BaseCollectionTransformer):
         - If `int`, sets the random seed.
         - If `RandomState` instance, uses it as the generator.
         - If `None`, uses `np.random`.
+    distance : str or callable, default="euclidean"
+        Distance measure used to find the nearest neighbours of each minority
+        class sample.
+    distance_params : dict or None, default=None
+        Extra parameters for the distance measure, e.g. ``{"window": 0.1}`` when
+        ``distance="dtw"``.
+    n_jobs : int, default=1
+        Number of parallel jobs used in the nearest neighbour search. If -1, all
+        CPU cores are used.
+    weights : str or callable, default="uniform"
+        Weighting passed to the nearest neighbour classifier. It only affects
+        prediction, so it does not change the generated samples.
 
     See Also
     --------
