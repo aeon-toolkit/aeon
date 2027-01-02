@@ -1,5 +1,7 @@
 """Test Hidalgo segmenter."""
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -63,3 +65,48 @@ def test_hidalgo_zero_distance_duplicate_rows():
     assert out is not None
     assert isinstance(out, np.ndarray)
     assert len(out) == len(X)
+
+
+@pytest.mark.parametrize("groups", [2, 3])
+def test_hidalgo_empty_components_no_divide_by_zero(groups):
+    """Test that empty components sample mixture weights without divide-by-zero."""
+    X = np.random.default_rng(42).normal(size=(12, 3))
+    seg = HidalgoSegmenter(
+        K=groups,
+        fixed_Z=True,
+        n_iter=12,
+        seed=1,
+        burn_in=0.5,
+        sampling_rate=2,
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        with np.errstate(divide="raise", invalid="raise"):
+            seg.fit(X, axis=0)
+    assert seg._p.shape == (groups,)
+    assert np.isfinite(seg._p).all()
+    assert (seg._p >= 0).all()
+    np.testing.assert_allclose(seg._p.sum(), 1.0, atol=1e-12, rtol=0)
+    np.testing.assert_array_equal(seg._Z, np.zeros(len(X), dtype=int))
+
+
+def test_hidalgo_free_assignments_empty_component_no_warning():
+    """Test free-assignment sampling avoids divide-by-zero when a component empties."""
+    X = np.random.default_rng(42).normal(size=(12, 3))
+    for seed in range(5):
+        seg = HidalgoSegmenter(
+            K=3,
+            fixed_Z=False,
+            n_iter=12,
+            seed=seed,
+            burn_in=0.5,
+            sampling_rate=2,
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            with np.errstate(divide="raise", invalid="raise"):
+                seg.fit(X, axis=0)
+        assert seg._p.shape == (3,)
+        assert np.isfinite(seg._p).all()
+        assert (seg._p >= 0).all()
+        np.testing.assert_allclose(seg._p.sum(), 1.0, atol=1e-12, rtol=0)
