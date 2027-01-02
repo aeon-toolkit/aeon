@@ -214,8 +214,19 @@ def pairwise_distance(
 
     Returns
     -------
-    np.ndarray (n_cases, n_cases)
-        pairwise matrix between the instances of X.
+    np.ndarray (n_cases, n_cases) or (n_cases, m_cases)
+        pairwise matrix between the instances of X, or between the instances of X
+        and y when y is passed.
+
+    Notes
+    -----
+    A 2D array is read as a collection of univariate series of shape
+    ``(n_cases, n_timepoints)``, not as one multivariate series. The exception is
+    a 2D array passed with a list of series: if any series in the list has more
+    than one channel, the 2D array is read as a single multivariate series of
+    shape ``(n_channels, n_timepoints)``. The order of x and y does not change
+    this. Lists of series, which may have unequal lengths, are accepted for x
+    and y, and the result has one row per case in x and one column per case in y.
 
     Raises
     ------

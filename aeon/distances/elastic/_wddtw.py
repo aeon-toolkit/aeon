@@ -17,7 +17,10 @@ from aeon.distances.elastic._wdtw import _wdtw_cost_matrix, _wdtw_distance
 from aeon.utils.conversion._convert_collection import _convert_collection_to_numba_list
 from aeon.utils.decorators.numba_threading import numba_thread_handler
 from aeon.utils.numba.general import slope_derivative_2d
-from aeon.utils.validation.collection import _is_numpy_list_multivariate
+from aeon.utils.validation.collection import (
+    _check_pairwise_n_channels,
+    _is_numpy_list_multivariate,
+)
 
 
 @njit(cache=True, fastmath=True)
@@ -254,6 +257,7 @@ def wddtw_pairwise_distance(
     """
     _check_non_negative(g, "g")
     multivariate_conversion = _is_numpy_list_multivariate(X, y)
+    _check_pairwise_n_channels(X, y, multivariate_conversion)
     _X, unequal_length = _convert_collection_to_numba_list(
         X, "X", multivariate_conversion
     )

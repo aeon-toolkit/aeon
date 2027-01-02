@@ -7,7 +7,10 @@ from numba.typed import List as NumbaList
 
 from aeon.utils.conversion._convert_collection import _convert_collection_to_numba_list
 from aeon.utils.decorators.numba_threading import numba_thread_handler
-from aeon.utils.validation.collection import _is_numpy_list_multivariate
+from aeon.utils.validation.collection import (
+    _check_pairwise_n_channels,
+    _is_numpy_list_multivariate,
+)
 
 
 @njit(cache=True, fastmath=True)
@@ -236,6 +239,7 @@ def minkowski_pairwise_distance(
                 )
 
     if y is None:
+        _check_pairwise_n_channels(X, None, multivariate_conversion)
         return _minkowski_pairwise_distance(_X, p, w)
 
     _y, _ = _convert_collection_to_numba_list(y, "y", multivariate_conversion)
@@ -248,6 +252,7 @@ def minkowski_pairwise_distance(
                     f"(got w.shape={w.shape}, series {i} shape={series.shape})"
                 )
 
+    _check_pairwise_n_channels(X, y, multivariate_conversion)
     return _minkowski_from_multiple_to_multiple_distance(_X, _y, p, w)
 
 
