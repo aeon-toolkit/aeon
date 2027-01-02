@@ -872,7 +872,7 @@ class SFAFast(BaseCollectionTransformer):
             self.relevant_features = typed_dict
 
 
-@njit(cache=True, fastmath=True)
+@njit(cache=True, fastmath=True, nogil=True)
 def _get_chars(word, word_length, letter_bits):
     chars = np.zeros(word_length, dtype=np.uint32)
     for i in range(word_length):
@@ -910,17 +910,20 @@ def _binning_dft(
             start = n_timepoints - window_size
             data[i, -1] = X[i, start:n_timepoints]
 
-        dft = np.zeros((len(X), num_windows_per_inst, dft_length))
-        for i in prange(len(X)):
-            return_val = _fast_fourier_transform(
-                data[i], norm, dft_length, inverse_sqrt_win_size, True
-            )
-            dft[i] = return_val
+        # A single FFT call for all windows of all cases: each call goes through
+        # objmode and takes the GIL, so one call per case dominated the run time.
+        dft = _fast_fourier_transform(
+            data.reshape(len(X) * num_windows_per_inst, window_size),
+            norm,
+            dft_length,
+            inverse_sqrt_win_size,
+            True,
+        )
 
         if lower_bounding:
-            dft[:, :, 1::2] = dft[:, :, 1::2] * -1  # lower bounding
+            dft[:, 1::2] = dft[:, 1::2] * -1  # lower bounding
 
-        return dft.reshape(dft.shape[0] * dft.shape[1], dft_length)
+        return dft
 
     # No Windowing (Whole Series)
     else:
@@ -932,7 +935,7 @@ def _binning_dft(
         return dft
 
 
-@njit(fastmath=True, cache=True)
+@njit(fastmath=True, cache=True, nogil=True)
 def _fast_fourier_transform(X, norm, dft_length, inverse_sqrt_win_size, norm_std=True):
     """Perform a discrete fourier transform using the fast fourier transform.
 
@@ -984,7 +987,7 @@ def _apply_pca_transform(dfts, pca_mean, pca_components):
     return transformed.reshape(n_cases, n_windows, pca_components.shape[0])
 
 
-@njit(fastmath=True, cache=True)
+@njit(fastmath=True, cache=True, nogil=True)
 def _transform_case(
     X,
     window_size,
@@ -1035,7 +1038,7 @@ def _transform_case(
     return words, dfts
 
 
-@njit(fastmath=True, cache=True)
+@njit(fastmath=True, cache=True, nogil=True)
 def remove_repeating_words(words):
     for i in range(words.shape[0]):
         last_word = 0
@@ -1049,7 +1052,7 @@ def remove_repeating_words(words):
     return words
 
 
-@njit(fastmath=True, cache=True)
+@njit(fastmath=True, cache=True, nogil=True)
 def _calc_incremental_mean_std(series, end, window_size):
     stds = np.zeros(end)
     window = series[0:window_size]
@@ -1074,7 +1077,7 @@ def _calc_incremental_mean_std(series, end, window_size):
     return stds
 
 
-@njit(fastmath=True, cache=True)
+@njit(fastmath=True, cache=True, nogil=True)
 def _get_phis(window_size, length):
     phis = np.zeros(length)
     i = np.arange(length // 2)
@@ -1135,7 +1138,75 @@ def generate_words(
     return words
 
 
-@njit(fastmath=True, cache=True)
+@njit(fastmath={"contract"}, cache=True, nogil=True, parallel=True)
+def _mft_support(
+    X, window_size, dft_length, norm, support, inverse_sqrt_win_size, lower_bounding
+):
+    """Sliding DFT of the selected (``support``) coefficients, one case at a time.
+
+    Used by ``_mft`` when ``anova`` or ``variance`` is set. Explicit loops avoid
+    allocating temporary arrays at every window position. ``fastmath`` is limited to
+    ``contract`` so that the operations are not reordered.
+    """
+    start_offset = 2 if norm else 0
+    length = dft_length + start_offset + dft_length % 2
+    end = max(1, len(X[0]) - window_size + 1)
+
+    support = support + start_offset
+    indices = np.full(length, False)
+    mask = np.full(length, False)
+    for s in support:
+        indices[s] = True
+        mask[s] = True
+        if (s % 2) == 0:  # even
+            indices[s + 1] = True
+        else:  # uneven
+            indices[s - 1] = True
+    mask = mask[indices]
+    phis2 = _get_phis(window_size, length)[indices]
+    idx = np.nonzero(indices)[0]
+    n_idx = len(idx)
+    sel = np.nonzero(mask)[0]
+
+    # 1. First window using the FFT
+    with objmode(X_ffts="complex128[:, :]"):
+        X_ffts = scipy.fft.rfft(X[:, :window_size], axis=1, workers=-1).astype(
+            np.complex128
+        )
+
+    out = np.empty((X.shape[0], end, len(sel)))
+    for a in prange(X.shape[0]):
+        t = np.empty((end, n_idx))
+        for k in range(n_idx // 2):
+            c = idx[2 * k] // 2
+            t[0, 2 * k] = X_ffts[a, c].real
+            t[0, 2 * k + 1] = X_ffts[a, c].imag
+
+        # 2. Other windows using the MFT
+        for i in range(1, end):
+            x_new = X[a, i + window_size - 1]
+            x_old = X[a, i - 1]
+            for k in range(n_idx // 2):
+                re = t[i - 1, 2 * k] + x_new - x_old
+                im = t[i - 1, 2 * k + 1]
+                t[i, 2 * k] = re * phis2[2 * k] - im * phis2[2 * k + 1]
+                t[i, 2 * k + 1] = re * phis2[2 * k + 1] + phis2[2 * k] * im
+
+        # STD-normalization only applied for subsequences
+        if end > 1:
+            stds = _calc_incremental_mean_std(X[a], end, window_size)
+        for i in range(end):
+            for q in range(len(sel)):
+                v = t[i, sel[q]] * inverse_sqrt_win_size
+                if lower_bounding and sel[q] % 2 == 1:
+                    v = v * -1
+                if end > 1:
+                    v = v / stds[i]
+                out[a, i, q] = v
+    return out
+
+
+@njit(fastmath=True, cache=True, nogil=True)
 def _mft(
     X,
     window_size,
@@ -1147,26 +1218,22 @@ def _mft(
     inverse_sqrt_win_size,
     lower_bounding,
 ):
+    if anova or variance:
+        return _mft_support(
+            X,
+            window_size,
+            dft_length,
+            norm,
+            support,
+            inverse_sqrt_win_size,
+            lower_bounding,
+        )
+
     start_offset = 2 if norm else 0
     length = dft_length + start_offset + dft_length % 2
     end = max(1, len(X[0]) - window_size + 1)
 
-    #  compute mask for only those indices needed and not all indices
-    if anova or variance:
-        support = support + start_offset
-        indices = np.full(length, False)
-        mask = np.full(length, False)
-        for s in support:
-            indices[s] = True
-            mask[s] = True
-            if (s % 2) == 0:  # even
-                indices[s + 1] = True
-            else:  # uneven
-                indices[s - 1] = True
-        mask = mask[indices]
-    else:
-        indices = np.full(length, True)
-
+    indices = np.full(length, True)
     phis = _get_phis(window_size, length)
     transformed = np.zeros((X.shape[0], end, length))
 
@@ -1210,23 +1277,15 @@ def _mft(
         for a in range(X.shape[0]):
             stds[a] = _calc_incremental_mean_std(X[a], end, window_size)
 
-        # divide all by stds and use only the best indices
-        if anova or variance:
-            return transformed2[:, :, mask] / stds.reshape(
-                stds.shape[0], stds.shape[1], 1
-            )
-        else:
-            return (transformed2 / stds.reshape(stds.shape[0], stds.shape[1], 1))[
-                :, :, start_offset:
-            ]
+        # divide all by stds
+        return (transformed2 / stds.reshape(stds.shape[0], stds.shape[1], 1))[
+            :, :, start_offset:
+        ]
 
     # Whole-Series
     else:
         # Do not norm
-        if anova or variance:
-            return transformed2[:, :, mask]
-        else:
-            return transformed2[:, :, start_offset:]
+        return transformed2[:, :, start_offset:]
 
 
 def _dilation(X, d, first_difference):
@@ -1249,7 +1308,7 @@ def _dilation(X, d, first_difference):
     )
 
 
-@njit(cache=True, fastmath=True)
+@njit(cache=True, fastmath=True, nogil=True)
 def _dilation2(X, d):
     # dilation on actual data
     if d > 1:
@@ -1265,7 +1324,7 @@ def _dilation2(X, d):
         return X.astype(np.float64)
 
 
-@njit(cache=True, fastmath=True)
+@njit(cache=True, fastmath=True, nogil=True)
 def create_feature_names(sfa_words):
     feature_names = set()
     for t_words in sfa_words:
@@ -1274,7 +1333,7 @@ def create_feature_names(sfa_words):
     return feature_names
 
 
-@njit(cache=True, fastmath=True)  # does not work with parallel=True ??
+@njit(cache=True, fastmath=True, nogil=True)  # does not work with parallel=True ??
 def create_bag_none(
     X_index, breakpoints, n_cases, sfa_words, word_length, remove_repeat_words
 ):
@@ -1294,7 +1353,7 @@ def create_bag_none(
     return all_win_words
 
 
-@njit(cache=True, fastmath=True)
+@njit(cache=True, fastmath=True, nogil=True)
 def create_bag_feature_selection(
     X_index,
     n_cases,
@@ -1355,7 +1414,7 @@ def create_bag_transform(
     return all_win_words, all_win_words.shape[1]
 
 
-@njit(fastmath=True, cache=True)
+@njit(fastmath=True, cache=True, nogil=True)
 def create_dict(feature_names, features_idx):
     relevant_features = Dict.empty(key_type=types.uint32, value_type=types.uint32)
     for k, v in zip(
@@ -1466,7 +1525,7 @@ def _transform_words_case(
     return words, dfts
 
 
-@njit(fastmath={"contract"}, cache=True)
+@njit(fastmath={"contract"}, cache=True, nogil=True)
 def assign_bits_dynamically(variance, budget, max_bit_val=9):
     """Assign bits dynamically based on variance and budget.
 
