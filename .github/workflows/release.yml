@@ -108,14 +108,6 @@ jobs:
         name: Unix wheel filename
         run: echo "WHEELNAME=$(ls ./dist/aeon-*-none-any.whl)" >> $GITHUB_ENV
 
-      - name: Use numba cache to set env variables but not restore cache
-        uses: ./.github/actions/numba_cache
-        with:
-            cache_name: "release"
-            runner_os: ${{ runner.os }}
-            python_version: ${{ matrix.python-version }}
-            restore_cache: "false"
-
       - if: runner.os == 'Windows'
         name: Windows install
         uses: nick-fields/retry@v4
@@ -130,6 +122,14 @@ jobs:
           timeout_minutes: 30
           max_attempts: 3
           command: python -m pip install "${{ env.WHEELNAME }}[all_extras,dev]"
+
+      - name: Use numba cache to set env variables but not restore cache
+        uses: ./.github/actions/numba_cache
+        with:
+          cache_name: "release"
+          runner_os: ${{ runner.os }}
+          python_version: ${{ matrix.python-version }}
+          restore_cache: "false"
 
       - name: Show dependencies
         run: python -m pip list

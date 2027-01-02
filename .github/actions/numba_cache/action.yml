@@ -48,7 +48,12 @@ runs:
       run: echo "CURRENT_DATE=$(date +'%d/%m/%Y')" >> $GITHUB_ENV
       shell: bash
 
-      # GNU tar on windows runs much faster than the default BSD tar
+    # Get installed numba version for cache key
+    - name: Get Numba Version
+      run: echo "NUMBA_VERSION=$(python -c 'import numba; print(numba.__version__)')" >> $GITHUB_ENV
+      shell: bash
+
+    # GNU tar on windows runs much faster than the default BSD tar
     - name: Use GNU tar instead BSD tar if Windows
       if: ${{ inputs.runner_os == 'Windows' }}
       shell: cmd
@@ -60,8 +65,9 @@ runs:
       if: ${{ inputs.restore_cache == 'true' }}
       with:
         path: ${{ github.workspace }}/.numba_cache
-        # Try restore using today's date
-        key: numba-${{ inputs.cache_name }}-${{ inputs.runner_os }}-${{ inputs.python_version }}-${{ env.CURRENT_DATE }}
-        # If can't restore with today's date try another cache (without date)
+        # Try restore using numba version, source hash, and today's date
+        key: numba-${{ inputs.cache_name }}-${{ inputs.runner_os }}-${{ inputs.python_version }}-${{ env.NUMBA_VERSION }}-${{ hashFiles('aeon/**/*.py') }}-${{ env.CURRENT_DATE }}
+        # Fallback to matching numba version + source hash, then matching numba version
         restore-keys: |
-          numba-${{ inputs.cache_name }}-${{ inputs.runner_os }}-${{ inputs.python_version }}-
+          numba-${{ inputs.cache_name }}-${{ inputs.runner_os }}-${{ inputs.python_version }}-${{ env.NUMBA_VERSION }}-${{ hashFiles('aeon/**/*.py') }}-
+          numba-${{ inputs.cache_name }}-${{ inputs.runner_os }}-${{ inputs.python_version }}-${{ env.NUMBA_VERSION }}-
