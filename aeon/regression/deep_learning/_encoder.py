@@ -186,6 +186,7 @@ class EncoderRegressor(BaseDeepRegressor):
             padding=self.padding,
             dropout_proba=self.dropout_proba,
             activation=self.activation,
+            use_bias=self.use_bias,
         )
 
     def build_model(
