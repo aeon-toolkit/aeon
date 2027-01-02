@@ -79,3 +79,15 @@ def test_equal_length_multivariate_paa(n_segments):
 
     assert X_paa.shape[-1] == n_segments
     assert X_paa_inv.shape[-1] == X.shape[-1]
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("n_segments", [8, 10])
+def test_paa_preserves_float_dtype(dtype, n_segments):
+    """Test PAA and inverse_paa preserve float32 and float64 dtypes."""
+    X = np.arange(1, 101, dtype=dtype).reshape(1, 1, 100)
+    paa = PAA(n_segments=n_segments)
+    X_paa = paa.fit_transform(X)
+    X_paa_inv = paa.inverse_paa(X_paa, original_length=100)
+    assert X_paa.dtype == dtype
+    assert X_paa_inv.dtype == dtype
