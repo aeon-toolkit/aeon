@@ -447,15 +447,29 @@ def _parallel_fit(
     window_sizes = np.arange(min_window, max_window, win_inc)
     relevant_features_count = 0
 
-    for window_size in window_sizes:
+    params = [
+        (
+            rng.choice(word_lengths),
+            rng.choice(norm_options),
+            rng.choice(binning_strategies),
+        )
+        for _ in window_sizes
+    ]
+    # draw a separate seed for each SFA transformer after the parameter draws,
+    # so seeded word length, norm and binning choices are unchanged
+    seeds = rng.randint(np.iinfo(np.int32).max, size=len(window_sizes))
+
+    for window_size, (word_length, norm, binning_method), seed in zip(
+        window_sizes, params, seeds
+    ):
         transformer = SFAFast(
-            word_length=rng.choice(word_lengths),
+            word_length=word_length,
             alphabet_size=alphabet_size,
             window_size=window_size,
-            norm=rng.choice(norm_options),
+            norm=norm,
             anova=anova,
             variance=variance,
-            binning_method=rng.choice(binning_strategies),
+            binning_method=binning_method,
             bigrams=bigrams,
             remove_repeat_words=False,
             lower_bounding=False,
@@ -464,7 +478,7 @@ def _parallel_fit(
             save_words=False,
             n_jobs=n_jobs,
             return_sparse=True,
-            random_state=random_state,
+            random_state=seed,
         )
 
         all_words.append(transformer.fit_transform(X_channel, y))

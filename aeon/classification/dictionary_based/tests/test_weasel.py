@@ -105,3 +105,5 @@ def test_weasel_random_feature_selection_uses_random_state():
         probas.append(weasel.predict_proba(X_test))
 
     np.testing.assert_array_equal(probas[0], probas[1])
+    seeds = [sfa.random_state for sfa in weasel.SFA_transformers]
+    assert len(set(seeds)) == len(seeds)

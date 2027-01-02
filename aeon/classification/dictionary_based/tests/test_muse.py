@@ -51,3 +51,5 @@ def test_muse_random_feature_selection_uses_random_state():
         probas.append(muse.predict_proba(X_test))
 
     np.testing.assert_array_equal(probas[0], probas[1])
+    seeds = [sfa.random_state for channel in muse.SFA_transformers for sfa in channel]
+    assert len(set(seeds)) == len(seeds)
