@@ -5,6 +5,7 @@ __maintainer__ = ["TonyBagnall"]
 import io
 import sys
 import warnings
+from contextlib import redirect_stdout
 from importlib import import_module
 from inspect import isclass
 
@@ -108,9 +109,8 @@ def _check_soft_dependencies(
         try:
             if suppress_import_stdout:
                 # setup text trap, import, then restore
-                sys.stdout = io.StringIO()
-                pkg_ref = import_module(package_import_name)
-                sys.stdout = sys.__stdout__
+                with redirect_stdout(io.StringIO()):
+                    pkg_ref = import_module(package_import_name)
             else:
                 pkg_ref = import_module(package_import_name)
         # if package cannot be imported, make the user aware of installation requirement
